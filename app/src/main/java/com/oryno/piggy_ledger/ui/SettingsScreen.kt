@@ -278,7 +278,16 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
                 
                 SettingsMainContent(
-                    onModeChange = { navigateTo(it) },
+                    onModeChange = { targetMode ->
+                        if (targetMode == SettingsMode.PRO && !viewModel.isPremium.value) {
+                            viewModel.openPaywall(
+                                startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.PIGGY_AI,
+                                reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.EXPLORE
+                            )
+                        } else {
+                            navigateTo(targetMode)
+                        }
+                    },
                     onNavigateToPendingTransactions = onNavigateToPendingTransactions,
                     onSignOutClick = onSignOutClick
                 )
@@ -483,7 +492,12 @@ fun DetailSettingsView(
             isPremium = isPremium,
             createJsonLauncher = createDocumentLauncher,
             onBack = onBack,
-            onUpgradeClick = { onNavigate(SettingsMode.PRO) }
+            onUpgradeClick = {
+                viewModel.openPaywall(
+                    startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.DATA_EXPORT,
+                    reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.GATED_TAP
+                )
+            }
         )
         return
     }

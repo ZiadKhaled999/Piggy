@@ -795,4 +795,51 @@
     <string name="all_settled_label">خالص</string>
     <string name="contact_payoffs_subtitle">السلف والديون • %1$d تسجيلات</string>
     <string name="search_notes_placeholder">دور في الملاحظات…</string>
+
+    <!-- Telegram-Style Paywall Sheet -->
+    <string name="pw_slide_ai_title">ذكاء اصطناعي بدون حدود</string>
+    <string name="pw_slide_ai_sub">اسأل براحتك وخد تحليلات ذكية لمصاريفك في أي وقت.</string>
+    <string name="pw_slide_accounts_title">حسابات بدون حدود</string>
+    <string name="pw_slide_accounts_sub">تابع كل حساباتك البنكية وكروتك ومحافظك في مكان واحد.</string>
+    <string name="pw_slide_goals_title">أهداف توفير بدون حدود</string>
+    <string name="pw_slide_goals_sub">اعمل أهداف ادخار زي ما تحب من غير أي حد.</string>
+    <string name="pw_slide_categories_title">فئات مخصصة</string>
+    <string name="pw_slide_categories_sub">دوس على أي شارة عشان تظبط فئات مصاريفك على مزاجك.</string>
+    <string name="pw_slide_loans_title">سلف وديون بدون حدود</string>
+    <string name="pw_slide_loans_sub">سجل كل السلف والمصاريف المشتركة ومواعيد السداد بسهولة.</string>
+    <string name="pw_slide_export_title">تصدير فوري للبيانات</string>
+    <string name="pw_slide_export_sub">نزّل واسترجع سجلك كله بصيغ CSV وJSON وExcel.</string>
+    <string name="pw_slide_analytics_title">تحليلات مالية متقدمة</string>
+    <string name="pw_slide_analytics_sub">افهم حركة فلوسك ووفّر أسرع كل أسبوع.</string>
+    <string name="pw_slide_themes_title">شارات وألوان برو</string>
+    <string name="pw_slide_themes_sub">اتميز بألوان بيجي برو الحصرية وشارات الأعضاء.</string>
+
+    <string name="pw_demo_ai_prompt">أوفّر أكتر إزاي؟</string>
+    <string name="pw_demo_ai_badge">تحليل ذكي</string>
+    <string name="pw_demo_ai_reply">مصاريف الأكل قلت 18%. حوّل $240 لهدف طوكيو!</string>
+    <string name="pw_demo_ai_metric_label">زيادة التوفير</string>
+    <string name="pw_demo_goal_name">رحلة طوكيو</string>
+    <string name="pw_demo_goal_unlocked">∞ الأهداف غير المحدودة اتفتحت</string>
+    <string name="pw_demo_loan_settled">السلفة خلصت</string>
+    <string name="pw_demo_export_ready">جاهز للمشاركة في أي مكان</string>
+    <string name="pw_demo_analytics_caption">معدل التوفير آخر 5 أسابيع</string>
+
+    <string name="pw_float_coffee">قهوة</string>
+    <string name="pw_float_travel">سفر</string>
+    <string name="pw_float_gaming">ألعاب</string>
+    <string name="pw_float_fitness">جيم</string>
+    <string name="pw_float_pets">حيوانات</string>
+    <string name="pw_float_indigo">نيلي</string>
+    <string name="pw_float_crown">برو VIP</string>
+    <string name="pw_float_rose">وردي</string>
+    <string name="pw_float_vip">زمردي</string>
+
+    <string name="pw_cta_subscribe">اشترك في برو</string>
+    <string name="pw_legal_default">بيتجدد تلقائي لحد ما تلغيه. تقدر تلغي في أي وقت من Google Play.</string>
+    <string name="pw_restoring">بنسترجع الاشتراك…</string>
+
+    <string name="pw_limit_ai">استخدمت %1$d من 3 رسايل ذكاء اصطناعي مجانية</string>
+    <string name="pw_limit_accounts">استخدمت %1$d من 2 حسابات مجانية</string>
+    <string name="pw_limit_goals">استخدمت %1$d من 2 أهداف مجانية</string>
+    <string name="pw_limit_loans">استخدمت %1$d من 15 سلف مجانية</string>
 </resources>

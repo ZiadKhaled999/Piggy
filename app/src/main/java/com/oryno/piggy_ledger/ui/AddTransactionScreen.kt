@@ -181,6 +181,7 @@ fun AddTransactionScreen(
 
     val allCategories = remember { mutableStateListOf<TransactionCategory>().apply { addAll(categoriesList.filter { it.key != "cat_transfer" }) } }
     var showCreateCategorySheet by remember { mutableStateOf(false) }
+    var showCategoryPaywallSheet by remember { mutableStateOf(false) }
 
     val activeSourceAccount = accounts.find { it.id == sourceAccountId }
     val currencySymbol = activeSourceAccount?.currency?.let { getCurrencySymbol(it) } ?: "EGP"
@@ -293,7 +294,13 @@ fun AddTransactionScreen(
                                 categories = allCategories,
                                 selectedCategory = selectedCategory,
                                 onCategorySelected = { selectedCategory = it },
-                                onCreateCategoryClicked = { showCreateCategorySheet = true },
+                                onCreateCategoryClicked = {
+                                    if (viewModel.canUseCustomCategories()) {
+                                        showCreateCategorySheet = true
+                                    } else {
+                                        showCategoryPaywallSheet = true
+                                    }
+                                },
                                 onNext = { if (selectedCategory != null) currentStep = 2 }
                             )
                             2 -> Step2AccountSelectionScreen(
@@ -370,6 +377,21 @@ fun AddTransactionScreen(
                 allCategories.add(0, newCat)
                 selectedCategory = newCat
                 showCreateCategorySheet = false
+            }
+        )
+    }
+
+    if (showCategoryPaywallSheet) {
+        com.oryno.piggy_ledger.ui.paywall.StatefulPiggyPaywallSheet(
+            trigger = com.oryno.piggy_ledger.ui.paywall.PaywallTrigger(
+                startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.CUSTOM_CATEGORIES,
+                reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.GATED_TAP
+            ),
+            viewModel = viewModel,
+            onDismiss = { showCategoryPaywallSheet = false },
+            onProUnlocked = {
+                showCategoryPaywallSheet = false
+                showCreateCategorySheet = true
             }
         )
     }

@@ -1799,4 +1799,51 @@
     <string name="all_settled_label">SETTLED</string>
     <string name="contact_payoffs_subtitle">Loans &amp; Payoffs • %1$d logs</string>
     <string name="search_notes_placeholder">Search notes…</string>
+
+    <!-- Telegram-Style Paywall Sheet -->
+    <string name="pw_slide_ai_title">Unlimited Piggy AI</string>
+    <string name="pw_slide_ai_sub">Ask unlimited questions and get smart spending insights anytime.</string>
+    <string name="pw_slide_accounts_title">Unlimited Accounts</string>
+    <string name="pw_slide_accounts_sub">Track every bank, card, and cash wallet in one clean place.</string>
+    <string name="pw_slide_goals_title">Unlimited Goals</string>
+    <string name="pw_slide_goals_sub">Create as many savings milestones as you dream of.</string>
+    <string name="pw_slide_categories_title">Custom Categories</string>
+    <string name="pw_slide_categories_sub">Tap a badge to personalize spending categories your way.</string>
+    <string name="pw_slide_loans_title">Unlimited Loans &amp; Payoffs</string>
+    <string name="pw_slide_loans_sub">Keep tabs on every IOUs, split bill, and repayment schedule.</string>
+    <string name="pw_slide_export_title">Instant Data Export</string>
+    <string name="pw_slide_export_sub">Export and restore your complete ledger in CSV, JSON, or Excel.</string>
+    <string name="pw_slide_analytics_title">Advanced Analytics</string>
+    <string name="pw_slide_analytics_sub">Spot monthly cash-flow trends and save faster every week.</string>
+    <string name="pw_slide_themes_title">Pro Badges &amp; Themes</string>
+    <string name="pw_slide_themes_sub">Stand out with exclusive Piggy Pro styles and supporter badges.</string>
+
+    <string name="pw_demo_ai_prompt">How can I save more?</string>
+    <string name="pw_demo_ai_badge">SMART INSIGHT</string>
+    <string name="pw_demo_ai_reply">Dining dropped 18%. Move $240 into your Tokyo Goal!</string>
+    <string name="pw_demo_ai_metric_label">Monthly Boost</string>
+    <string name="pw_demo_goal_name">Tokyo Trip</string>
+    <string name="pw_demo_goal_unlocked">∞ Unlimited Goals Unlocked</string>
+    <string name="pw_demo_loan_settled">Repayment Settled</string>
+    <string name="pw_demo_export_ready">Ready to share anywhere</string>
+    <string name="pw_demo_analytics_caption">5-week net savings trend</string>
+
+    <string name="pw_float_coffee">Coffee</string>
+    <string name="pw_float_travel">Travel</string>
+    <string name="pw_float_gaming">Gaming</string>
+    <string name="pw_float_fitness">Fitness</string>
+    <string name="pw_float_pets">Pets</string>
+    <string name="pw_float_indigo">Indigo</string>
+    <string name="pw_float_crown">Pro VIP</string>
+    <string name="pw_float_rose">Rose</string>
+    <string name="pw_float_vip">Emerald</string>
+
+    <string name="pw_cta_subscribe">Upgrade to Pro</string>
+    <string name="pw_legal_default">Auto-renews until canceled. Cancel anytime in Google Play.</string>
+    <string name="pw_restoring">Restoring…</string>
+
+    <string name="pw_limit_ai">You have used %1$d of 3 free AI messages</string>
+    <string name="pw_limit_accounts">You have used %1$d of 2 free accounts</string>
+    <string name="pw_limit_goals">You have used %1$d of 2 free goals</string>
+    <string name="pw_limit_loans">You have used %1$d of 15 free loans</string>
 </resources>

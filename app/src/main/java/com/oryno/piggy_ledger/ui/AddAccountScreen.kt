@@ -397,10 +397,10 @@ fun AddAccountScreen(
                                 )
                                 onBack()
                             } else if (name.isNotBlank()) {
-                                com.oryno.piggy_ledger.ui.ToastUtil.show(
-                                    context,
-                                    context.getString(R.string.toast_upgrade_pro_accounts),
-                                    Toast.LENGTH_SHORT
+                                viewModel.openPaywall(
+                                    startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.UNLIMITED_ACCOUNTS,
+                                    reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.LIMIT_REACHED,
+                                    limitContext = context.getString(R.string.pw_limit_accounts, accounts.size)
                                 )
                             }
                         }

@@ -55,6 +55,9 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.ui.platform.testTag
+import com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds
+import com.oryno.piggy_ledger.ui.paywall.PaywallReason
+import com.oryno.piggy_ledger.ui.paywall.StatefulPiggyPaywallSheet
 
 @Composable
 fun PiggyLedgerApp(
@@ -116,11 +119,14 @@ fun PiggyLedgerApp(
         PermissionHealthChecker()
     }
 
+    val activePaywallTrigger by viewModel.paywallTrigger.collectAsState()
+
     PiggyLedgerTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             NavHost(navController = navController, startDestination = initialDestination) {
                 composable<Screen.LanguageSelection> {
                     LaunchedEffect(Unit) {
@@ -224,7 +230,11 @@ fun PiggyLedgerApp(
                                 viewModel.addGoal(name, amount)
                                 navController.popBackStack()
                             } else {
-                                com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_upgrade_pro_goals), Toast.LENGTH_SHORT)
+                                viewModel.openPaywall(
+                                    startFeatureId = PaywallFeatureIds.UNLIMITED_GOALS,
+                                    reason = PaywallReason.LIMIT_REACHED,
+                                    limitContext = context.getString(R.string.pw_limit_goals, goals.size)
+                                )
                             }
                         },
                         onBack = { navController.popBackStack() }
@@ -290,11 +300,18 @@ fun PiggyLedgerApp(
                         PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "AiChat"))
                     }
                     val aiChatViewModel: com.oryno.piggy_ledger.ai.AiChatViewModel = viewModel(factory = factory)
+                    val aiMsgCount by aiChatViewModel.aiMessagesCount.collectAsState()
+                    val context = LocalContext.current
                     AiChatScreen(
                         viewModel = aiChatViewModel,
                         onNavigateBack = { navController.popBackStack() },
                         onNavigateToPaywall = {
-                            navController.navigate(Screen.Settings(modeName = SettingsMode.PRO.name))
+                            val isLimitHit = !isPremium && aiMsgCount >= 3
+                            viewModel.openPaywall(
+                                startFeatureId = PaywallFeatureIds.PIGGY_AI,
+                                reason = if (isLimitHit) PaywallReason.LIMIT_REACHED else PaywallReason.GATED_TAP,
+                                limitContext = if (isLimitHit) context.getString(R.string.pw_limit_ai, aiMsgCount) else null
+                            )
                         }
                     )
                 }
@@ -412,6 +429,15 @@ fun PiggyLedgerApp(
                         onSignOutClick = { showSignOutBottomSheet = true }
                     )
                 }
+            }
+
+            activePaywallTrigger?.let { trigger ->
+                StatefulPiggyPaywallSheet(
+                    trigger = trigger,
+                    viewModel = viewModel,
+                    onDismiss = { viewModel.dismissPaywall() }
+                )
+            }
             }
         }
     }
@@ -576,7 +602,16 @@ fun MainContainer(
                             onNavigateToLoans = { bottomNavController.navigate(Screen.Loans) },
                             onNavigateToAccounts = { bottomNavController.navigate(Screen.Accounts) },
                             onNavigateToAnalytics = { bottomNavController.navigate(Screen.Analytics) },
-                            onNavigateToSettingsPro = { appNavController.navigate(Screen.Settings(SettingsMode.PRO.name)) },
+                            onNavigateToSettingsPro = {
+                                if (viewModel.isPremium.value) {
+                                    appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                                } else {
+                                    viewModel.openPaywall(
+                                        startFeatureId = PaywallFeatureIds.PIGGY_AI,
+                                        reason = PaywallReason.EXPLORE
+                                    )
+                                }
+                            },
                             onNavigateToStreak = { appNavController.navigate(Screen.StreakAchievements) },
                             onNotificationsClick = { appNavController.navigate(Screen.Notifications) },
                             onNavigateToServicesHub = { appNavController.navigate(Screen.ServicesHub) },
@@ -617,7 +652,16 @@ fun MainContainer(
                             onNavigateToAddAccount = { appNavController.navigate(Screen.AddAccount) },
                             onNavigateToEditAccount = { id -> appNavController.navigate(Screen.EditAccount(id)) },
                             onBack = { bottomNavController.popBackStack() },
-                            onNavigateToSettingsPro = { appNavController.navigate(Screen.Settings(SettingsMode.PRO.name)) },
+                            onNavigateToSettingsPro = {
+                                if (viewModel.isPremium.value) {
+                                    appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                                } else {
+                                    viewModel.openPaywall(
+                                        startFeatureId = PaywallFeatureIds.UNLIMITED_ACCOUNTS,
+                                        reason = PaywallReason.EXPLORE
+                                    )
+                                }
+                            },
                             onNavigateToTransfer = { appNavController.navigate(Screen.TransferMoney) },
                             onNavigateToAllTransactions = { accountId ->
                                 appNavController.navigate(Screen.AllTransactions(accountId = accountId))
@@ -715,8 +759,10 @@ fun MainContainer(
                     appNavController.navigate(Screen.AddAccount)
                 },
                 onNavigateToSettingsPro = {
-                    showAddTransactionSheet = false
-                    appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                    viewModel.openPaywall(
+                        startFeatureId = PaywallFeatureIds.CUSTOM_CATEGORIES,
+                        reason = PaywallReason.GATED_TAP
+                    )
                 }
             )
         }
@@ -1087,7 +1133,14 @@ fun DrawerSettingsContent(
                     title = stringResource(R.string.piggy_ledger_pro),
                     onClick = {
                         onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                        if (viewModel.isPremium.value) {
+                            appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                        } else {
+                            viewModel.openPaywall(
+                                startFeatureId = PaywallFeatureIds.PIGGY_AI,
+                                reason = PaywallReason.EXPLORE
+                            )
+                        }
                     }
                 ),
                 DrawerMenuItem(

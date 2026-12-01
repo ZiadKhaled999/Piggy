@@ -484,9 +484,9 @@ class AiChatViewModel(
 
                 // Check immediate network availability
                 if (!isNetworkAvailable()) {
-                    val headerTitle = if (isArabic) "مشكلة في الاتصال" else "Connection Issue"
-                    val cleanUserError = if (isArabic) "فشل الاتصال. تحقق من اتصال الشبكة وحاول مرة ثانية." else "Connection failed. Check network connection and try again."
-                    val actionLabel = if (isArabic) "إعادة المحاولة" else "Retry"
+                    val headerTitle = if (isArabic) "مشكلة في النت" else "Connection Issue"
+                    val cleanUserError = if (isArabic) "النت فاصل أو مش شغال. اتأكد من الشبكة وجرب تاني." else "Connection failed. Check network connection and try again."
+                    val actionLabel = if (isArabic) "جرب تاني" else "Retry"
 
                     val errorMsg = SovereignAiResponse(
                         thinkingProcess = null,
@@ -592,9 +592,9 @@ class AiChatViewModel(
                         isQuotaOrBusy -> {
                             if (isArabic) {
                                 Triple(
-                                    "الخدمة مشغولة مؤقتاً",
-                                    "بيجي يمر بضغط خفيف حالياً ويحتاج لحظة بسيطة. يُرجى الانتظار ثم الضغط على إعادة المحاولة!",
-                                    "إعادة المحاولة"
+                                    "زحمة شوية دلوقتي",
+                                    "بيجي عليه ضغط خفيف دلوقتي ومحتاج ثواني. استنى لحظة ودوس جرب تاني!",
+                                    "جرب تاني"
                                 )
                             } else {
                                 Triple(
@@ -607,9 +607,9 @@ class AiChatViewModel(
                         isServiceError -> {
                             if (isArabic) {
                                 Triple(
-                                    "الخدمة غير متاحة مؤقتاً",
-                                    "واجهت خدمة الذكاء الاصطناعي مشكلة مؤقتة. اضغط على إعادة المحاولة بعد لحظة.",
-                                    "إعادة المحاولة"
+                                    "الخدمة واقفة لحظة",
+                                    "الذكاء الاصطناعي علق ثانية. دوس جرب تاني بعد لحظة.",
+                                    "جرب تاني"
                                 )
                             } else {
                                 Triple(
@@ -622,9 +622,9 @@ class AiChatViewModel(
                         else -> {
                             if (isArabic) {
                                 Triple(
-                                    "مشكلة في الاتصال",
-                                    "فشل الاتصال. تحقق من اتصال الشبكة وحاول مرة ثانية.",
-                                    "إعادة المحاولة"
+                                    "مشكلة في النت",
+                                    "الاتصال فصل. اتأكد من النت وجرب تاني.",
+                                    "جرب تاني"
                                 )
                             } else {
                                 Triple(
@@ -648,7 +648,7 @@ class AiChatViewModel(
                             )
                         )
                     )
-                    responseTextForTitle = if (isArabic) "مشكلة في الاتصال" else "Connection Issue"
+                    responseTextForTitle = if (isArabic) "مشكلة في النت" else "Connection Issue"
                     repository.saveMessage(role = "assistant", content = json.encodeToString(SovereignAiResponse.serializer(), errorMsg), conversationId = convId)
                 }
 

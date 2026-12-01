@@ -512,11 +512,11 @@ object StreakManager {
             5 -> if (isEgyptian) "الوقت بيجري! الحق حافظ على شعلتك." else if (isArabic) "الوقت متأخر! حافظ على شعلتك وسلسلتك." else "It's getting late! Protect your streak."
             6 -> if (isEgyptian) "سجل مصاريفك حالاً قبل ما اليوم يخلص!" else if (isArabic) "سجل معاملاتك الآن قبل انتهاء اليوم!" else "LOG TRANSACTIONS NOW!"
             7 -> if (isEgyptian) "الشعلة اتجمدت في التلج!" else if (isArabic) "السلسلة مجمدة في الجليد!" else "Streak's frozen in ice!"
-            8 -> if (isEgyptian) "عاش جداً يا بطل! ليدجرك متظبط أول بأول." else if (isArabic) "عمل رائع! سجلك المالي محدث أولاً بأول." else "Great job keeping your ledger updated!"
+            8 -> if (isEgyptian) "عاش جداً يا بطل! حصالتك متظبطة أول بأول." else if (isArabic) "عمل رائع! سجلك المالي محدث أولاً بأول." else "Great job keeping your ledger updated!"
             9 -> if (isEgyptian) "يا خسارة! الشعلة انطفت." else if (isArabic) "للأسف! انقطعت سلسلتك." else "Oh no! Your streak broke."
-            10 -> if (isEgyptian) "بيجي وحشته جداً! سجل معاملة وارجع كمل." else if (isArabic) "بيجي يفتقدك! سجل معاملة لتستمر." else "Piggy misses you! Log a transaction."
+            10 -> if (isEgyptian) "بيجي وحشتك أوي! سجل حركة وارجع كمل." else if (isArabic) "بيجي يفتقدك! سجل معاملة لتستمر." else "Piggy misses you! Log a transaction."
             11 -> if (isEgyptian) "أيام بتعدي من غير تسجيل..." else if (isArabic) "أيام مرت بدون تسجيل..." else "Days without logging..."
-            12 -> if (isEgyptian) "يا هلا بيك! يلا نبني شعلة واستمرار مع بعض." else if (isArabic) "أهلاً بك! لنبني سلسلة مميزة معاً." else "Welcome! Let's build a streak."
+            12 -> if (isEgyptian) "نورت يا بطل! يلا نولع الشعلة سوا." else if (isArabic) "أهلاً بك! لنبني سلسلة مميزة معاً." else "Welcome! Let's build a streak."
             else -> if (isEgyptian) "جه وقت تسجيل المصاريف!" else if (isArabic) "حان وقت تسجيل المصاريف!" else "Time to log expenses!"
         }
     }

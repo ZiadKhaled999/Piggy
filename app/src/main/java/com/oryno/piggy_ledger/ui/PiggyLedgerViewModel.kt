@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.oryno.piggy_ledger.ui.paywall.PaywallReason
+import com.oryno.piggy_ledger.ui.paywall.PaywallTrigger
 
 sealed class LogoutState {
     object Idle : LogoutState()
@@ -1470,6 +1472,25 @@ class PiggyLedgerViewModel(
     fun canExportData(): Boolean = isPremium.value
     fun canUseCustomCategories(): Boolean = isPremium.value
     fun canSendAiMessage(): Boolean = isPremium.value || (aiMessagesCount.value < 3)
+
+    private val _paywallTrigger = MutableStateFlow<PaywallTrigger?>(null)
+    val paywallTrigger: StateFlow<PaywallTrigger?> = _paywallTrigger.asStateFlow()
+
+    fun openPaywall(
+        startFeatureId: String,
+        reason: PaywallReason,
+        limitContext: String? = null
+    ) {
+        _paywallTrigger.value = PaywallTrigger(
+            startFeatureId = startFeatureId,
+            reason = reason,
+            limitContext = limitContext
+        )
+    }
+
+    fun dismissPaywall() {
+        _paywallTrigger.value = null
+    }
 
     private val _isPrivacyModeEnabled = MutableStateFlow<Boolean>(false)
     val isPrivacyModeEnabled: StateFlow<Boolean> = _isPrivacyModeEnabled.asStateFlow()

@@ -387,7 +387,11 @@ fun LoansScreen(
                                 if (viewModel.canAddLoan(loans.size)) {
                                     showAddDialog = true
                                 } else {
-                                    ToastUtil.show(screenContext, screenContext.getString(R.string.toast_upgrade_pro_loans), Toast.LENGTH_SHORT)
+                                    viewModel.openPaywall(
+                                        startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.UNLIMITED_LOANS,
+                                        reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.LIMIT_REACHED,
+                                        limitContext = screenContext.getString(R.string.pw_limit_loans, loans.size)
+                                    )
                                 }
                             },
                             modifier = Modifier
@@ -558,7 +562,11 @@ fun LoansScreen(
                                 if (viewModel.canAddLoan(loans.size)) {
                                     showAddDialog = true
                                 } else {
-                                    ToastUtil.show(screenContext, screenContext.getString(R.string.toast_upgrade_pro_loans), Toast.LENGTH_SHORT)
+                                    viewModel.openPaywall(
+                                        startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.UNLIMITED_LOANS,
+                                        reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.LIMIT_REACHED,
+                                        limitContext = screenContext.getString(R.string.pw_limit_loans, loans.size)
+                                    )
                                 }
                             },
                             modifier = Modifier

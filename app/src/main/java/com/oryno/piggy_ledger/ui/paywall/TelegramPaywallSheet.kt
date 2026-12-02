@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -67,9 +68,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -246,350 +249,191 @@ fun TelegramPaywallSheetContent(
     val sheetSurfaceColor = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF)
     val primaryTextColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
     val secondaryTextColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-    val unselectedCardBg = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-    val unselectedCardBorder = if (isDark) Color(0xFF334155) else Color(0xFFE2E8F0)
-    val selectedCardBg = if (isDark) Color(0xFF1E1B4B) else Color(0xFFEEF2FF)
 
-    val continuousPage = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-        .coerceIn(0f, (slides.size - 1).coerceAtLeast(0).toFloat())
-    val lowerIdx = floor(continuousPage).toInt().coerceIn(0, (slides.size - 1).coerceAtLeast(0))
-    val upperIdx = (lowerIdx + 1).coerceIn(0, (slides.size - 1).coerceAtLeast(0))
-    val blend = (continuousPage - lowerIdx).coerceIn(0f, 1f)
-
-    val activeAccent = if (slides.isNotEmpty()) {
-        lerp(slides[lowerIdx].background.accentColor, slides[upperIdx].background.accentColor, blend)
-    } else {
-        Color(0xFF6366F1)
+    // Default to monthly plan for demo folder paywall
+    val monthlyPlan = remember(plans) {
+        plans.find { it.id.equals("monthly", ignoreCase = true) } ?: plans.firstOrNull()
     }
 
-    val selectedPlan = plans.find { it.id == selectedPlanId } ?: plans.firstOrNull()
+    LaunchedEffect(monthlyPlan) {
+        monthlyPlan?.let { onSelectPlan(it.id) }
+    }
 
-    BoxWithConstraints(
+    val activeAccent = Color(0xFFF43F5E)
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.94f)
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .wrapContentHeight()
+            .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
             .background(sheetSurfaceColor)
             .testTag("paywall_sheet_container")
     ) {
-        val totalW = maxWidth
-        val fontScale = LocalDensity.current.fontScale
-
-        val showLimitPill = trigger.reason == PaywallReason.LIMIT_REACHED &&
-            !trigger.limitContext.isNullOrBlank()
-
-        Column(modifier = Modifier.fillMaxSize()) {
-            // UPPER VISUAL + INFO PAGER REGION
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = true)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 28.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Folder Header: Close Button at top right (Piggy Pro pill removed)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                val upperH = maxHeight
-                val titleReserve = (68f * fontScale.coerceIn(1f, 1.35f)).dp
-                val visualStageHeight = (upperH - titleReserve).coerceAtLeast(110.dp)
-                val phoneTopAllowance = if (showLimitPill) 50.dp else 24.dp
-                val phoneScale = ((visualStageHeight - phoneTopAllowance) / 420.dp).coerceIn(0.28f, 1.0f)
-                val pageSlotWidth = (224f * phoneScale).dp
-                val sidePeekPadding = ((totalW - pageSlotWidth) / 2f).coerceAtLeast(24.dp)
-
-                // LAYER 1: Background gradient & parallax patterns behind pager
-                PaywallBackgroundLayer(
-                    slides = slides,
-                    currentPage = pagerState.currentPage,
-                    currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(visualStageHeight + 24.dp)
-                )
-
-                // Adaptive curved info background positioned under Title/Subtitle
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = (visualStageHeight - 16.dp).coerceAtLeast(0.dp))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                        .background(sheetSurfaceColor)
-                )
-
-                // LAYER 2 & 3 (Synced in HorizontalPager): Phone/Floating Demo + Title + Subtitle
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 1,
-                    contentPadding = PaddingValues(horizontal = sidePeekPadding),
-                    pageSpacing = 14.dp,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("paywall_pager")
-                ) { pageIndex ->
-                    val slide = slides[pageIndex]
-                    val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
-                    val absOffset = abs(pageOffset).coerceIn(0f, 1f)
-
-                    val visualScale = floatLerp(1.0f, 0.90f, absOffset)
-                    val visualAlpha = floatLerp(1.0f, 0.58f, absOffset)
-                    val textAlpha = (1f - absOffset * 1.85f).coerceIn(0f, 1f)
-                    val isPageActive = pagerState.currentPage == pageIndex && abs(pagerState.currentPageOffsetFraction) < 0.25f
-
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Visual stage inside pager
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(visualStageHeight)
-                                .padding(top = if (showLimitPill) 42.dp else 18.dp, bottom = 6.dp)
-                                .graphicsLayer {
-                                    scaleX = visualScale
-                                    scaleY = visualScale
-                                    alpha = visualAlpha
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            MinimalistFeatureVisual(
-                                demoType = slide.demoType,
-                                accentColor = slide.background.accentColor
-                            )
-                        }
-
-                        // Title & Subtitle move horizontally with the pager
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp, bottom = 4.dp)
-                                .graphicsLayer { alpha = textAlpha },
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = stringResource(slide.titleRes),
-                                color = primaryTextColor,
-                                fontSize = if (totalW < 360.dp) 18.sp else 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 22.sp
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = stringResource(slide.subtitleRes),
-                                color = secondaryTextColor,
-                                fontSize = if (totalW < 360.dp) 12.sp else 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-                }
-
-                // Subtle top drag handle indicator
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 8.dp)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.40f))
-                )
-
-                // Optional limit context pill shown when reason == LIMIT_REACHED
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showLimitPill,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 18.dp, start = 56.dp, end = 56.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.Black.copy(alpha = 0.34f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                        modifier = Modifier.testTag("paywall_limit_pill")
-                    ) {
-                        Text(
-                            text = trigger.limitContext.orEmpty(),
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-
-                // Always-visible top-right Close X button over the gradient
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 10.dp, end = 10.dp)
-                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.28f))
+                        .background(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
                         .testTag("paywall_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.close),
-                        tint = Color.White,
+                        tint = primaryTextColor,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            // Quiet Pager Dots (synced with pagerState)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Horizontal Pager for the slides (taller and more spacious)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .testTag("paywall_pager")
+            ) { pageIndex ->
+                val slide = slides[pageIndex]
+                val iconRes = PaywallCatalog.getDemoIconRes(slide.demoType)
+                val hugeTitleRes = PaywallCatalog.getHugeTitleRes(slide.demoType)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Clean image without gradient background, scaled up for real
+                    Box(
+                        modifier = Modifier
+                            .size(130.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(iconRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scale(1.35f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Huge H2/H3 Title
+                    Text(
+                        text = stringResource(hugeTitleRes),
+                        color = primaryTextColor,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 30.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Bolder Subtitle
+                    Text(
+                        text = stringResource(slide.subtitleRes),
+                        color = secondaryTextColor,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 20.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Pager Dots Indicator (gray inactive, active accent colored)
             PaywallDotsIndicator(
                 pagerState = pagerState,
                 pageCount = slides.size,
                 activeColor = activeAccent,
-                inactiveColor = secondaryTextColor.copy(alpha = 0.28f),
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(vertical = 8.dp)
-                    .testTag("paywall_dots")
+                inactiveColor = Color(0xFF94A3B8),
+                modifier = Modifier.testTag("paywall_dots")
             )
 
-            // FIXED CTA AREA (OUTSIDE PAGER — NEVER SWIPES)
-            Column(
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // CTA Subscribe Button with Get Started Button Style (CircleShape pill, dark luxury surface, elevation 4.dp)
+            val ctaLabel = if (monthlyPlan != null) {
+                "${stringResource(R.string.pw_cta_subscribe)} • ${monthlyPlan.priceFormatted}"
+            } else {
+                stringResource(R.string.pw_cta_subscribe)
+            }
+
+            androidx.compose.material3.Surface(
+                onClick = {
+                    monthlyPlan?.let { onSelectPlan(it.id) }
+                    onPurchaseClick()
+                },
+                enabled = !isPurchasing,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(sheetSurfaceColor)
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 14.dp, top = 4.dp)
-                    .widthIn(max = 560.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .testTag("paywall_fixed_cta_area"),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .height(58.dp)
+                    .testTag("paywall_cta_button"),
+                shape = CircleShape,
+                color = Color(0xFF141219),
+                contentColor = Color.White,
+                border = BorderStroke(1.dp, Color(0xFF272430)),
+                shadowElevation = 4.dp
             ) {
-                if (plans.size >= 2) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup()
-                            .testTag("paywall_plan_selector"),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        plans.forEach { plan ->
-                            val isSelected = plan.id == selectedPlan?.id
-                            PlanRadioCard(
-                                plan = plan,
-                                isSelected = isSelected,
-                                accentColor = activeAccent,
-                                selectedBg = selectedCardBg,
-                                unselectedBg = unselectedCardBg,
-                                unselectedBorder = unselectedCardBorder,
-                                primaryTextColor = primaryTextColor,
-                                secondaryTextColor = secondaryTextColor,
-                                onClick = { onSelectPlan(plan.id) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("paywall_plan_${plan.id}")
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                // Full-width gradient CTA button with identical copy + real price across all slides
-                val ctaLabel = if (selectedPlan != null) {
-                    "${stringResource(R.string.pw_cta_subscribe)} • ${selectedPlan.priceFormatted}"
-                } else {
-                    stringResource(R.string.pw_cta_subscribe)
-                }
-
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFF4F46E5),
-                                    Color(0xFF9333EA),
-                                    Color(0xFFF43F5E)
-                                )
-                            )
-                        )
-                        .clickable(enabled = !isPurchasing && !isRestoring, onClick = onPurchaseClick)
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                        .testTag("paywall_cta_button"),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isPurchasing) {
                         CircularProgressIndicator(
                             color = Color.White,
                             strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     } else {
                         Text(
                             text = ctaLabel,
-                            color = Color.White,
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.3.sp,
+                            color = Color.White,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+            }
 
-                if (!statusMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = statusMessage,
-                        color = Color(0xFFF43F5E),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
+            if (!statusMessage.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = selectedPlan?.legalText ?: stringResource(R.string.pw_legal_default),
-                        color = secondaryTextColor,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 14.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .testTag("paywall_legal_text")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
                 Text(
-                    text = if (isRestoring) stringResource(R.string.pw_restoring) else stringResource(R.string.restore_subscription),
-                    color = activeAccent,
+                    text = statusMessage,
+                    color = Color(0xFFF43F5E),
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = !isRestoring && !isPurchasing, onClick = onRestoreClick)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("paywall_restore_button")
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -705,7 +549,7 @@ private fun PaywallDotsIndicator(
         for (i in 0 until pageCount) {
             val proximity = (1f - abs(activePos - i)).coerceIn(0f, 1f)
             val widthDp = floatLerp(6f, 18f, proximity).dp
-            val dotColor = lerp(inactiveColor, activeColor, proximity)
+            val dotColor = if (proximity > 0.4f) activeColor else Color(0xFF94A3B8).copy(alpha = 0.4f)
             Box(
                 modifier = Modifier
                     .width(widthDp)

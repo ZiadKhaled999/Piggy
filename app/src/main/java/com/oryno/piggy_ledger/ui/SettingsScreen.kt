@@ -253,14 +253,20 @@ fun SettingsScreen(
                     settingsMode != SettingsMode.PROFILE && 
                     settingsMode != SettingsMode.BACKUP && 
                     settingsMode != SettingsMode.FEEDBACK &&
-                    settingsMode != SettingsMode.RATING
+                    settingsMode != SettingsMode.RATING &&
+                    settingsMode != SettingsMode.BIOMETRIC_LOCK &&
+                    settingsMode != SettingsMode.LOCK_TIMEOUT &&
+                    settingsMode != SettingsMode.APP_LOGOS
                 ) Modifier.padding(horizontal = 24.dp) else Modifier
             )
     ) {
         if (settingsMode != SettingsMode.PROFILE && 
             settingsMode != SettingsMode.BACKUP && 
             settingsMode != SettingsMode.FEEDBACK &&
-            settingsMode != SettingsMode.RATING
+            settingsMode != SettingsMode.RATING &&
+            settingsMode != SettingsMode.BIOMETRIC_LOCK &&
+            settingsMode != SettingsMode.LOCK_TIMEOUT &&
+            settingsMode != SettingsMode.APP_LOGOS
         ) {
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -530,6 +536,30 @@ fun DetailSettingsView(
         )
         return
     }
+
+    if (mode == SettingsMode.BIOMETRIC_LOCK) {
+        BiometricLockSetupScreen(
+            viewModel = viewModel,
+            onBack = onBack
+        )
+        return
+    }
+
+    if (mode == SettingsMode.LOCK_TIMEOUT) {
+        LockTimeoutSetupScreen(
+            viewModel = viewModel,
+            onBack = onBack
+        )
+        return
+    }
+
+    if (mode == SettingsMode.APP_LOGOS) {
+        AppLogosScreen(
+            viewModel = viewModel,
+            onBack = onBack
+        )
+        return
+    }
     
     var showManageCustomKeywordsSheet by remember { mutableStateOf(false) }
 
@@ -645,7 +675,10 @@ fun DetailSettingsView(
                 }
             }
             SettingsMode.SECURITY -> {
-                SecuritySettingsView(viewModel = viewModel)
+                SecuritySettingsView(
+                    viewModel = viewModel,
+                    onNavigate = onNavigate
+                )
             }
             SettingsMode.PRO -> {
                 PiggyLedgerProView(viewModel = viewModel, onClose = onBack)
@@ -670,12 +703,13 @@ fun DetailSettingsView(
 }
 
 @Composable
-fun SecuritySettingsView(viewModel: PiggyLedgerViewModel) {
+fun SecuritySettingsView(
+    viewModel: PiggyLedgerViewModel,
+    onNavigate: (SettingsMode) -> Unit
+) {
     val isBiometricEnabled by viewModel.isBiometricLockEnabled.collectAsStateWithLifecycle()
     val isScreenshotProtected by viewModel.isScreenshotProtectionEnabled.collectAsStateWithLifecycle()
     val lockTimeout by viewModel.lockTimeoutSeconds.collectAsStateWithLifecycle()
-
-    var showTimeoutDialog by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Hero Image
@@ -696,23 +730,25 @@ fun SecuritySettingsView(viewModel: PiggyLedgerViewModel) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Biometric Lock
-        SecurityToggleItem(
-            title = stringResource(R.string.biometric_lock),
-            description = stringResource(R.string.biometric_lock_desc),
-            checked = isBiometricEnabled,
-            onCheckedChange = { viewModel.setBiometricLockEnabled(it) }
+        // Screen Timeout Card -> Opens dedicated timeout page
+        SecurityClickItem(
+            title = stringResource(R.string.lock_timeout),
+            description = stringResource(R.string.lock_timeout_desc),
+            value = formatTimeout(lockTimeout),
+            onClick = { onNavigate(SettingsMode.LOCK_TIMEOUT) },
+            modifier = Modifier.testTag("security_lock_timeout_card")
         )
 
-        if (isBiometricEnabled) {
-            // Lock Timeout
-            SecurityClickItem(
-                title = stringResource(R.string.lock_timeout),
-                description = stringResource(R.string.lock_timeout_desc),
-                value = formatTimeout(lockTimeout),
-                onClick = { showTimeoutDialog = true }
-            )
-        }
+        // Biometric Lock Card -> Opens dedicated biometric setup page
+        SecurityClickItem(
+            title = stringResource(R.string.biometric_lock),
+            description = stringResource(R.string.biometric_lock_desc),
+            value = stringResource(
+                if (isBiometricEnabled) R.string.security_status_enabled else R.string.security_status_disabled
+            ),
+            onClick = { onNavigate(SettingsMode.BIOMETRIC_LOCK) },
+            modifier = Modifier.testTag("security_biometric_lock_card")
+        )
 
         // Screenshot Protection
         SecurityToggleItem(
@@ -720,17 +756,6 @@ fun SecuritySettingsView(viewModel: PiggyLedgerViewModel) {
             description = stringResource(R.string.screenshot_protection_desc),
             checked = isScreenshotProtected,
             onCheckedChange = { viewModel.setScreenshotProtectionEnabled(it) }
-        )
-    }
-
-    if (showTimeoutDialog) {
-        TimeoutSelectorDialog(
-            currentTimeout = lockTimeout,
-            onDismiss = { showTimeoutDialog = false },
-            onSelect = { 
-                viewModel.setLockTimeout(it)
-                showTimeoutDialog = false
-            }
         )
     }
 }
@@ -780,10 +805,14 @@ fun SecurityClickItem(
     title: String,
     description: String,
     value: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
@@ -800,73 +829,36 @@ fun SecurityClickItem(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = description, fontSize = 12.sp, color = TextLight, lineHeight = 16.sp)
             }
-            Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = PinkPrimary)
+            Spacer(modifier = Modifier.width(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = PinkPrimary)
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = TextLight,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
 
 @Composable
-fun TimeoutSelectorDialog(
-    currentTimeout: Long,
-    onDismiss: () -> Unit,
-    onSelect: (Long) -> Unit
-) {
-    val options = listOf(
-        0L to stringResource(R.string.instant),
-        60L to stringResource(R.string.minutes_1),
-        120L to stringResource(R.string.minutes_2),
-        180L to stringResource(R.string.minutes_3),
-        300L to stringResource(R.string.minutes_5),
-        600L to stringResource(R.string.minutes_10),
-        1800L to stringResource(R.string.minutes_30),
-        3600L to stringResource(R.string.hour_1),
-        10800L to stringResource(R.string.hours_3)
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.lock_timeout)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                options.forEach { (seconds, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(seconds) }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = currentTimeout == seconds,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = PinkPrimary)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = label, fontSize = 16.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel_btn), color = PinkPrimary)
-            }
-        }
-    )
-}
-
-@Composable
 fun formatTimeout(seconds: Long): String {
-    return when (seconds) {
-        0L -> stringResource(R.string.instant)
-        60L -> stringResource(R.string.minutes_1)
-        120L -> stringResource(R.string.minutes_2)
-        180L -> stringResource(R.string.minutes_3)
-        300L -> stringResource(R.string.minutes_5)
-        600L -> stringResource(R.string.minutes_10)
-        1800L -> stringResource(R.string.minutes_30)
-        3600L -> stringResource(R.string.hour_1)
-        10800L -> stringResource(R.string.hours_3)
+    if (seconds == 0L) return stringResource(R.string.instant)
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    return when {
+        hours > 0 && minutes > 0 -> "$hours h $minutes min"
+        hours > 0 -> if (hours == 1L) stringResource(R.string.hour_1) else "$hours h"
+        minutes == 1L -> stringResource(R.string.minutes_1)
+        minutes == 2L -> stringResource(R.string.minutes_2)
+        minutes == 3L -> stringResource(R.string.minutes_3)
+        minutes == 5L -> stringResource(R.string.minutes_5)
+        minutes == 10L -> stringResource(R.string.minutes_10)
+        minutes == 30L -> stringResource(R.string.minutes_30)
+        minutes > 0 -> "$minutes min"
         else -> "$seconds s"
     }
 }

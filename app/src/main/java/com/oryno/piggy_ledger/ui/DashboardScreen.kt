@@ -51,9 +51,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.AccountType
+import com.oryno.piggy_ledger.data.NotificationRemoteManager
 import com.oryno.piggy_ledger.ui.theme.*
 import kotlin.math.sin
 
@@ -135,6 +137,25 @@ fun DashboardScreen(
         customerInfo?.entitlements?.active?.values?.firstOrNull() ?: customerInfo?.entitlements?.get("Piggy Ledger Pro")
     }
     val isProUser = isPremiumState
+    val notifUpdateTick by NotificationRemoteManager.notificationUpdates.collectAsStateWithLifecycle()
+    val unreadNotificationCount by produceState(
+        initialValue = 0,
+        key1 = notifUpdateTick,
+        key2 = isProUser,
+        key3 = user?.id ?: authUserEmail
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val (resolvedEmail, resolvedUserId) = NotificationRemoteManager.resolveCurrentUserIdentity(context)
+            val region = NotificationRemoteManager.resolveDeviceCountryCode(context)
+            NotificationRemoteManager.getUnreadBadgeCount(
+                context = context,
+                isPremium = isProUser,
+                region = region,
+                userEmail = resolvedEmail,
+                userId = resolvedUserId
+            )
+        }
+    }
 
     val userFullName = remember(user, authUserName) {
         val clerkName = listOfNotNull(user?.firstName, user?.lastName)
@@ -204,14 +225,47 @@ fun DashboardScreen(
                             onClick = onNavigateToStreak
                         )
                         
-                        IconButton(
-                            onClick = onNotificationsClick,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .background(Color.White, CircleShape)
-                                .border(1.dp, Color(0xFFE2E8F0), CircleShape)
-                        ) {
-                            Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = NavyDark, modifier = Modifier.size(20.dp))
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            val hasUnread = unreadNotificationCount > 0
+                            IconButton(
+                                onClick = onNotificationsClick,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("dashboard_notifications_button")
+                                    .background(if (hasUnread) Color(0xFFFFF0F5) else Color.White, CircleShape)
+                                    .border(
+                                        1.dp,
+                                        if (hasUnread) PinkPrimary.copy(alpha = 0.45f) else Color(0xFFE2E8F0),
+                                        CircleShape
+                                    )
+                            ) {
+                                Icon(
+                                    Icons.Default.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = if (hasUnread) PinkPrimary else NavyDark,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            if (hasUnread) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = (-1).dp, y = 1.dp)
+                                        .size(if (unreadNotificationCount > 9) 18.dp else 16.dp)
+                                        .clip(CircleShape)
+                                        .background(PinkPrimary)
+                                        .border(1.5.dp, Color.White, CircleShape)
+                                        .testTag("dashboard_notifications_badge"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        lineHeight = 9.sp
+                                    )
+                                }
+                            }
                         }
 
                         PremiumAvatar(

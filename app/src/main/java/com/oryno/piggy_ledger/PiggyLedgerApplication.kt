@@ -18,7 +18,6 @@ import com.clerk.api.ClerkConfigurationOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlin.coroutines.resume
 
 class PiggyLedgerApplication : Application() {
 
@@ -118,20 +117,7 @@ class PiggyLedgerApplication : Application() {
             // Immediate startup sync
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val isPremium = if (com.revenuecat.purchases.Purchases.isConfigured) {
-                        kotlin.coroutines.suspendCoroutine { continuation ->
-                            com.revenuecat.purchases.Purchases.sharedInstance.getCustomerInfo(
-                                object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
-                                    override fun onReceived(customerInfo: com.revenuecat.purchases.CustomerInfo) {
-                                        continuation.resume(customerInfo.entitlements["pro"]?.isActive == true)
-                                    }
-                                    override fun onError(error: com.revenuecat.purchases.PurchasesError) {
-                                        continuation.resume(false)
-                                    }
-                                }
-                            )
-                        }
-                    } else false
+                    val isPremium = com.oryno.piggy_ledger.data.NotificationRemoteManager.resolveIsPremium(this@PiggyLedgerApplication)
                     com.oryno.piggy_ledger.data.NotificationRemoteManager.fetchAndShowNotifications(this@PiggyLedgerApplication, isPremium)
                 } catch (e: Exception) {
                     Log.e("PiggyLedgerApp", "Immediate notification fetch error", e)

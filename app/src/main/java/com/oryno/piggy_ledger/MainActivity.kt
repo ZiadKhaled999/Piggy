@@ -265,6 +265,10 @@ class MainActivity : AppCompatActivity() {
                     factory = factory,
                     initialDestination = dest,
                     openNotificationId = activeOpenNotificationId,
+                    onConsumeOpenNotificationId = {
+                        activeOpenNotificationId = null
+                        intent?.removeExtra("open_notification_id")
+                    },
                     shortcutAction = activeShortcutAction,
                     onConsumeShortcut = { activeShortcutAction = null }
                 )

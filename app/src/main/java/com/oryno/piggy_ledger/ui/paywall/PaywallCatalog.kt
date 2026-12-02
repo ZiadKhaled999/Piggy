@@ -155,4 +155,30 @@ object PaywallCatalog {
         }
         return 0
     }
+
+    fun getDemoIconRes(demoType: PaywallDemoType): Int {
+        return when (demoType) {
+            PaywallDemoType.PIGGY_AI -> R.drawable.demo_ai
+            PaywallDemoType.UNLIMITED_GOALS -> R.drawable.demo_goals
+            PaywallDemoType.UNLIMITED_ACCOUNTS -> R.drawable.demo_accounts
+            PaywallDemoType.UNLIMITED_LOANS -> R.drawable.demo_loans
+            PaywallDemoType.CUSTOM_CATEGORIES -> R.drawable.demo_categories
+            PaywallDemoType.DATA_EXPORT -> R.drawable.demo_export
+            PaywallDemoType.ADVANCED_ANALYTICS -> R.drawable.demo_analytics
+            PaywallDemoType.PRO_THEMES -> R.drawable.demo_themes
+        }
+    }
+
+    fun getHugeTitleRes(demoType: PaywallDemoType): Int {
+        return when (demoType) {
+            PaywallDemoType.PIGGY_AI -> R.string.pw_slide_ai_huge
+            PaywallDemoType.UNLIMITED_ACCOUNTS -> R.string.pw_slide_accounts_huge
+            PaywallDemoType.UNLIMITED_GOALS -> R.string.pw_slide_goals_huge
+            PaywallDemoType.CUSTOM_CATEGORIES -> R.string.pw_slide_categories_huge
+            PaywallDemoType.UNLIMITED_LOANS -> R.string.pw_slide_loans_huge
+            PaywallDemoType.DATA_EXPORT -> R.string.pw_slide_export_huge
+            PaywallDemoType.ADVANCED_ANALYTICS -> R.string.pw_slide_analytics_huge
+            PaywallDemoType.PRO_THEMES -> R.string.pw_slide_themes_huge
+        }
+    }
 }

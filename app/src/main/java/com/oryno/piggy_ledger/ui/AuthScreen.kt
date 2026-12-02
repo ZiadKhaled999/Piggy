@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +65,7 @@ import com.clerk.api.signup.verifyCode
 import com.clerk.api.user.setProfileImage
 import com.clerk.api.user.reload
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.ui.auth.AuthWelcomeShowcase
 import com.posthog.PostHog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -133,11 +135,28 @@ fun AuthScreen(
         currentRoute = route
     }
 
+    androidx.activity.compose.BackHandler(enabled = currentRoute != AuthRoute.WELCOME) {
+        when (currentRoute) {
+            AuthRoute.SIGN_IN, AuthRoute.SU_EMAIL, AuthRoute.SU_AVATAR -> navigateTo(AuthRoute.WELCOME)
+            AuthRoute.SU_OTP -> {
+                if (activeSignUp != null) navigateTo(AuthRoute.SU_EMAIL)
+                else navigateTo(AuthRoute.SIGN_IN)
+            }
+            AuthRoute.WELCOME -> Unit
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .systemBarsPadding()
+            .background(
+                if (currentRoute == AuthRoute.WELCOME) Color.White
+                else MaterialTheme.colorScheme.background
+            )
+            .then(
+                if (currentRoute == AuthRoute.WELCOME) Modifier
+                else Modifier.systemBarsPadding()
+            )
     ) {
         AnimatedContent(
             targetState = currentRoute,
@@ -154,80 +173,9 @@ fun AuthScreen(
         ) { route ->
             when (route) {
                 AuthRoute.WELCOME -> {
-                    // Welcome screen with Get Started button
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 24.dp, vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(top = 8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.auth_welcome_title),
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Black,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.auth_welcome_tagline),
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        Image(
-                            painter = painterResource(id = R.drawable.auth_illustration_1783784211319),
-                            contentDescription = stringResource(R.string.auth_welcome_title),
-                            modifier = Modifier
-                                .fillMaxWidth(0.85f)
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(28.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.widthIn(max = 480.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.auth_welcome_description),
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(bottom = 20.dp)
-                            )
-                            Button(
-                                onClick = { showActionSheet = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(56.dp),
-                                shape = RoundedCornerShape(100.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.ArrowForward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.auth_get_started),
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    AuthWelcomeShowcase(
+                        onGetStartedClick = { showActionSheet = true }
+                    )
                 }
 
                 AuthRoute.SIGN_IN -> {
@@ -1268,8 +1216,10 @@ fun AuthScreen(
 
     // Responsive Bottom Sheet for Get Started
     if (showActionSheet) {
+        val actionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showActionSheet = false },
+            sheetState = actionSheetState,
             containerColor = MaterialTheme.colorScheme.surface,
             dragHandle = { BottomSheetDefaults.DragHandle() },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -1280,52 +1230,76 @@ fun AuthScreen(
                     .navigationBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
+                val isCompactSheet = maxWidth < 360.dp
                 Column(
                     modifier = Modifier
                         .widthIn(max = 480.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                        .padding(
+                            horizontal = if (isCompactSheet) 20.dp else 24.dp,
+                            vertical = 18.dp
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.lchr_logo_fit),
+                        contentDescription = stringResource(R.string.app_name),
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
                     Text(
                         text = stringResource(R.string.auth_sheet_title),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = if (isCompactSheet) 21.sp else 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0F172A),
                         textAlign = TextAlign.Center
                     )
-                    
-                    Spacer(modifier = Modifier.height(20.dp))
-                    
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = stringResource(R.string.auth_welcome_tagline),
+                        fontSize = if (isCompactSheet) 13.5.sp else 14.5.sp,
+                        color = Color(0xFF64748B),
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(28.dp))
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // 2/3 Component: Create Account (Sign Up) - Elegant Solid Black with high-contrast White text
+                        // Sign Up (Primary Stacked Button)
                         Surface(
                             onClick = {
                                 showActionSheet = false
                                 navigateTo(AuthRoute.SU_EMAIL)
                             },
                             modifier = Modifier
-                                .weight(2f)
-                                .fillMaxHeight(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF111827), // Deep sleek black
+                                .fillMaxWidth()
+                                .height(58.dp)
+                                .testTag("auth_sheet_signup_button"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFF111827),
                             contentColor = Color.White,
                             shadowElevation = 2.dp
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 14.dp),
+                                    .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = stringResource(R.string.auth_sign_up_btn),
-                                    fontSize = 14.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.2.sp,
                                     color = Color.White,
@@ -1335,16 +1309,17 @@ fun AuthScreen(
                             }
                         }
 
-                        // 1/3 Component: Sign In (Log In) - Crisp Clean White with subtle border and bold dark typography
+                        // Sign In (Secondary Stacked Button below Sign Up)
                         Surface(
                             onClick = {
                                 showActionSheet = false
                                 navigateTo(AuthRoute.SIGN_IN)
                             },
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            shape = RoundedCornerShape(14.dp),
+                                .fillMaxWidth()
+                                .height(58.dp)
+                                .testTag("auth_sheet_signin_button"),
+                            shape = RoundedCornerShape(16.dp),
                             color = Color.White,
                             contentColor = Color(0xFF111827),
                             border = BorderStroke(1.2.dp, Color(0xFFE2E8F0)),
@@ -1353,12 +1328,12 @@ fun AuthScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 8.dp),
+                                    .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = stringResource(R.string.auth_sign_in_btn),
-                                    fontSize = 14.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.2.sp,
                                     color = Color(0xFF111827),
@@ -1369,8 +1344,8 @@ fun AuthScreen(
                             }
                         }
                     }
-                    
-                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Spacer(modifier = Modifier.height(28.dp))
                 }
             }
         }

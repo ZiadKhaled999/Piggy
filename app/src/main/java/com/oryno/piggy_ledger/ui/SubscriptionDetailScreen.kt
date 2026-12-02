@@ -1,7 +1,6 @@
 package com.oryno.piggy_ledger.ui
 
 import android.Manifest
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
@@ -44,6 +44,7 @@ import coil.request.ImageRequest
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.SubscriptionEntity
+import com.oryno.piggy_ledger.ui.subscription.SubResponsiveSpec
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
@@ -117,544 +118,658 @@ fun SubscriptionDetailScreen(
         else -> stringResource(R.string.cat_subscriptions)
     }
 
-    Scaffold(
-        containerColor = Color(0xFFF8FAFC),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.sub_manage_title),
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDark,
-                        fontSize = 18.sp
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_btn),
-                            tint = NavyDark
-                        )
-                    }
-                },
-                actions = {
-                    // Three dots and Delete button removed as per request
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .background(Color(0xFFF8FAFC)),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            // Summary Card
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shadowElevation = 2.dp
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Logo
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFFF1F5F9)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (!subscription.logoUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(subscription.logoUrl)
-                                            .crossfade(true)
-                                            .build(),
-                                        contentDescription = subscription.name,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                    )
-                                } else {
-                                    Text(
-                                        text = subscription.name.take(1).uppercase(),
-                                        fontWeight = FontWeight.Black,
-                                        color = PinkPrimary,
-                                        fontSize = 24.sp
-                                    )
-                                }
-                            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val spec = remember(maxWidth) { SubResponsiveSpec(maxWidth) }
 
-                            Spacer(modifier = Modifier.width(16.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = subscription.name,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NavyDark
-                                )
-                                Text(
-                                    text = "$categoryLabel • ${linkedAccount?.name ?: stringResource(R.string.sub_no_wallet_linked)}",
-                                    fontSize = 13.sp,
-                                    color = TextLight
-                                )
-                            }
-
-                            // Circular Countdown
-                            Box(
-                                modifier = Modifier.size(50.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    progress = { 
-                                        val totalDays = when(subscription.billingCycle.uppercase()) {
-                                            "YEARLY" -> 365
-                                            "WEEKLY" -> 7
-                                            "QUARTERLY" -> 90
-                                            else -> 30
-                                        }
-                                        (diffDays.coerceAtLeast(0).toFloat() / totalDays).coerceIn(0f, 1f)
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                    color = if (diffDays <= 3) Color.Red else PinkPrimary,
-                                    strokeWidth = 4.dp,
-                                    trackColor = Color(0xFFF1F5F9)
-                                )
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = diffDays.coerceAtLeast(0).toString(),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NavyDark
-                                    )
-                                    Text(
-                                        text = "days",
-                                        fontSize = 8.sp,
-                                        color = TextLight
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        // Three columns metrics
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            SummaryMetric(
-                                icon = Icons.Default.Wallet,
-                                label = stringResource(R.string.sub_total_spent),
-                                value = "${String.format(Locale.getDefault(), "%,.2f", subscription.totalSpent)} ${subscription.currency}",
-                                subValue = stringResource(R.string.sub_over_n_payments, subscription.totalPaidCount),
-                                modifier = Modifier.weight(1f)
-                            )
-                            SummaryMetric(
-                                icon = Icons.Default.CalendarMonth,
-                                label = cycleLabel,
-                                value = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
-                                modifier = Modifier.weight(1f)
-                            )
-                            SummaryMetric(
-                                icon = Icons.Default.CheckCircle,
-                                label = stringResource(R.string.sub_status),
-                                value = if (isPaused) stringResource(R.string.sub_tab_paused) else if (isArchived) stringResource(R.string.sub_tab_archived) else stringResource(R.string.sub_tab_active),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Timeline
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        Scaffold(
+            containerColor = Color(0xFFF8FAFC),
+            topBar = {
+                TopAppBar(
+                    title = {
                         Text(
-                            text = stringResource(R.string.sub_timeline),
-                            fontSize = 16.sp,
+                            text = stringResource(R.string.sub_manage_title),
                             fontWeight = FontWeight.Bold,
-                            color = NavyDark
+                            color = NavyDark,
+                            fontSize = spec.sp(18f, min = 14.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Icon(
-                            Icons.Default.ArrowDownward,
-                            null,
-                            modifier = Modifier.size(16.dp).padding(start = 4.dp),
-                            tint = TextLight
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                            // Timeline Items - Capped at one future renewal
-                            val trialStarted = subscription.createdAt
-                            val subStarted = if (subscription.hasFreeTrial) subscription.trialEndsAt else subscription.createdAt
-                            
-                            // 4. One Future Renewal only
-                            val calendar = Calendar.getInstance()
-                            calendar.timeInMillis = subStarted
-                            
-                            val cycleField = when(subscription.billingCycle.uppercase()) {
-                                "YEARLY" -> Calendar.YEAR
-                                "WEEKLY" -> Calendar.WEEK_OF_YEAR
-                                "QUARTERLY" -> Calendar.MONTH
-                                else -> Calendar.MONTH
-                            }
-                            val cycleAmount = if (subscription.billingCycle.uppercase() == "QUARTERLY") 3 else 1
-
-                            // Add only ONE renewal
-                            if (subscription.billingCycle.uppercase() == "QUARTERLY") {
-                                calendar.add(Calendar.MONTH, 3)
-                            } else {
-                                calendar.add(cycleField, cycleAmount)
-                            }
-                            val renewalDate = calendar.timeInMillis
-                            val isPast = now >= renewalDate
-                            
-                            val isApproachingRenewal = now >= (renewalDate - TimeUnit.DAYS.toMillis(30)) && now < renewalDate && !isPast
-                            val isDuringTrial = subscription.hasFreeTrial && now >= trialStarted && now < subStarted
-                            val isDuringSub = if (subscription.hasFreeTrial) (now >= subStarted && now < renewalDate && !isApproachingRenewal) else (now >= trialStarted && now < renewalDate && !isApproachingRenewal)
-
-                            // 1. Trial Started / Created
-                            TimelineItem(
-                                date = formatter.format(Date(trialStarted)),
-                                title = if (subscription.hasFreeTrial) stringResource(R.string.sub_timeline_trial_started) else stringResource(R.string.sub_timeline_sub_started),
-                                amount = if (subscription.hasFreeTrial) "$0.00 ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
-                                isCompleted = true,
-                                isFirst = true,
-                                showTodayMarker = if (subscription.hasFreeTrial) isDuringTrial else isDuringSub
-                            )
-                            
-                            // 2. Trial Ended (if applicable)
-                            if (subscription.hasFreeTrial) {
-                                TimelineItem(
-                                    date = formatter.format(Date(subStarted)),
-                                    title = stringResource(R.string.sub_timeline_trial_ended),
-                                    amount = "$0.00 ${subscription.currency}",
-                                    isCompleted = now >= subStarted,
-                                    showTodayMarker = false
-                                )
-                                // 3. Actual Subscription Started
-                                TimelineItem(
-                                    date = formatter.format(Date(subStarted)),
-                                    title = stringResource(R.string.sub_timeline_sub_started),
-                                    amount = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
-                                    isCompleted = now >= subStarted,
-                                    showTodayMarker = isDuringSub
-                                )
-                            }
-                            
-                            TimelineItem(
-                                date = formatter.format(Date(renewalDate)),
-                                title = stringResource(R.string.sub_timeline_renewal),
-                                amount = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
-                                isCompleted = isPast,
-                                isLast = true,
-                                showTodayMarker = isApproachingRenewal
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back_btn),
+                                tint = NavyDark
                             )
                         }
-                    }
-                }
+                    },
+                    actions = {
+                        // Three dots and Delete button removed as per request
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                )
             }
-
-            // Reminders
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.sub_reminders_section),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDark,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.sub_renewal_reminder),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NavyDark
-                                )
-                                Switch(
-                                    checked = isReminderEnabled,
-                                    onCheckedChange = { enabled ->
-                                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                        ) {
-                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                        isReminderEnabled = enabled
-                                        onUpdateReminder(enabled, selectedLeadDays, isDailyRepeat)
-                                        Toast.makeText(context, context.getString(R.string.sub_reminder_saved), Toast.LENGTH_SHORT).show()
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = PinkPrimary
-                                    )
-                                )
-                            }
-
-                            if (isReminderEnabled) {
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFF1F5F9))
-
-                                Text(
-                                    text = stringResource(R.string.sub_remind_lead_title),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TextLight,
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                                )
-
-                                val leadOptions = listOf(
-                                    0 to stringResource(R.string.sub_due_today),
-                                    1 to stringResource(R.string.sub_remind_1_day),
-                                    2 to stringResource(R.string.sub_remind_2_days),
-                                    3 to stringResource(R.string.sub_remind_3_days),
-                                    7 to stringResource(R.string.sub_remind_1_week)
-                                )
-                                androidx.compose.foundation.lazy.LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .background(Color(0xFFF8FAFC)),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = spec.maxContentWidth)
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        horizontal = spec.screenHorizontalPadding,
+                        vertical = spec.sectionSpacing
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(spec.dp(20f, min = 14f))
+                ) {
+                    // Summary Card
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(spec.dp(24f, min = 18f)),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            shadowElevation = 2.dp
+                        ) {
+                            Column(modifier = Modifier.padding(spec.cardPadding)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    items(leadOptions.size) { index ->
-                                        val (daysVal, label) = leadOptions[index]
-                                        val isSelected = selectedLeadDays == daysVal
-                                        Surface(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable {
-                                                    selectedLeadDays = daysVal
-                                                    onUpdateReminder(isReminderEnabled, daysVal, isDailyRepeat)
-                                                    Toast.makeText(context, context.getString(R.string.sub_reminder_saved), Toast.LENGTH_SHORT).show()
-                                                },
-                                            shape = RoundedCornerShape(50),
-                                            color = if (isSelected) PinkPrimary else Color(0xFFF1F5F9)
-                                        ) {
+                                    // Logo
+                                    val logoContainerSize = spec.dp(56f, min = 42f)
+                                    val innerLogoSize = spec.dp(42f, min = 30f)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(logoContainerSize)
+                                            .clip(RoundedCornerShape(spec.dp(16f, min = 12f)))
+                                            .background(Color(0xFFF1F5F9)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!subscription.logoUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(context)
+                                                    .data(subscription.logoUrl)
+                                                    .crossfade(true)
+                                                    .build(),
+                                                contentDescription = subscription.name,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .size(innerLogoSize)
+                                                    .clip(RoundedCornerShape(spec.dp(12f, min = 9f)))
+                                            )
+                                        } else {
                                             Text(
-                                                text = label,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isSelected) Color.White else NavyDark,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                text = subscription.name.take(1).uppercase(),
+                                                fontWeight = FontWeight.Black,
+                                                color = PinkPrimary,
+                                                fontSize = spec.sp(24f, min = 18f)
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(spec.dp(16f, min = 10f)))
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = spec.dp(8f, min = 6f))
+                                    ) {
+                                        Text(
+                                            text = subscription.name,
+                                            fontSize = spec.sp(18f, min = 14f),
+                                            lineHeight = spec.sp(22f, min = 18f),
+                                            fontWeight = FontWeight.Bold,
+                                            color = NavyDark,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "$categoryLabel • ${linkedAccount?.name ?: stringResource(R.string.sub_no_wallet_linked)}",
+                                            fontSize = spec.sp(13f, min = 10.5f),
+                                            color = TextLight,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    // Circular Countdown
+                                    Box(
+                                        modifier = Modifier.size(spec.dp(50f, min = 40f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            progress = {
+                                                val totalDays = when (subscription.billingCycle.uppercase()) {
+                                                    "YEARLY" -> 365
+                                                    "WEEKLY" -> 7
+                                                    "QUARTERLY" -> 90
+                                                    else -> 30
+                                                }
+                                                (diffDays.coerceAtLeast(0).toFloat() / totalDays).coerceIn(0f, 1f)
+                                            },
+                                            modifier = Modifier.fillMaxSize(),
+                                            color = if (diffDays <= 3) Color.Red else PinkPrimary,
+                                            strokeWidth = spec.dp(4f, min = 3f),
+                                            trackColor = Color(0xFFF1F5F9)
+                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = diffDays.coerceAtLeast(0).toString(),
+                                                fontSize = spec.sp(14f, min = 11f),
+                                                lineHeight = spec.sp(15f, min = 12f),
+                                                fontWeight = FontWeight.Bold,
+                                                color = NavyDark
+                                            )
+                                            Text(
+                                                text = "days",
+                                                fontSize = spec.sp(8f, min = 6.5f),
+                                                lineHeight = spec.sp(10f, min = 8f),
+                                                color = TextLight
                                             )
                                         }
                                     }
                                 }
 
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFF1F5F9))
+                                Spacer(modifier = Modifier.height(spec.dp(24f, min = 16f)))
 
+                                // Three columns metrics
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    horizontalArrangement = Arrangement.spacedBy(spec.dp(6f, min = 4f))
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                        Text(
-                                            text = stringResource(R.string.sub_daily_alerts),
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = NavyDark
+                                    SummaryMetric(
+                                        icon = Icons.Default.Wallet,
+                                        label = stringResource(R.string.sub_total_spent),
+                                        value = "${String.format(Locale.getDefault(), "%,.2f", subscription.totalSpent)} ${subscription.currency}",
+                                        subValue = stringResource(R.string.sub_over_n_payments, subscription.totalPaidCount),
+                                        spec = spec,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    SummaryMetric(
+                                        icon = Icons.Default.CalendarMonth,
+                                        label = cycleLabel,
+                                        value = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        spec = spec,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    SummaryMetric(
+                                        icon = Icons.Default.CheckCircle,
+                                        label = stringResource(R.string.sub_status),
+                                        value = if (isPaused) stringResource(R.string.sub_tab_paused) else if (isArchived) stringResource(R.string.sub_tab_archived) else stringResource(R.string.sub_tab_active),
+                                        spec = spec,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Timeline
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(R.string.sub_timeline),
+                                    fontSize = spec.sp(16f, min = 13.5f),
+                                    fontWeight = FontWeight.Bold,
+                                    color = NavyDark
+                                )
+                                Icon(
+                                    Icons.Default.ArrowDownward,
+                                    null,
+                                    modifier = Modifier
+                                        .size(spec.dp(16f, min = 14f))
+                                        .padding(start = 4.dp),
+                                    tint = TextLight
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(spec.dp(16f, min = 10f)))
+
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(spec.dp(24f, min = 18f)),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            ) {
+                                Column(modifier = Modifier.padding(spec.cardPadding)) {
+                                    // Timeline Items - Capped at one future renewal
+                                    val trialStarted = subscription.createdAt
+                                    val subStarted = if (subscription.hasFreeTrial) subscription.trialEndsAt else subscription.createdAt
+
+                                    // 4. One Future Renewal only
+                                    val calendar = Calendar.getInstance()
+                                    calendar.timeInMillis = subStarted
+
+                                    val cycleField = when (subscription.billingCycle.uppercase()) {
+                                        "YEARLY" -> Calendar.YEAR
+                                        "WEEKLY" -> Calendar.WEEK_OF_YEAR
+                                        "QUARTERLY" -> Calendar.MONTH
+                                        else -> Calendar.MONTH
+                                    }
+                                    val cycleAmount = if (subscription.billingCycle.uppercase() == "QUARTERLY") 3 else 1
+
+                                    // Add only ONE renewal
+                                    if (subscription.billingCycle.uppercase() == "QUARTERLY") {
+                                        calendar.add(Calendar.MONTH, 3)
+                                    } else {
+                                        calendar.add(cycleField, cycleAmount)
+                                    }
+                                    val renewalDate = calendar.timeInMillis
+                                    val isPast = now >= renewalDate
+
+                                    val isApproachingRenewal = now >= (renewalDate - TimeUnit.DAYS.toMillis(30)) && now < renewalDate && !isPast
+                                    val isDuringTrial = subscription.hasFreeTrial && now >= trialStarted && now < subStarted
+                                    val isDuringSub = if (subscription.hasFreeTrial) (now >= subStarted && now < renewalDate && !isApproachingRenewal) else (now >= trialStarted && now < renewalDate && !isApproachingRenewal)
+
+                                    // 1. Trial Started / Created
+                                    TimelineItem(
+                                        date = formatter.format(Date(trialStarted)),
+                                        title = if (subscription.hasFreeTrial) stringResource(R.string.sub_timeline_trial_started) else stringResource(R.string.sub_timeline_sub_started),
+                                        amount = if (subscription.hasFreeTrial) "$0.00 ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        isCompleted = true,
+                                        isFirst = true,
+                                        showTodayMarker = if (subscription.hasFreeTrial) isDuringTrial else isDuringSub,
+                                        spec = spec
+                                    )
+
+                                    // 2. Trial Ended (if applicable)
+                                    if (subscription.hasFreeTrial) {
+                                        TimelineItem(
+                                            date = formatter.format(Date(subStarted)),
+                                            title = stringResource(R.string.sub_timeline_trial_ended),
+                                            amount = "$0.00 ${subscription.currency}",
+                                            isCompleted = now >= subStarted,
+                                            showTodayMarker = false,
+                                            spec = spec
                                         )
-                                        Text(
-                                            text = stringResource(R.string.sub_daily_alerts_desc),
-                                            fontSize = 12.sp,
-                                            color = TextLight
+                                        // 3. Actual Subscription Started
+                                        TimelineItem(
+                                            date = formatter.format(Date(subStarted)),
+                                            title = stringResource(R.string.sub_timeline_sub_started),
+                                            amount = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                            isCompleted = now >= subStarted,
+                                            showTodayMarker = isDuringSub,
+                                            spec = spec
                                         )
                                     }
-                                    Switch(
-                                        checked = isDailyRepeat,
-                                        onCheckedChange = { daily ->
-                                            isDailyRepeat = daily
-                                            onUpdateReminder(isReminderEnabled, selectedLeadDays, daily)
-                                            Toast.makeText(context, context.getString(R.string.sub_reminder_saved), Toast.LENGTH_SHORT).show()
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = PinkPrimary
-                                        )
+
+                                    TimelineItem(
+                                        date = formatter.format(Date(renewalDate)),
+                                        title = stringResource(R.string.sub_timeline_renewal),
+                                        amount = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        isCompleted = isPast,
+                                        isLast = true,
+                                        showTodayMarker = isApproachingRenewal,
+                                        spec = spec
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // Reminders
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = stringResource(R.string.sub_reminders_section),
+                                fontSize = spec.sp(16f, min = 13.5f),
+                                fontWeight = FontWeight.Bold,
+                                color = NavyDark,
+                                modifier = Modifier.padding(bottom = spec.dp(12f, min = 8f))
+                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(spec.dp(24f, min = 18f)),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            ) {
+                                Column(modifier = Modifier.padding(spec.cardPadding)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.sub_renewal_reminder),
+                                            fontSize = spec.sp(15f, min = 12.5f),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = NavyDark,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = spec.dp(10f, min = 8f))
+                                        )
+                                        Switch(
+                                            checked = isReminderEnabled,
+                                            onCheckedChange = { enabled ->
+                                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                                ) {
+                                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                isReminderEnabled = enabled
+                                                onUpdateReminder(enabled, selectedLeadDays, isDailyRepeat)
+                                                Toast.makeText(context, context.getString(R.string.sub_reminder_saved), Toast.LENGTH_SHORT).show()
+                                            },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.White,
+                                                checkedTrackColor = PinkPrimary
+                                            )
+                                        )
+                                    }
+
+                                    if (isReminderEnabled) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = spec.dp(12f, min = 8f)),
+                                            color = Color(0xFFF1F5F9)
+                                        )
+
+                                        Text(
+                                            text = stringResource(R.string.sub_remind_lead_title),
+                                            fontSize = spec.sp(13f, min = 11f),
+                                            fontWeight = FontWeight.Medium,
+                                            color = TextLight,
+                                            modifier = Modifier.padding(bottom = spec.dp(8f, min = 6f))
+                                        )
+
+                                        val leadOptions = listOf(
+                                            0 to stringResource(R.string.sub_due_today),
+                                            1 to stringResource(R.string.sub_remind_1_day),
+                                            2 to stringResource(R.string.sub_remind_2_days),
+                                            3 to stringResource(R.string.sub_remind_3_days),
+                                            7 to stringResource(R.string.sub_remind_1_week)
+                                        )
+                                        androidx.compose.foundation.lazy.LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(spec.dp(8f, min = 6f))
+                                        ) {
+                                            items(leadOptions.size) { index ->
+                                                val (daysVal, label) = leadOptions[index]
+                                                val isSelected = selectedLeadDays == daysVal
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .clickable {
+                                                            selectedLeadDays = daysVal
+                                                            onUpdateReminder(isReminderEnabled, daysVal, isDailyRepeat)
+                                                            Toast.makeText(context, context.getString(R.string.sub_reminder_saved), Toast.LENGTH_SHORT).show()
+                                                        },
+                                                    shape = RoundedCornerShape(50),
+                                                    color = if (isSelected) PinkPrimary else Color(0xFFF1F5F9)
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        fontSize = spec.sp(12f, min = 10f),
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isSelected) Color.White else NavyDark,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(
+                                                            horizontal = spec.dp(14f, min = 10f),
+                                                            vertical = spec.dp(8f, min = 6f)
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = spec.dp(12f, min = 8f)),
+                                            color = Color(0xFFF1F5F9)
+                                        )
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = spec.dp(12f, min = 8f))
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.sub_daily_alerts),
+                                                    fontSize = spec.sp(14f, min = 12f),
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = NavyDark
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.sub_daily_alerts_desc),
+                                                    fontSize = spec.sp(12f, min = 10f),
+                                                    lineHeight = spec.sp(16f, min = 14f),
+                                                    color = TextLight
+                                                )
+                                            }
+                                            Switch(
+                                                checked = isDailyRepeat,
+                                                onCheckedChange = { daily ->
+                                                    isDailyRepeat = daily
+                                                    onUpdateReminder(isReminderEnabled, selectedLeadDays, daily)
+                                                    Toast.makeText(context, context.getString(R.string.sub_reminder_saved), Toast.LENGTH_SHORT).show()
+                                                },
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = Color.White,
+                                                    checkedTrackColor = PinkPrimary
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Actions
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(spec.dp(12f, min = 8f))) {
+                            // Pay Now button removed as per request
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spec.dp(12f, min = 8f))
+                            ) {
+                                val buttonShape = RoundedCornerShape(spec.dp(16f, min = 12f))
+                                val buttonPadding = PaddingValues(
+                                    horizontal = spec.dp(12f, min = 6f),
+                                    vertical = 8.dp
+                                )
+                                val iconSize = spec.dp(20f, min = 15f)
+                                val iconGap = spec.dp(8f, min = 4f)
+                                val btnFontSize = spec.sp(14f, min = 11f)
+
+                                if (isPaused) {
+                                    Button(
+                                        onClick = onResume,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp, max = 56.dp),
+                                        shape = buttonShape,
+                                        contentPadding = buttonPadding,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(iconSize))
+                                        Spacer(modifier = Modifier.width(iconGap))
+                                        Text(
+                                            text = stringResource(R.string.sub_resume),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = btnFontSize,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                } else if (!isArchived) {
+                                    Button(
+                                        onClick = onPause,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp, max = 56.dp),
+                                        shape = buttonShape,
+                                        contentPadding = buttonPadding,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                    ) {
+                                        Icon(Icons.Default.Pause, null, modifier = Modifier.size(iconSize))
+                                        Spacer(modifier = Modifier.width(iconGap))
+                                        Text(
+                                            text = stringResource(R.string.sub_pause),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = btnFontSize,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                if (!isArchived) {
+                                    Button(
+                                        onClick = onArchive,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp, max = 56.dp),
+                                        shape = buttonShape,
+                                        contentPadding = buttonPadding,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                    ) {
+                                        Icon(Icons.Default.Archive, null, modifier = Modifier.size(iconSize))
+                                        Spacer(modifier = Modifier.width(iconGap))
+                                        Text(
+                                            text = stringResource(R.string.sub_archive),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = btnFontSize,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = onReactivate,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp, max = 56.dp),
+                                        shape = buttonShape,
+                                        contentPadding = buttonPadding,
+                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                                    ) {
+                                        Icon(Icons.Default.Unarchive, null, modifier = Modifier.size(iconSize))
+                                        Spacer(modifier = Modifier.width(iconGap))
+                                        Text(
+                                            text = stringResource(R.string.sub_reactivate),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = btnFontSize,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-
-            // Actions
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Pay Now button removed as per request
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (isPaused) {
-                            Button(
-                                onClick = onResume,
-                                modifier = Modifier.weight(1f).height(56.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.sub_resume), fontWeight = FontWeight.Bold)
-                            }
-                        } else if (!isArchived) {
-                            Button(
-                                onClick = onPause,
-                                modifier = Modifier.weight(1f).height(56.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                            ) {
-                                Icon(Icons.Default.Pause, null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.sub_pause), fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        if (!isArchived) {
-                            Button(
-                                onClick = onArchive,
-                                modifier = Modifier.weight(1f).height(56.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                            ) {
-                                Icon(Icons.Default.Archive, null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.sub_archive), fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            Button(
-                                onClick = onReactivate,
-                                modifier = Modifier.weight(1f).height(56.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                            ) {
-                                Icon(Icons.Default.Unarchive, null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.sub_reactivate), fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
         }
-    }
 
-    if (showDeleteSheet) {
-        DeleteConfirmationBottomSheet(
-            subName = subscription.name,
-            onDismiss = { showDeleteSheet = false },
-            onConfirm = {
-                onDelete()
-                showDeleteSheet = false
-            },
-            onCopyName = {
-                clipboardManager?.setText(AnnotatedString(subscription.name))
-                Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
+        if (showDeleteSheet) {
+            DeleteConfirmationBottomSheet(
+                subName = subscription.name,
+                spec = spec,
+                onDismiss = { showDeleteSheet = false },
+                onConfirm = {
+                    onDelete()
+                    showDeleteSheet = false
+                },
+                onCopyName = {
+                    clipboardManager?.setText(AnnotatedString(subscription.name))
+                    Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
 
-    // Modal Bottom Sheet to change linked wallet
-    if (showAccountPickerSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showAccountPickerSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color.White
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+        // Modal Bottom Sheet to change linked wallet
+        if (showAccountPickerSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showAccountPickerSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Color.White
             ) {
-                Text(
-                    text = stringResource(R.string.sub_choose_wallet),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NavyDark
-                )
-                accounts.forEach { acc ->
-                    val isSelected = acc.id == subscription.accountId
-                    Surface(
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Column(
                         modifier = Modifier
+                            .widthIn(max = spec.maxSheetWidth)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable {
-                                onUpdateAccount(acc.id)
-                                showAccountPickerSheet = false
-                            },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) PinkPrimary.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, if (isSelected) PinkPrimary else Color(0xFFE2E8F0))
+                            .padding(spec.dp(24f, min = 16f))
+                            .padding(bottom = spec.dp(32f, min = 20f)),
+                        verticalArrangement = Arrangement.spacedBy(spec.dp(14f, min = 10f))
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountBalanceWallet,
-                                contentDescription = null,
-                                tint = if (isSelected) PinkPrimary else NavyDark,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = acc.name,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NavyDark
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.sub_wallet_balance,
-                                        "${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}"
-                                    ),
-                                    fontSize = 12.sp,
-                                    color = TextLight
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = PinkPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        Text(
+                            text = stringResource(R.string.sub_choose_wallet),
+                            fontSize = spec.sp(17f, min = 14.5f),
+                            fontWeight = FontWeight.Bold,
+                            color = NavyDark
+                        )
+                        accounts.forEach { acc ->
+                            val isSelected = acc.id == subscription.accountId
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(spec.dp(14f, min = 12f)))
+                                    .clickable {
+                                        onUpdateAccount(acc.id)
+                                        showAccountPickerSheet = false
+                                    },
+                                shape = RoundedCornerShape(spec.dp(14f, min = 12f)),
+                                color = if (isSelected) PinkPrimary.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
+                                border = BorderStroke(1.dp, if (isSelected) PinkPrimary else Color(0xFFE2E8F0))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(spec.dp(14f, min = 10f)),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = if (isSelected) PinkPrimary else NavyDark,
+                                        modifier = Modifier.size(spec.dp(20f, min = 18f))
+                                    )
+                                    Spacer(modifier = Modifier.width(spec.dp(12f, min = 8f)))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = acc.name,
+                                            fontSize = spec.sp(14f, min = 12f),
+                                            fontWeight = FontWeight.Bold,
+                                            color = NavyDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.sub_wallet_balance,
+                                                "${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}"
+                                            ),
+                                            fontSize = spec.sp(12f, min = 10f),
+                                            color = TextLight,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = PinkPrimary,
+                                            modifier = Modifier.size(spec.dp(20f, min = 18f))
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -669,6 +784,7 @@ private fun SummaryMetric(
     icon: ImageVector,
     label: String,
     value: String,
+    spec: SubResponsiveSpec,
     subValue: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -678,7 +794,7 @@ private fun SummaryMetric(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(spec.dp(40f, min = 30f))
                 .clip(CircleShape)
                 .background(Color(0xFFF1F5F9)),
             contentAlignment = Alignment.Center
@@ -687,29 +803,36 @@ private fun SummaryMetric(
                 imageVector = icon,
                 contentDescription = null,
                 tint = NavyDark,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(spec.dp(20f, min = 15f))
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(spec.dp(8f, min = 5f)))
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = spec.sp(12f, min = 9.5f),
             color = TextLight,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
-            fontSize = 14.sp,
+            fontSize = spec.sp(14f, min = 10.5f),
+            lineHeight = spec.sp(18f, min = 14f),
             fontWeight = FontWeight.Bold,
             color = NavyDark,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         if (subValue != null) {
             Text(
                 text = subValue,
-                fontSize = 11.sp,
+                fontSize = spec.sp(11f, min = 9f),
                 color = TextLight,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -721,6 +844,7 @@ private fun TimelineItem(
     title: String,
     amount: String,
     isCompleted: Boolean,
+    spec: SubResponsiveSpec,
     isFirst: Boolean = false,
     isLast: Boolean = false,
     showTodayMarker: Boolean = false
@@ -732,15 +856,22 @@ private fun TimelineItem(
         // Date
         Text(
             text = date.split(",").first(),
-            fontSize = 14.sp,
+            fontSize = spec.sp(14f, min = 10.5f),
+            lineHeight = spec.sp(18f, min = 14f),
             fontWeight = FontWeight.Medium,
             color = if (isCompleted) NavyDark else TextLight,
-            modifier = Modifier.width(60.dp).padding(top = 2.dp)
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .width(spec.dp(60f, min = 44f))
+                .padding(top = 2.dp)
         )
 
         // Vertical Line and Node
         Column(
-            modifier = Modifier.fillMaxHeight().width(32.dp),
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(spec.dp(32f, min = 20f)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (!isFirst) {
@@ -755,7 +886,7 @@ private fun TimelineItem(
 
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(spec.dp(12f, min = 9f))
                     .clip(CircleShape)
                     .background(if (isCompleted) PinkPrimary else Color.White)
                     .border(2.dp, if (isCompleted) PinkPrimary else Color(0xFFE2E8F0), CircleShape)
@@ -765,9 +896,10 @@ private fun TimelineItem(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Today",
-                    fontSize = 10.sp,
+                    fontSize = spec.sp(10f, min = 8f),
                     color = PinkPrimary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
                 VerticalDivider(
                     modifier = Modifier.height(16.dp),
@@ -802,21 +934,29 @@ private fun TimelineItem(
 
         // Content
         Row(
-            modifier = Modifier.weight(1f).padding(bottom = 24.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = spec.dp(24f, min = 16f)),
+            horizontalArrangement = Arrangement.spacedBy(spec.dp(8f, min = 6f)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = title,
-                fontSize = 15.sp,
+                fontSize = spec.sp(15f, min = 11.5f),
+                lineHeight = spec.sp(19f, min = 15f),
                 fontWeight = FontWeight.SemiBold,
-                color = if (isCompleted) NavyDark else TextLight
+                color = if (isCompleted) NavyDark else TextLight,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = amount,
-                fontSize = 15.sp,
+                fontSize = spec.sp(15f, min = 11.5f),
                 fontWeight = FontWeight.Bold,
-                color = if (isCompleted) NavyDark else TextLight
+                color = if (isCompleted) NavyDark else TextLight,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -826,6 +966,7 @@ private fun TimelineItem(
 @Composable
 private fun DeleteConfirmationBottomSheet(
     subName: String,
+    spec: SubResponsiveSpec,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     onCopyName: () -> Unit
@@ -838,102 +979,129 @@ private fun DeleteConfirmationBottomSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.White
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp)
-                .padding(bottom = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            Surface(
-                modifier = Modifier.size(64.dp),
-                shape = CircleShape,
-                color = Color(0xFFFEF2F2)
+            Column(
+                modifier = Modifier
+                    .widthIn(max = spec.maxSheetWidth)
+                    .fillMaxWidth()
+                    .padding(spec.dp(24f, min = 16f))
+                    .padding(bottom = spec.dp(32f, min = 20f)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spec.dp(16f, min = 12f))
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteForever,
-                        contentDescription = null,
-                        tint = Color.Red,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.sub_confirm_delete_title),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = NavyDark
-            )
-
-            Text(
-                text = stringResource(R.string.sub_confirm_delete_msg),
-                fontSize = 14.sp,
-                color = TextLight,
-                textAlign = TextAlign.Center,
-                lineHeight = 20.sp
-            )
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFFF1F5F9),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    modifier = Modifier.size(spec.dp(64f, min = 50f)),
+                    shape = CircleShape,
+                    color = Color(0xFFFEF2F2)
                 ) {
-                    Text(
-                        text = subName,
-                        modifier = Modifier.weight(1f),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDark
-                    )
-                    TextButton(onClick = onCopyName) {
-                        Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.sub_copy_name), fontSize = 12.sp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteForever,
+                            contentDescription = null,
+                            tint = Color.Red,
+                            modifier = Modifier.size(spec.dp(32f, min = 24f))
+                        )
                     }
                 }
-            }
 
-            Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = stringResource(R.string.sub_confirm_delete_hint),
-                    fontSize = 13.sp,
+                    text = stringResource(R.string.sub_confirm_delete_title),
+                    fontSize = spec.sp(20f, min = 16.5f),
                     fontWeight = FontWeight.Bold,
-                    color = TextLight,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                    color = NavyDark,
+                    textAlign = TextAlign.Center
                 )
-                OutlinedTextField(
-                    value = confirmText,
-                    onValueChange = { confirmText = it },
-                    placeholder = { Text(subName, color = TextLight.copy(alpha = 0.5f)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (isConfirmed) Color(0xFF10B981) else Color.Red,
-                        unfocusedBorderColor = Color(0xFFE2E8F0)
-                    )
-                )
-            }
 
-            Button(
-                onClick = onConfirm,
-                enabled = isConfirmed,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Red,
-                    disabledContainerColor = Color.Red.copy(alpha = 0.3f)
+                Text(
+                    text = stringResource(R.string.sub_confirm_delete_msg),
+                    fontSize = spec.sp(14f, min = 12f),
+                    color = TextLight,
+                    textAlign = TextAlign.Center,
+                    lineHeight = spec.sp(20f, min = 16f)
                 )
-            ) {
-                Text(stringResource(R.string.delete), fontWeight = FontWeight.Bold, color = Color.White)
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(spec.dp(16f, min = 12f)),
+                    color = Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(spec.dp(16f, min = 10f)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = subName,
+                            modifier = Modifier.weight(1f),
+                            fontSize = spec.sp(16f, min = 13f),
+                            fontWeight = FontWeight.Bold,
+                            color = NavyDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        TextButton(onClick = onCopyName) {
+                            Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(spec.dp(16f, min = 14f)))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.sub_copy_name),
+                                fontSize = spec.sp(12f, min = 10.5f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.sub_confirm_delete_hint),
+                        fontSize = spec.sp(13f, min = 11f),
+                        fontWeight = FontWeight.Bold,
+                        color = TextLight,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                    )
+                    OutlinedTextField(
+                        value = confirmText,
+                        onValueChange = { confirmText = it },
+                        placeholder = {
+                            Text(
+                                text = subName,
+                                color = TextLight.copy(alpha = 0.5f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = if (isConfirmed) Color(0xFF10B981) else Color.Red,
+                            unfocusedBorderColor = Color(0xFFE2E8F0)
+                        )
+                    )
+                }
+
+                Button(
+                    onClick = onConfirm,
+                    enabled = isConfirmed,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp, max = 56.dp),
+                    shape = RoundedCornerShape(spec.dp(16f, min = 12f)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Red,
+                        disabledContainerColor = Color.Red.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontSize = spec.sp(14f, min = 12f)
+                    )
+                }
             }
         }
     }

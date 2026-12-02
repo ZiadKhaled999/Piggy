@@ -41,7 +41,8 @@ import com.oryno.piggy_ledger.ui.theme.TextLight
 fun NotificationsScreen(
     onBack: () -> Unit,
     isPremium: Boolean,
-    openNotificationId: String? = null
+    openNotificationId: String? = null,
+    onConsumeOpenNotificationId: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var notifications by remember { mutableStateOf<List<NotificationItem>>(emptyList()) }
@@ -55,21 +56,26 @@ fun NotificationsScreen(
     var showFilterSheet by remember { mutableStateOf(false) }
     var filterType by remember { mutableStateOf("All") } // "All", "Unread", "Read"
 
-    LaunchedEffect(Unit) {
+    val updateTick by NotificationRemoteManager.notificationUpdates.collectAsState()
+
+    LaunchedEffect(openNotificationId, isPremium, updateTick) {
         val (userEmail, userId) = NotificationRemoteManager.resolveCurrentUserIdentity(context)
         val region = NotificationRemoteManager.resolveDeviceCountryCode(context)
-        notifications = NotificationRemoteManager.getSavedNotifications(
+        val loaded = NotificationRemoteManager.getSavedNotifications(
             context = context,
             isPremium = isPremium,
             region = region,
             userEmail = userEmail,
             userId = userId
         )
+        notifications = loaded
         readIds = NotificationRemoteManager.getReadIds(context)
         dismissedIds = NotificationRemoteManager.getDismissedIds(context)
-        
+
+        NotificationRemoteManager.markInboxSeen(context, loaded.map { it.id })
+
         if (openNotificationId != null) {
-            val toOpen = notifications.find { it.id == openNotificationId }
+            val toOpen = loaded.find { it.id == openNotificationId }
             if (toOpen != null) {
                 if (!readIds.contains(toOpen.id)) {
                     NotificationRemoteManager.markAsRead(context, toOpen.id)
@@ -78,6 +84,7 @@ fun NotificationsScreen(
                 selectedNotification = toOpen
                 showBottomSheet = true
             }
+            onConsumeOpenNotificationId()
         }
     }
 

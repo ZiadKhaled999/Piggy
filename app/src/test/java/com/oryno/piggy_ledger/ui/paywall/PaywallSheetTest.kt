@@ -62,7 +62,7 @@ class PaywallSheetTest {
     }
 
     @Test
-    fun limitReachedTrigger_startsOnTargetSlide_showsContextPill_andEmitsAnalytics() {
+    fun folderPaywall_startsOnTargetSlide_showsHugeTitleAndMonthlyCta() {
         var shownFeature: String? = null
         var shownReason: PaywallReason? = null
         val viewedSlides = mutableListOf<String>()
@@ -93,11 +93,13 @@ class PaywallSheetTest {
 
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("paywall_limit_pill").assertIsDisplayed()
-        composeRule.onNodeWithText("You have used 2 of 2 free goals").assertIsDisplayed()
-        composeRule.onNodeWithText("Unlimited Goals").assertIsDisplayed()
-        composeRule.onNodeWithTag("paywall_phone_${PaywallFeatureIds.UNLIMITED_GOALS}").assertIsDisplayed()
+        composeRule.onNodeWithTag("paywall_sheet_container").assertIsDisplayed()
+        composeRule.onNodeWithText("Goals • Unlimited Goals").assertIsDisplayed()
         composeRule.onNodeWithTag("paywall_close_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("paywall_cta_button")
+            .assertIsDisplayed()
+            .assertTextContains("Upgrade to Pro", substring = true)
+            .assertTextContains("$4.99 / mo", substring = true)
 
         assertEquals(PaywallFeatureIds.UNLIMITED_GOALS, shownFeature)
         assertEquals(PaywallReason.LIMIT_REACHED, shownReason)
@@ -105,36 +107,7 @@ class PaywallSheetTest {
     }
 
     @Test
-    fun customCategoriesTrigger_rendersFloatingDemoWithoutPhoneFrame() {
-        composeRule.setContent {
-            PiggyLedgerTheme {
-                TelegramPaywallSheetContent(
-                    trigger = PaywallTrigger(
-                        startFeatureId = PaywallFeatureIds.CUSTOM_CATEGORIES,
-                        reason = PaywallReason.GATED_TAP
-                    ),
-                    slides = PaywallCatalog.slides,
-                    plans = testPlans,
-                    selectedPlanId = "yearly",
-                    onSelectPlan = {},
-                    onPurchaseClick = {},
-                    onRestoreClick = {},
-                    onDismiss = {}
-                )
-            }
-        }
-
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("Custom Categories").assertIsDisplayed()
-        composeRule.onNodeWithTag("paywall_floating_${PaywallFeatureIds.CUSTOM_CATEGORIES}").assertIsDisplayed()
-        composeRule.onNodeWithTag("paywall_phone_${PaywallFeatureIds.CUSTOM_CATEGORIES}").assertDoesNotExist()
-        composeRule.onNodeWithTag("paywall_limit_pill").assertDoesNotExist()
-    }
-
-    @Test
-    fun selectingPlanUpdatesPriceInFixedCtaAndCloseDismisses() {
-        var selectedPlan by mutableStateOf("yearly")
+    fun ctaClickAndCloseButtonWorks() {
         var dismissed = false
         var purchased = false
 
@@ -147,8 +120,8 @@ class PaywallSheetTest {
                     ),
                     slides = PaywallCatalog.slides,
                     plans = testPlans,
-                    selectedPlanId = selectedPlan,
-                    onSelectPlan = { selectedPlan = it },
+                    selectedPlanId = "yearly",
+                    onSelectPlan = {},
                     onPurchaseClick = { purchased = true },
                     onRestoreClick = {},
                     onDismiss = { dismissed = true }
@@ -157,18 +130,6 @@ class PaywallSheetTest {
         }
 
         composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("paywall_cta_button")
-            .assertIsDisplayed()
-            .assertTextContains("Upgrade to Pro", substring = true)
-            .assertTextContains("$49.99 / yr", substring = true)
-
-        composeRule.onNodeWithTag("paywall_plan_monthly").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("paywall_cta_button")
-            .assertTextContains("Upgrade to Pro", substring = true)
-            .assertTextContains("$4.99 / mo", substring = true)
 
         composeRule.onNodeWithTag("paywall_cta_button").performClick()
         assertTrue(purchased)
@@ -179,7 +140,7 @@ class PaywallSheetTest {
 
     @Test
     @Config(qualifiers = "w320dp-h580dp")
-    fun compactScreenAndLargeFont_keepsFixedCtaAndCloseVisible() {
+    fun compactScreenAndLargeFont_keepsFolderCtaAndCloseVisible() {
         composeRule.setContent {
             val baseDensity = LocalDensity.current.density
             CompositionLocalProvider(
@@ -189,8 +150,7 @@ class PaywallSheetTest {
                     TelegramPaywallSheetContent(
                         trigger = PaywallTrigger(
                             startFeatureId = PaywallFeatureIds.PIGGY_AI,
-                            reason = PaywallReason.LIMIT_REACHED,
-                            limitContext = "You have used 3 of 3 free AI messages"
+                            reason = PaywallReason.LIMIT_REACHED
                         ),
                         slides = PaywallCatalog.slides,
                         plans = testPlans,
@@ -208,6 +168,5 @@ class PaywallSheetTest {
 
         composeRule.onNodeWithTag("paywall_close_button").assertIsDisplayed()
         composeRule.onNodeWithTag("paywall_cta_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("paywall_restore_button").assertIsDisplayed()
     }
 }

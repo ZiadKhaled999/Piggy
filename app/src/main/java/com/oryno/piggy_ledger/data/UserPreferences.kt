@@ -7,6 +7,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -49,6 +50,7 @@ class UserPreferences(private val context: Context) {
         val HAS_HEARD_ABOUT_US = booleanPreferencesKey("has_heard_about_us")
         val IS_AUTHENTICATED = booleanPreferencesKey("is_authenticated")
         val AUTH_USER_EMAIL = stringPreferencesKey("auth_user_email")
+        val AUTH_USER_ID = stringPreferencesKey("auth_user_id")
         val AUTH_USER_NAME = stringPreferencesKey("auth_user_name")
         val AUTH_USER_PHOTO_URL = stringPreferencesKey("auth_user_photo_url")
         val AUTH_USER_PHONE = stringPreferencesKey("auth_user_phone")
@@ -69,6 +71,8 @@ class UserPreferences(private val context: Context) {
         val PREFERRED_ACCOUNT_ID = stringPreferencesKey("preferred_account_id")
         val APP_CURRENCY = stringPreferencesKey("app_currency")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val DISMISSED_OVERDUE_LOAN_ALERTS = stringSetPreferencesKey("dismissed_overdue_loan_alerts")
+        val SELECTED_APP_ICON = stringPreferencesKey("selected_app_icon")
 
         fun getSavedAppLanguageSync(context: Context): String? {
             return try {
@@ -226,6 +230,10 @@ class UserPreferences(private val context: Context) {
         prefs[AUTH_USER_EMAIL] ?: ""
     }
 
+    val authUserId: Flow<String> = safeData.map { prefs ->
+        prefs[AUTH_USER_ID] ?: ""
+    }
+
     val authUserName: Flow<String> = safeData.map { prefs ->
         prefs[AUTH_USER_NAME] ?: ""
     }
@@ -276,6 +284,10 @@ class UserPreferences(private val context: Context) {
         prefs[AI_MESSAGES_COUNT] ?: 0
     }
 
+    val selectedAppIcon: Flow<String> = safeData.map { prefs ->
+        prefs[SELECTED_APP_ICON] ?: "wow"
+    }
+
     suspend fun incrementAiMessagesCount() {
         context.dataStore.edit { prefs ->
             val current = prefs[AI_MESSAGES_COUNT] ?: 0
@@ -286,6 +298,17 @@ class UserPreferences(private val context: Context) {
     suspend fun resetAiMessagesCount() {
         context.dataStore.edit { prefs ->
             prefs[AI_MESSAGES_COUNT] = 0
+        }
+    }
+
+    val dismissedOverdueLoanAlerts: Flow<Set<String>> = safeData.map { prefs ->
+        prefs[DISMISSED_OVERDUE_LOAN_ALERTS] ?: emptySet()
+    }
+
+    suspend fun dismissOverdueLoanAlert(alertKey: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[DISMISSED_OVERDUE_LOAN_ALERTS] ?: emptySet()
+            prefs[DISMISSED_OVERDUE_LOAN_ALERTS] = current + alertKey
         }
     }
 
@@ -313,7 +336,7 @@ class UserPreferences(private val context: Context) {
         syncPreferencesToDb()
     }
 
-    suspend fun saveAuthentication(authenticated: Boolean, email: String = "", name: String = "", photoUrl: String = "", phone: String = "", birthDate: String = "") {
+    suspend fun saveAuthentication(authenticated: Boolean, email: String = "", name: String = "", photoUrl: String = "", phone: String = "", birthDate: String = "", userId: String = "") {
         saveAuthenticatedSync(context, authenticated)
         if (name.isNotBlank()) {
             saveLegacyUserNameSync(name)
@@ -321,6 +344,11 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[IS_AUTHENTICATED] = authenticated
             prefs[AUTH_USER_EMAIL] = email
+            if (userId.isNotBlank()) {
+                prefs[AUTH_USER_ID] = userId
+            } else if (!authenticated) {
+                prefs.remove(AUTH_USER_ID)
+            }
             prefs[AUTH_USER_NAME] = name
             prefs[AUTH_USER_PHOTO_URL] = photoUrl
             prefs[AUTH_USER_PHONE] = phone
@@ -385,6 +413,12 @@ class UserPreferences(private val context: Context) {
     suspend fun savePrivacyModeEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[IS_PRIVACY_MODE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun saveSelectedAppIcon(iconKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[SELECTED_APP_ICON] = iconKey
         }
     }
 

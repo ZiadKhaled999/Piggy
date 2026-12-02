@@ -498,6 +498,10 @@ class PiggyLedgerViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5000), 0L
     )
 
+    val selectedAppIcon = userPreferences.selectedAppIcon.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), "wow"
+    )
+
     val isScreenshotProtectionEnabled = userPreferences.isScreenshotProtectionEnabled.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), false
     )
@@ -552,7 +556,7 @@ class PiggyLedgerViewModel(
 
     fun setAuthUser(email: String, name: String, photoUrl: String, clerkUserId: String = "", phone: String = "", birthDate: String = "") {
         viewModelScope.launch {
-            userPreferences.saveAuthentication(true, email, name, photoUrl, phone, birthDate)
+            userPreferences.saveAuthentication(true, email, name, photoUrl, phone, birthDate, userId = clerkUserId)
             PostHog.identify(email, mapOf("name" to name))
             PostHog.capture(
                 event = "user_sign_in",
@@ -694,6 +698,7 @@ class PiggyLedgerViewModel(
         }
 
         try {
+            _pendingDismissedAlertKeys.value = emptySet()
             userPreferences.clearAll()
         } catch (e: Exception) {
             android.util.Log.e("PiggyLedgerViewModel", "Clear UserPreferences failed", e)
@@ -748,6 +753,16 @@ class PiggyLedgerViewModel(
             PostHog.capture(
                 event = "security_setting_changed",
                 properties = mapOf("setting" to "lock_timeout", "timeout_seconds" to seconds)
+            )
+        }
+    }
+
+    fun setSelectedAppIcon(iconKey: String) {
+        viewModelScope.launch {
+            userPreferences.saveSelectedAppIcon(iconKey)
+            PostHog.capture(
+                event = "app_icon_changed",
+                properties = mapOf("icon" to iconKey)
             )
         }
     }
@@ -979,6 +994,34 @@ class PiggyLedgerViewModel(
     val overdueLoans: StateFlow<List<Loan>> = overdueLoansWithRemaining.map { list ->
         list.map { it.first }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _pendingDismissedAlertKeys = MutableStateFlow<Set<String>>(emptySet())
+
+    fun overdueAlertKey(loan: Loan): String = "${loan.id}:${loan.deadline ?: 0L}"
+
+    val activeOverdueAlerts: StateFlow<List<Pair<Loan, Double>>> = combine(
+        loans,
+        repository.allLoanPayments,
+        userPreferences.dismissedOverdueLoanAlerts,
+        _pendingDismissedAlertKeys
+    ) { list, payments, persistedDismissed, pendingDismissed ->
+        val dismissed = persistedDismissed + pendingDismissed
+        com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.filterOverdueLoansWithRemaining(
+            loans = list,
+            payments = payments,
+            nowMillis = System.currentTimeMillis()
+        ).filter { (loan, _) ->
+            overdueAlertKey(loan) !in dismissed && loan.id !in dismissed
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun dismissOverdueLoanAlert(loan: Loan) {
+        val key = overdueAlertKey(loan)
+        _pendingDismissedAlertKeys.value = _pendingDismissedAlertKeys.value + key
+        viewModelScope.launch {
+            userPreferences.dismissOverdueLoanAlert(key)
+        }
+    }
 
     init {
         viewModelScope.launch {

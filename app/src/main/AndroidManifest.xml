@@ -46,8 +46,6 @@
             android:theme="@style/Theme.App.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
             <!-- Android App Links for piggyapp.top -->
@@ -72,6 +70,63 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Dynamic Launcher Icon Aliases (Only applied on Android home screen) -->
+        <activity-alias
+            android:name=".MainActivityWow"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/wow"
+            android:roundIcon="@drawable/wow"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityHaa"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/haa"
+            android:roundIcon="@drawable/haa"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityWeird"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/weird"
+            android:roundIcon="@drawable/weird"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityClassic"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/classic"
+            android:roundIcon="@drawable/classic"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Piggy Ledger Summary Widget -->
         <receiver

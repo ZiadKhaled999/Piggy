@@ -64,6 +64,7 @@ fun PiggyLedgerApp(
     factory: ViewModelFactory,
     initialDestination: Screen = Screen.LanguageSelection,
     openNotificationId: String? = null,
+    onConsumeOpenNotificationId: () -> Unit = {},
     shortcutAction: String? = null,
     onConsumeShortcut: () -> Unit = {}
 ) {
@@ -104,7 +105,9 @@ fun PiggyLedgerApp(
 
     LaunchedEffect(openNotificationId) {
         if (openNotificationId != null && initialDestination == Screen.MainContainer) {
-            navController.navigate(Screen.Notifications)
+            navController.navigate(Screen.Notifications) {
+                launchSingleTop = true
+            }
         }
     }
 
@@ -323,7 +326,8 @@ fun PiggyLedgerApp(
                     NotificationsScreen(
                         onBack = { navController.popBackStack() },
                         isPremium = isPremium,
-                        openNotificationId = openNotificationId
+                        openNotificationId = openNotificationId,
+                        onConsumeOpenNotificationId = onConsumeOpenNotificationId
                     )
                 }
 
@@ -429,6 +433,13 @@ fun PiggyLedgerApp(
                         onSignOutClick = { showSignOutBottomSheet = true }
                     )
                 }
+
+                composable<Screen.AppLogos> {
+                    AppLogosScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
             }
 
             activePaywallTrigger?.let { trigger ->
@@ -452,11 +463,23 @@ fun MainContainer(
     onSignOutClick: () -> Unit = {}
 ) {
     val bottomNavController = rememberNavController()
-    val overdueLoansWithRemaining by viewModel.overdueLoansWithRemaining.collectAsState()
+    val appContext = LocalContext.current
+    val isPremium by viewModel.isPremium.collectAsState()
+    val authUserEmail by viewModel.authUserEmail.collectAsState()
+    val activeOverdue by viewModel.activeOverdueAlerts.collectAsState()
     val appCurrency by viewModel.appCurrency.collectAsState()
     val allAccounts by viewModel.allAccounts.collectAsState()
-    var dismissedAlerts by remember { mutableStateOf(setOf<String>()) }
     var showAddTransactionSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isPremium, authUserEmail) {
+        try {
+            com.oryno.piggy_ledger.data.NotificationRemoteManager.fetchAndShowNotifications(
+                context = appContext,
+                isPremium = isPremium
+            )
+        } catch (_: Exception) {
+        }
+    }
 
     LaunchedEffect(shortcutAction) {
         if (shortcutAction != null) {
@@ -511,8 +534,6 @@ fun MainContainer(
         }
     }
     
-    val activeOverdue = overdueLoansWithRemaining.filter { it.first.id !in dismissedAlerts }
-
     var isDrawerOpen by remember { mutableStateOf(false) }
     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val drawerProgress by animateFloatAsState(
@@ -739,9 +760,9 @@ fun MainContainer(
                     loanName = loan.contactName,
                     amount = remainingAmount,
                     currencySymbol = getCurrencySymbol(appCurrency),
-                    onDismiss = { dismissedAlerts = dismissedAlerts + loan.id },
+                    onDismiss = { viewModel.dismissOverdueLoanAlert(loan) },
                     onAction = {
-                        dismissedAlerts = dismissedAlerts + loan.id
+                        viewModel.dismissOverdueLoanAlert(loan)
                         bottomNavController.navigate(Screen.Loans)
                     }
                 )
@@ -780,6 +801,7 @@ fun DeadlineInAppAlert(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("deadline_in_app_alert")
             .clickable { onAction() },
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = NavyDark),
@@ -829,10 +851,13 @@ fun DeadlineInAppAlert(
                 )
             }
             
-            IconButton(onClick = onDismiss) {
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dismiss_deadline_alert_button")
+            ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.close),
                     tint = Color.White.copy(alpha = 0.5f)
                 )
             }
@@ -1141,6 +1166,13 @@ fun DrawerSettingsContent(
                                 reason = PaywallReason.EXPLORE
                             )
                         }
+                    }
+                ),
+                DrawerMenuItem(
+                    title = stringResource(R.string.big_logo_logos),
+                    onClick = {
+                        onClose()
+                        appNavController.navigate(Screen.AppLogos)
                     }
                 ),
                 DrawerMenuItem(

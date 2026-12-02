@@ -3,7 +3,7 @@ package com.oryno.piggy_ledger.ui
 import kotlinx.serialization.Serializable
 
 enum class SettingsMode {
-    MAIN, FEEDBACK, RATING, BACKUP, LANGUAGE, CURRENCY, SECURITY, PRO, ACCOUNT_IDENTIFIERS, PROFILE, NOTIFICATION_PARSING
+    MAIN, FEEDBACK, RATING, BACKUP, LANGUAGE, CURRENCY, SECURITY, BIOMETRIC_LOCK, LOCK_TIMEOUT, APP_LOGOS, PRO, ACCOUNT_IDENTIFIERS, PROFILE, NOTIFICATION_PARSING
 }
 
 sealed class Screen {
@@ -15,6 +15,7 @@ sealed class Screen {
     @Serializable data object MainContainer : Screen()
     @Serializable data object Dashboard : Screen()
     @Serializable data class Settings(val modeName: String = "MAIN") : Screen()
+    @Serializable data object AppLogos : Screen()
     @Serializable data object CreateGoal : Screen()
     @Serializable data object MyGoals : Screen()
     @Serializable data class GoalDetail(val goalId: String) : Screen()

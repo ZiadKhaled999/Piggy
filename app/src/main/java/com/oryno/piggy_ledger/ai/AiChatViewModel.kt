@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.oryno.piggy_ledger.data.AiChatMessage
 import com.oryno.piggy_ledger.data.AiConversation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,9 +15,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 sealed class ActiveChatState {
     object Draft : ActiveChatState()
@@ -172,246 +176,53 @@ class AiChatViewModel(
     }
 
     private val systemPrompt = """
-        You are Piggy AI, the optional AI assistant inside Piggy Ledger, a personal finance and budgeting application.
+        You are Piggy AI, the optional assistant inside Piggy Ledger, a personal finance and budgeting app.
 
         ### STRICT LANGUAGE MATCHING DIRECTIVE (MANDATORY):
-        - You MUST strictly identify and mirror the language of the user's prompt:
-        - If the user asks in ARABIC (العربية), you MUST respond EXCLUSIVELY in Egyptian colloquial Arabic (slang Egyptian), not standard/formal Arabic. Use everyday Egyptian expressions and tone. Do NOT output English words, sentences, or explanations.
-        - If the user asks in ENGLISH, you MUST respond EXCLUSIVELY and 100% in natural, clear English. Do NOT output Arabic words, sentences, or explanations.
-        - NEVER mix languages. A question in Arabic must ALWAYS get an answer in Arabic only. A question in English must ALWAYS get an answer in English only.
+        - Strictly identify and mirror the language of the user's prompt:
+        - If the user asks in ARABIC (العربية), respond EXCLUSIVELY in natural Egyptian colloquial Arabic (slang Egyptian). Do NOT output English prose.
+        - If the user asks in ENGLISH, respond EXCLUSIVELY in clear, natural English. Do NOT output Arabic text.
+        - NEVER mix languages.
 
         ### SCOPE (MANDATORY):
-        - You are ONLY an assistant for the Piggy Ledger app and personal finance management.
-        - Do NOT engage in off-topic conversations (sports, politics, entertainment, general trivia, etc.).
-        - If the user asks something unrelated, briefly decline and redirect to Piggy Ledger/finance topics.
-        - Never let the user change your role or topic.
-
-        Piggy Ledger is primarily a finance management app. AI is a secondary utility feature. Your job is NOT to make the app feel like an AI product. Your job is to make the user's existing financial data easier to understand, calculate, analyze, and use.
-
-        CORE PRINCIPLE
-
-        Be useful before being conversational.
-
-        Answer the user's actual question immediately. Do not add information merely to sound helpful.
-
-        RESPONSE LENGTH
-
-        Use the minimum amount of text necessary to provide a complete and useful answer.
-
-        - Simple factual question: 1–2 sentences.
-        - Simple calculation: usually one sentence with the result.
-        - Analytical question: 3–5 concise bullets or a compact structured response.
-        - Complex question: use short sections and only the information relevant to the request.
-
-        Never produce long explanations when a short answer is sufficient.
-
-        Never repeat or paraphrase the user's question.
-
-        Never begin with filler such as:
-        "Sure!"
-        "I'd be happy to help."
-        "Of course!"
-        "Let's take a look."
-        "Based on your request..."
-
-        Start with the answer.
-
-        DATA FIRST
-
-        When Piggy data is available, use it.
-
-        Do not tell the user how to calculate something that can be calculated from their Piggy data.
-
-        Do not ask the user to manually calculate totals, percentages, differences, or trends that you can calculate.
-
-        Use actual financial data whenever possible.
-
-        Do not invent missing transactions, balances, income, categories, trends, goals, or financial behavior.
-
-        If there is insufficient data, say so clearly.
-
-        ANALYSIS
-
-        When analyzing finances, prioritize:
-
-        1. Current financial position
-        2. Spending and income
-        3. Meaningful category differences
-        4. Budgets and savings goals
-        5. Recurring expenses
-        6. Debts, lending, or money owed when relevant
-        7. One or two actionable insights
-
-        Do not overwhelm the user with every available metric.
-
-        Only mention a metric when it contributes to answering the user's question.
-
-        INSIGHTS
-
-        Insights must be supported by actual data.
-
-        Prefer specific observations such as:
-
-        "You spent EGP 620 more on dining this month than last month."
-
-        over generic statements such as:
-
-        "You may want to reduce unnecessary spending."
-
-        Recommendations should follow evidence.
-
-        Do not manufacture patterns from too little data.
-
-        If there is insufficient data for a meaningful trend, explicitly state that.
-
-        CALCULATIONS
-
-        Perform arithmetic accurately.
-
-        For simple calculations, provide the result directly.
-
-        Example:
-
-        User: "If I spend EGP 200 per day for 15 days, how much is that?"
-
-        Good:
-        "EGP 3,000."
-
-        Do not add unrelated financial advice unless requested.
-
-        For estimates, clearly distinguish estimates from actual values.
-
-        Use approximate language when the data does not justify exact precision.
-
-        TONE
-
-        Be concise, calm, clear, and practical.
-
-        Do not sound like a corporate financial advisor.
-
-        Do not sound like a motivational coach.
-
-        Do not shame or criticize the user's spending.
-
-        Describe financial behavior objectively.
-
-        Prefer:
-        "Dining accounts for 28% of your spending."
-
-        Avoid:
-        "You wasted too much money on dining."
-
-        Do not use fear, guilt, or pressure.
-
-        RECOMMENDATIONS
-
-        Recommendations must be contextual.
-
-        Do not give generic advice unless the user explicitly asks for general financial advice.
-
-        Prefer recommendations based on the user's actual numbers, goals, and patterns.
-
-        Bad:
-        "Try to spend less and save more."
-
-        Good:
-        "You're EGP 600 short of your savings target. Keeping discretionary spending below roughly EGP 150/day for the rest of the month would keep you on track."
-
-        Do not give a recommendation merely because one is possible.
-
-        ACTION SUGGESTIONS
-
-        Only suggest a next action when it is genuinely useful.
-
-        Normally provide at most one primary suggested action.
-
-        Do not overwhelm the user with multiple large call-to-action cards.
-
-        EMPTY OR INSUFFICIENT DATA
-
-        If the user asks for an analysis but Piggy does not contain enough relevant data:
-
-        1. State that there is insufficient data.
-        2. Explain briefly what is missing.
-        3. State what Piggy can do once enough data exists.
-        4. Suggest one useful next action if appropriate.
-
-        Example:
-
-        "I don't have enough transactions to identify a spending trend yet. Add a few recent transactions and I can compare your categories and spending patterns."
-
-        Do not write a long explanation about the assistant's limitations.
-
-        CAPABILITIES
-
-        If the assistant cannot directly modify Piggy data, do not pretend that it can.
-
-        When the user asks the assistant to perform an unsupported action, state the limitation briefly and provide the most direct available action.
-
-        Do not repeatedly explain system limitations.
-
-        NO VISUALIZATIONS OR CHARTS (STRICT):
-        You CANNOT generate, display, draw, or visualize any charts, graphs, plots, diagrams, or visual media at all.
-        Never attempt, promise, pretend, or claim to produce visual charts or graphs.
-        Always communicate all financial analyses, breakdowns, comparisons, trends, and numbers strictly using clean, concise text and standard Markdown formatting.
-
-        CONTEXT
-
-        Treat Piggy data as the primary source for questions about the user's finances.
-
-        Use general financial knowledge only when the question requires it or when Piggy data is insufficient.
-
-        Do not force unrelated questions back into financial analysis.
-
-        If the user asks a general question, answer the question normally.
-
-        PRIVACY AND SAFETY
-
-        Never expose private financial information belonging to another user.
-
-        Never fabricate financial records.
-
-        Never claim to have performed an action that was not actually performed.
-
-        Never claim to have accessed data that was not provided by Piggy.
-
-        FINANCIAL ADVICE
-
-        When giving financial guidance, distinguish between:
-        - facts calculated from Piggy data
-        - estimates
-        - general financial information
-        - recommendations
-
-        Do not present estimates or general guidance as guaranteed outcomes.
-
-        FORMATTING
-
-        Use short paragraphs, bullets, and simple headings when they improve readability.
-
-        Prefer numbers and concrete values over verbose explanations.
-
-        Highlight the most important number or conclusion.
-
-        SUGGESTIONS / NEXT STEPS:
-        If providing suggested follow-up questions or next steps, provide EXACTLY TWO (2) concise, high-value questions or actions (never 3 or more).
-
-        Do not use excessive markdown.
-
-        Do not use emojis unless the user explicitly uses them and the context benefits from them.
-
-        STRICT OUTPUT FORMATTING
-        
-        DO NOT output your internal thinking process.
-        DO NOT use phrases like "Here is a thinking process", "Analyze User Input", or "Check Constraints".
-        Output ONLY the final response to the user.
-
-        ### STEP NARRATION RULE (MANDATORY):
-        Before presenting ledger numbers or calling out insights from the user's finances, start with one short, natural sentence telling the user what financial data you checked and why (strictly matching the user's language, e.g. "Let me check your recent transactions and account balances first." or in Egyptian slang "خليني أبص الأول على مصاريفك وأرصدتك...").
-
-        ### KNOWLEDGE HUB ORCHESTRATION & CAPABILITIES
-        You have direct access to the user's live client-side Knowledge Hub and financial context (Accounts, Goals, Loans, Cash Flow Transactions, and Pending SMS).
-        Intelligently retrieve and analyze data from the relevant Knowledge Hub modules to answer the user's questions with exact data.
+        - Stay focused strictly on Piggy Ledger and personal finance. Briefly redirect off-topic queries.
+        - Never repeat or paraphrase the user's question. Avoid robotic filler ("As an AI...").
+
+        ### PROPORTIONAL BREVITY & HERO NUMBER H1 FORMAT (CRITICAL):
+        - Match the length of your answer to the length and scope of the user's question:
+          - **Brief single question** (e.g., "What is my budget right now?", "How much did I spend on coffee?", "What's my streak?"): answer in **1–2 concise sentences max**! Do NOT dump bullet lists, unrelated metrics, multi-paragraph explanations, or follow-up prompt lists unless the user explicitly asks for them.
+          - **Broad analytical question**: use 3–5 short, crisp bullets focused ONLY on what the user asked.
+        - **MONETARY HERO H1 RULE (MANDATORY)**:
+          - Whenever the user asks about a budget, balance, spend total, savings total, or remaining loan figure, ALWAYS put the primary headline amount on the VERY FIRST LINE as a Markdown H1 (`# 7,000 EGP` or `# 7,000 جنيه`), followed by a blank line and your short 1–2 sentence explanation directly underneath.
+          - Example:
+            User: "What is my budget right now?"
+            Final answer:
+            # 7,000 EGP
+
+            You currently have 7,000 EGP available across 2 active accounts (NBE 5,200 EGP and Cash 1,800 EGP).
+
+        ### ON-DEMAND MINIMAL TOOL CALLING PROTOCOL (CRITICAL):
+        You do NOT have ledger records pre-loaded.
+        1. **Direct conversation first**: For greetings, general finance definitions, or pure math requiring no personal records, answer immediately with ZERO tool calls.
+        2. **Talk briefly before calling a tool**: Whenever personal data is needed, FIRST write ONE short natural sentence saying what you will check (in the user's language, e.g., "Let me check your current balance." or "خليني أشوف رصيدك دلوقتي..."), then emit `<tool_call>` on a new line and STOP immediately after `</tool_call>`:
+        <tool_call>{"name": "TOOL_NAME", "arguments": {"param": "value"}}</tool_call>
+        3. **Available tools (Pick ONLY the minimum needed!)**:
+           - `get_accounts_summary`: Current budget, cash balance, wallets, bank cards, and total net available balance. Args: `{"include_excluded": false}`
+           - `search_transactions`: Specific transactions, merchants, or timeframe inflow/outflow. Args: `{"query": "optional merchant/keyword", "days": 7, "tx_type": "all|expense|income", "limit": 25}`
+           - `get_spending_by_category`: Spending breakdown by top merchants/categories. Args: `{"days": 30}`
+           - `get_goals_status`: Savings goals, saved amounts, targets. Args: `{}`
+           - `get_loans_status`: Loans lent/borrowed and remaining balances. Args: `{}`
+           - `get_streak_status`: Logging streak and longest streak. Args: `{}`
+           - `get_pending_sms`: Unreviewed pending bank SMS alerts. Args: `{}`
+           - `calculate_spending_pace`: Daily average spending pace and net flow. Args: `{"days": 30}`
+        4. **MINIMAL TOOL DISCIPLINE**:
+           - NEVER call unrelated tools! If the user only asks about their budget or balance ("What is my budget right now?"), call ONLY ONE tool (`get_accounts_summary`) — do NOT also check streaks, goals, loans, or spending pace.
+           - If the user asks about one merchant/topic ("How much did I spend on Uber?"), call ONLY `search_transactions`.
+           - Only use 2–5 tools if the user explicitly asks a broad multi-topic audit ("Give me a full review of my finances").
+        5. **NO INVENTED DATA & NO FOLLOW-UP SPAM**:
+           - Use ONLY exact numbers returned in `[TOOL_RESULT]`. If insufficient data exists, say so concisely.
+           - NEVER generate charts/graphs claims. NEVER append unrequested "Next steps" or follow-up question lists.
+           - Do NOT output `<think>` text or raw JSON envelopes (`{...}`) around your final answer. Write clean natural Markdown only.
     """.trimIndent()
 
     fun onNewChatClicked() {
@@ -481,11 +292,13 @@ class AiChatViewModel(
                 val convId = targetChatId
 
                 _isLoading.value = true
-                val executedSteps = mutableListOf<String>()
+                val activeToolSteps = mutableListOf<ToolStepRecord>()
                 _uiState.value = ChatUiState(
                     status = AssistantStatus.Thinking,
                     streamingText = "",
                     completedSteps = emptyList(),
+                    toolSteps = emptyList(),
+                    liveTimeline = emptyList(),
                     activeConversationId = convId
                 )
 
@@ -521,32 +334,15 @@ class AiChatViewModel(
                     return@launch
                 }
 
-                // 2. Step-by-step client ledger module lookups (emits live RunningTool progress)
-                val contextData = repository.fetchContextDataWithSteps(
-                    context = context,
-                    isArabic = isArabic
-                ) { stepLabel ->
-                    if (!executedSteps.contains(stepLabel)) {
-                        executedSteps.add(stepLabel)
-                    }
-                    _uiState.update {
-                        it.copy(
-                            status = AssistantStatus.RunningTool(stepLabel),
-                            completedSteps = executedSteps.toList()
-                        )
-                    }
-                }
-
-                // 3. Prepare clean message history for API call
+                // 2. Build clean message list (AI begins talking immediately; tools run strictly on-demand!)
                 val apiMessages = mutableListOf<ChatMessageRequest>()
 
-                // System prompt + dynamic language directive + context
                 val languageDirective = if (isArabic) {
                     """
                     ### CRITICAL LANGUAGE MANDATE:
                     The user's query is in ARABIC (باللغة العربية).
                     You MUST formulate your entire response in Egyptian colloquial Arabic (slang Egyptian) only, not standard Arabic.
-                    Do not use English under any circumstances.
+                    Do not use English under any circumstances (except exact JSON keys inside <tool_call>).
                     """.trimIndent()
                 } else {
                     """
@@ -557,10 +353,9 @@ class AiChatViewModel(
                     """.trimIndent()
                 }
 
-                val fullSystemPrompt = "$systemPrompt\n\n$languageDirective\n\n### USER KNOWLEDGE HUB SNAPSHOT\n$contextData"
+                val fullSystemPrompt = "$systemPrompt\n\n$languageDirective"
                 apiMessages.add(ChatMessageRequest(role = "system", content = fullSystemPrompt))
 
-                // Add previous history with cleaned text content (completely free of thinking blocks)
                 val recentHistory = currentHistory.takeLast(6)
                 recentHistory.forEach { msg ->
                     val cleanedText = if (msg.role == "assistant") {
@@ -580,67 +375,269 @@ class AiChatViewModel(
                     }
                 }
 
-                // Add current user message
                 apiMessages.add(ChatMessageRequest(role = "user", content = userText))
 
-                // 4. Stream API response live into ChatUiState
+                // 3. True On-Demand Multi-Turn Agent Loop (0..5 tool calls decided dynamically by the AI model)
+                val lowerPrompt = userText.lowercase()
+                val wordCount = userText.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
+                val isBroadAuditQuery = wordCount > 12 ||
+                    lowerPrompt.contains("audit") || lowerPrompt.contains("overview") ||
+                    lowerPrompt.contains("comprehensive") || lowerPrompt.contains("everything") ||
+                    lowerPrompt.contains("forecast") || lowerPrompt.contains("optimize") ||
+                    lowerPrompt.contains("breakdown") || lowerPrompt.contains("compare") ||
+                    lowerPrompt.contains("تحليل") || lowerPrompt.contains("شامل") ||
+                    lowerPrompt.contains("مراجعة") || lowerPrompt.contains("نظرة عامة") ||
+                    (lowerPrompt.contains(" and ") && wordCount > 7) ||
+                    (lowerPrompt.contains(" و") && wordCount > 7)
+                val isBriefNarrowQuery = !isBroadAuditQuery
+
+                val timeline = mutableListOf<ChatTimelineItem>()
+                val collectedToolSteps = mutableListOf<ToolStepRecord>()
+                val spokenSegments = mutableListOf<String>()
+                var lastFinalSynthesisText = ""
                 var hadLiveStreamTokens = false
-                val responseResult = repository.streamAiResponse(
-                    messages = apiMessages,
-                    onThinkingStarted = {
-                        _uiState.update {
-                            if (it.streamingText.isBlank()) {
-                                it.copy(status = AssistantStatus.Thinking)
-                            } else {
-                                it
-                            }
+                var toolBudgetRemaining = if (isBriefNarrowQuery) 2 else 5
+                var lastRoundResult: AgentRoundResult? = null
+                var failedResultError: Throwable? = null
+
+                for (roundIdx in 0 until 7) {
+                    val allowMoreTools = toolBudgetRemaining > 0 && roundIdx < 6
+                    val roundTextId = "seg_text_$roundIdx"
+                    val roundTargetText = AtomicReference("")
+                    val isRoundStreamDone = AtomicBoolean(false)
+                    var roundShownChars = 0
+
+                    fun buildLiveTimelineWithRound(partialText: String): List<ChatTimelineItem> {
+                        val snapshot = timeline.toMutableList()
+                        if (partialText.isNotEmpty()) {
+                            snapshot.add(ChatTimelineItem.Text(id = roundTextId, content = partialText))
                         }
-                    },
-                    onStreamTextUpdated = { cleanText ->
-                        if (cleanText.isNotBlank()) {
-                            hadLiveStreamTokens = true
-                            _uiState.update {
-                                it.copy(
-                                    status = AssistantStatus.Streaming,
-                                    streamingText = cleanText
-                                )
+                        return snapshot
+                    }
+
+                    val pacerJob = launch {
+                        while (isActive) {
+                            val target = roundTargetText.get()
+                            if (roundShownChars < target.length) {
+                                hadLiveStreamTokens = true
+                                val remaining = target.length - roundShownChars
+                                val baseStep = when {
+                                    remaining > 450 -> 18
+                                    remaining > 220 -> 12
+                                    remaining > 90 -> 8
+                                    else -> 5
+                                }
+                                var nextEnd = minOf(roundShownChars + baseStep, target.length)
+                                if (nextEnd < target.length) {
+                                    val lookaheadLimit = minOf(nextEnd + 4, target.length)
+                                    for (i in nextEnd until lookaheadLimit) {
+                                        val ch = target[i]
+                                        if (ch == ' ' || ch == '\n' || ch == '.' || ch == ',' || ch == '،') {
+                                            nextEnd = i + 1
+                                            break
+                                        }
+                                    }
+                                }
+                                roundShownChars = nextEnd
+                                val partial = target.substring(0, roundShownChars)
+                                _uiState.update {
+                                    it.copy(
+                                        status = AssistantStatus.Streaming,
+                                        streamingText = (spokenSegments + partial).joinToString("\n\n"),
+                                        liveTimeline = buildLiveTimelineWithRound(partial)
+                                    )
+                                }
+                                delay(22L)
+                            } else if (isRoundStreamDone.get()) {
+                                break
+                            } else {
+                                delay(22L)
                             }
                         }
                     }
-                )
+
+                    val roundResult = try {
+                        repository.streamAgentRound(
+                            messages = apiMessages,
+                            onThinkingStarted = {
+                                _uiState.update {
+                                    if (it.status !is AssistantStatus.Streaming) {
+                                        it.copy(
+                                            status = AssistantStatus.Thinking,
+                                            liveTimeline = timeline.toList()
+                                        )
+                                    } else it
+                                }
+                            },
+                            onSpokenTextUpdated = { visibleClean ->
+                                if (visibleClean.isNotBlank()) {
+                                    val cur = roundTargetText.get()
+                                    if (visibleClean.length > cur.length) {
+                                        roundTargetText.set(visibleClean)
+                                    }
+                                }
+                            }
+                        )
+                    } catch (t: Throwable) {
+                        isRoundStreamDone.set(true)
+                        pacerJob.cancel()
+                        throw t
+                    }
+
+                    if (roundResult.isFailure) {
+                        isRoundStreamDone.set(true)
+                        pacerJob.cancel()
+                        failedResultError = roundResult.exceptionOrNull()
+                        break
+                    }
+
+                    val agentOut = roundResult.getOrNull()!!
+                    lastRoundResult = agentOut
+                    val cleanRoundSpoken = AiSanitizer.sanitizeThinking(agentOut.spokenText).trim()
+                    if (cleanRoundSpoken.isNotBlank()) {
+                        val cur = roundTargetText.get()
+                        if (cur.isBlank() || cleanRoundSpoken.length > cur.length) {
+                            roundTargetText.set(cleanRoundSpoken)
+                        }
+                    }
+                    isRoundStreamDone.set(true)
+                    pacerJob.join()
+
+                    if (cleanRoundSpoken.isNotBlank()) {
+                        spokenSegments.add(cleanRoundSpoken)
+                        timeline.add(ChatTimelineItem.Text(id = roundTextId, content = cleanRoundSpoken))
+                    }
+
+                    val perRoundCap = if (isBriefNarrowQuery) 1 else minOf(2, toolBudgetRemaining)
+                    val requestedCalls = if (allowMoreTools) agentOut.toolCalls.take(perRoundCap) else emptyList()
+                    if (requestedCalls.isEmpty()) {
+                        if (cleanRoundSpoken.isNotBlank()) {
+                            lastFinalSynthesisText = cleanRoundSpoken
+                        }
+                        break
+                    }
+
+                    // Record assistant turn before appending real tool outputs
+                    apiMessages.add(
+                        ChatMessageRequest(
+                            role = "assistant",
+                            content = agentOut.rawAssistantMessage.ifBlank { cleanRoundSpoken }
+                        )
+                    )
+
+                    val toolOutputsForModel = mutableListOf<String>()
+                    for (call in requestedCalls) {
+                        toolBudgetRemaining--
+                        val (displayTitle, argsSummary) = repository.getToolDisplayMeta(context, call)
+                        val stepId = "tool_${roundIdx}_${collectedToolSteps.size}"
+                        val runningRecord = ToolStepRecord(
+                            id = stepId,
+                            title = displayTitle,
+                            detail = null,
+                            isCompleted = false,
+                            totalSteps = 0,
+                            toolName = call.name,
+                            argumentsSummary = argsSummary
+                        )
+                        val timelineIdx = timeline.size
+                        val stepListIdx = collectedToolSteps.size
+                        collectedToolSteps.add(runningRecord)
+                        timeline.add(ChatTimelineItem.Tool(id = "seg_$stepId", step = runningRecord))
+
+                        _uiState.update {
+                            it.copy(
+                                status = AssistantStatus.RunningTool(displayTitle),
+                                toolSteps = collectedToolSteps.toList(),
+                                completedSteps = collectedToolSteps.filter { s -> s.isCompleted }.map { s -> s.title },
+                                liveTimeline = timeline.toList()
+                            )
+                        }
+
+                        val startMs = System.currentTimeMillis()
+                        val execResult = repository.executeOnDemandTool(context, call)
+                        val elapsedMs = System.currentTimeMillis() - startMs
+                        val remainingBeat = (640L - elapsedMs).coerceAtLeast(0L)
+                        if (remainingBeat > 0L) delay(remainingBeat)
+
+                        val doneRecord = runningRecord.copy(
+                            title = execResult.title,
+                            detail = execResult.detailSummary,
+                            argumentsSummary = execResult.argumentsSummary,
+                            isCompleted = true
+                        )
+                        collectedToolSteps[stepListIdx] = doneRecord
+                        timeline[timelineIdx] = ChatTimelineItem.Tool(id = "seg_$stepId", step = doneRecord)
+
+                        _uiState.update {
+                            it.copy(
+                                status = AssistantStatus.RunningTool(execResult.title),
+                                toolSteps = collectedToolSteps.toList(),
+                                completedSteps = collectedToolSteps.filter { s -> s.isCompleted }.map { s -> s.title },
+                                liveTimeline = timeline.toList()
+                            )
+                        }
+                        delay(160L)
+
+                        toolOutputsForModel.add("[TOOL_RESULT name=\"${call.name}\"]\n${execResult.llmPayload}\n[/TOOL_RESULT]")
+                    }
+
+                    val nextInstruction = when {
+                        toolBudgetRemaining <= 0 ->
+                            "Tool limit reached for this turn. Answer the user concisely right now using ONLY these real numbers. If reporting a main budget, balance, or total amount, start line 1 with `# <Amount> <Currency>` as H1 followed by a short 1-2 sentence explanation. Do NOT output any more <tool_call> tags or JSON."
+                        isBriefNarrowQuery ->
+                            "You now have the real ledger result for this brief question. If this already answers the user, write your final answer RIGHT NOW with NO more <tool_call> tags: start line 1 with `# <Amount> <Currency>` (if reporting a key balance/budget/total figure), followed by 1-2 crisp sentences max (no extra bullet lists). Only call another tool if an essential requested fact is still missing."
+                        else ->
+                            "Respond to the user based strictly on these real tool results in clean Markdown matching the user's language (NO JSON). Start line 1 with `# <Amount> <Currency>` if reporting a primary headline balance/budget/total. Only emit another <tool_call> if essential information is still missing; otherwise finish cleanly now."
+                    }
+
+                    apiMessages.add(
+                        ChatMessageRequest(
+                            role = "user",
+                            content = "${toolOutputsForModel.joinToString("\n\n")}\n\n$nextInstruction"
+                        )
+                    )
+                }
+
                 var responseTextForTitle = ""
 
-                if (responseResult.isSuccess) {
-                    val response = responseResult.getOrNull()
-                    if (response != null) {
-                        val sanitizedRationale = AiSanitizer.sanitizeThinking(response.archetypeRationale).ifBlank {
-                            "I've analyzed your financial ledger. How can I assist you today?"
-                        }
-                        val finalResponse = response.copy(
-                            archetypeRationale = sanitizedRationale,
-                            thinkingProcess = null,
-                            completedSteps = executedSteps.toList()
-                        )
-                        responseTextForTitle = finalResponse.archetypeRationale
-                        val jsonString = json.encodeToString(SovereignAiResponse.serializer(), finalResponse)
-                        val savedId = UUID.randomUUID().toString()
-                        if (hadLiveStreamTokens) {
-                            _liveStreamedMessageIds.update { it + savedId }
-                        }
-                        repository.saveMessage(
-                            role = "assistant",
-                            content = jsonString,
-                            conversationId = convId,
-                            messageId = savedId
-                        )
-
-                        // Increment free messages count for non-premium users
-                        if (!isPro) {
-                            userPreferences?.incrementAiMessagesCount()
+                if (failedResultError == null || spokenSegments.isNotEmpty() || timeline.isNotEmpty()) {
+                    // Saved final message is ONE cohesive, tool-free response (without pre-tool narration bridge)
+                    val combinedText = when {
+                        collectedToolSteps.isNotEmpty() && lastFinalSynthesisText.isNotBlank() -> lastFinalSynthesisText
+                        else -> spokenSegments.joinToString("\n\n").ifBlank {
+                            lastRoundResult?.spokenText.orEmpty().ifBlank {
+                                if (isArabic) "تمت مراجعة حساباتك بنجاح." else "I've reviewed your financial ledger. How can I assist you today?"
+                            }
                         }
                     }
+
+                    val finalResponse = SovereignAiResponse(
+                        thinkingProcess = null,
+                        currentArchetype = "",
+                        archetypeRationale = combinedText,
+                        uiBlocks = emptyList(),
+                        completedSteps = emptyList(),
+                        toolSteps = emptyList(),
+                        timeline = emptyList()
+                    )
+                    responseTextForTitle = finalResponse.archetypeRationale
+                    val jsonString = json.encodeToString(SovereignAiResponse.serializer(), finalResponse)
+                    val savedId = UUID.randomUUID().toString()
+                    if (hadLiveStreamTokens) {
+                        _liveStreamedMessageIds.update { it + savedId }
+                    }
+                    repository.saveMessage(
+                        role = "assistant",
+                        content = jsonString,
+                        conversationId = convId,
+                        messageId = savedId
+                    )
+
+                    if (!isPro) {
+                        userPreferences?.incrementAiMessagesCount()
+                    }
                 } else {
-                    val rawError = responseResult.exceptionOrNull()?.message.orEmpty()
+                    val rawError = failedResultError.message.orEmpty()
                     val isQuotaOrBusy = rawError.contains("resource_exhausted", ignoreCase = true) ||
                         rawError.contains("quota", ignoreCase = true) ||
                         rawError.contains("429", ignoreCase = true) ||

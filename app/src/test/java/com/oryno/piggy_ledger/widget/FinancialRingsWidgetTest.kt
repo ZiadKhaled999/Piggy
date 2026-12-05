@@ -202,4 +202,104 @@ class FinancialRingsWidgetTest {
         assertEquals(300, privacyBmp.width)
         assertEquals(150, privacyBmp.height)
     }
+
+    @Test
+    fun visibleArcSpan_keepsAllTipPositionsInsideCardBoundsInLtrAndRtlAcrossSizes() {
+        val sizes = listOf(
+            328f to 152f, // Standard 4x2
+            180f to 90f,  // Minimum compact resize
+            520f to 180f, // Wide horizontal resize
+            220f to 300f  // Tall vertical resize
+        )
+        for (isRtl in listOf(false, true)) {
+            for ((wf, hf) in sizes) {
+                val unit = minOf(hf, (wf * 0.50f) / 1.02f)
+                val rWhite = unit * 0.255f
+                val strokeW = unit * 0.112f
+                val ringGap = unit * 0.022f
+                val rInner = rWhite + unit * 0.032f + strokeW * 0.5f
+                val rMiddle = rInner + strokeW + ringGap
+                val rOuter = rMiddle + strokeW + ringGap
+                val cx = if (isRtl) unit * 0.305f else wf - unit * 0.305f
+                val cy = hf - unit * 0.225f
+                val cornerRadius = minOf(wf, hf) * 0.165f
+                val capRadius = strokeW * 0.5f
+
+                for (r in listOf(rInner, rMiddle, rOuter)) {
+                    val span = FinancialRingsWidgetRenderer.computeVisibleArcSpan(
+                        cx = cx,
+                        cy = cy,
+                        radius = r,
+                        strokeW = strokeW,
+                        cardWidth = wf,
+                        cardHeight = hf,
+                        cornerRadius = cornerRadius,
+                        isRtl = isRtl
+                    )
+                    assertTrue(
+                        "Expected visible sweep >= 80 deg for r=$r size=${wf}x$hf rtl=$isRtl, got ${span.sweepAngleDeg}",
+                        kotlin.math.abs(span.sweepAngleDeg) >= 80f
+                    )
+                    for (pct in listOf(0, 50, 90, 100)) {
+                        val angle = span.startAngleDeg + span.sweepAngleDeg * (pct / 100f)
+                        val rad = Math.toRadians(angle.toDouble())
+                        val tipX = cx + r * kotlin.math.cos(rad).toFloat()
+                        val tipY = cy + r * kotlin.math.sin(rad).toFloat()
+                        assertTrue(
+                            "Tip X=$tipX out of bounds [$capRadius, ${wf - capRadius}] at pct=$pct size=${wf}x$hf rtl=$isRtl",
+                            tipX >= capRadius && tipX <= wf - capRadius
+                        )
+                        assertTrue(
+                            "Tip Y=$tipY out of bounds [$capRadius, ${hf - capRadius}] at pct=$pct size=${wf}x$hf rtl=$isRtl",
+                            tipY >= capRadius && tipY <= hf - capRadius
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun renderer_formatsNumbersWithoutCurrencyLettersAcrossTallAndLargeValues() {
+        val formatted = WidgetUtils.formatWidgetNumber(1_250_840.0)
+        assertEquals("1,250,840", formatted)
+        assertTrue(formatted.none { it.isLetter() || it == '$' || it == '€' || it == '£' })
+
+        val snapshot = FinancialRingsSnapshot(
+            dayNumber = "5",
+            monthAbbrev = "DEC",
+            incomeAmount = 12_450_800.0,
+            savingsAmount = 345_000.0,
+            spendingAmount = 9_250.0,
+            incomePct = 90,
+            savingsPct = 50,
+            spendingPct = 30,
+            currencySymbol = "EGP",
+            isPrivacyMode = false,
+            incomeLabel = "Income",
+            savingsLabel = "Savings",
+            spendingLabel = "Spending",
+            isRtl = false
+        )
+
+        val tallBmp = FinancialRingsWidgetRenderer.render(
+            snapshot = snapshot,
+            widthPx = 440,
+            heightPx = 600,
+            density = 2f,
+            maxBitmapBytes = 350_000L
+        )
+        assertTrue(tallBmp.height > tallBmp.width)
+        assertTrue(tallBmp.allocationByteCount <= 360_000)
+
+        val smallBmp = FinancialRingsWidgetRenderer.render(
+            snapshot = snapshot,
+            widthPx = 360,
+            heightPx = 180,
+            density = 2f,
+            maxBitmapBytes = 350_000L
+        )
+        assertEquals(360, smallBmp.width)
+        assertEquals(180, smallBmp.height)
+    }
 }

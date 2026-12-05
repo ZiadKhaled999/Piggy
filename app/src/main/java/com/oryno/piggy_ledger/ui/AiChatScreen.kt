@@ -5,12 +5,16 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.text.BasicTextField
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.delay
@@ -46,8 +50,10 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import com.oryno.piggy_ledger.ai.NativeTtsManager
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -67,6 +73,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.WarningAmber
 import com.oryno.piggy_ledger.ui.theme.NavyDark
@@ -103,6 +110,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,8 +124,10 @@ import androidx.compose.ui.res.stringResource
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ai.AiChatViewModel
 import com.oryno.piggy_ledger.ai.AssistantStatus
+import com.oryno.piggy_ledger.ai.ChatTimelineItem
 import com.oryno.piggy_ledger.ai.ChatUiState
 import com.oryno.piggy_ledger.ai.SovereignAiResponse
+import com.oryno.piggy_ledger.ai.ToolStepRecord
 import com.oryno.piggy_ledger.ai.UiBlock
 import com.oryno.piggy_ledger.data.AiChatMessage
 import com.oryno.piggy_ledger.data.AiConversation
@@ -126,15 +136,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-// Light Theme Gemini-inspired Aesthetic Colors with Piggy Ledger Pink Accent
-private val AiLightBackground = Color(0xFFFFFFFF)
-private val AiLightSurface = Color(0xFFF9FAFB)
+// Dot-inspired Editorial Warm Canvas with Cool Blue Top Fade & Blush Pink Active Glow
+private val AiLightBackground = Color(0xFFFAF8F6)
+private val AiLightSurface = Color(0xFFF5F3EF)
 private val AiLightPillBackground = Color(0xFFDADADA)
-private val AiLightBorder = Color(0xFFE2E8F0)
-private val AiUserBubbleColor = Color(0xFFFCE7F3) // Light theme pink background for user messages
-private val AiUserBubbleTextColor = Color(0xFF1E293B) // Dark text for light pink bubble
-private val AiTextPrimary = Color(0xFF1E293B)
-private val AiTextSecondary = Color(0xFF64748B)
+private val AiLightBorder = Color(0xFFE6E2DC)
+private val AiUserBubbleColor = Color(0xFFFFFFFF)
+private val AiUserBubbleTextColor = Color(0xFF1F1E1C)
+private val AiTextPrimary = Color(0xFF1F1E1C)
+private val AiTextSecondary = Color(0xFF6B6862)
+private val AiTopBlueMist = Color(0xFFEAF0FA)
 private val AiPiggyPink = Color(0xFFF43F5E) // Piggy Ledger primary pink
 private val AiPiggyPinkDark = Color(0xFFDB2777)
 private val AiGeminiBlue = Color(0xFF1A73E8)
@@ -166,9 +177,8 @@ fun AiChatScreen(
     
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    
-    var showHistorySheet by remember { mutableStateOf(false) }
-    val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+
+    var showHistoryScreen by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
 
@@ -218,8 +228,15 @@ fun AiChatScreen(
     val isActiveLiveTurn = uiState.status != AssistantStatus.Idle &&
         (uiState.activeConversationId.isEmpty() || uiState.activeConversationId == activeConversationId)
 
-    // Position automatically to bottom on opening, new messages, or live streaming updates
-    LaunchedEffect(chatHistory.size, isActiveLiveTurn, uiState.streamingText.length / 80) {
+    // Position automatically to bottom on opening, timeline segment updates, or live streaming updates
+    LaunchedEffect(
+        chatHistory.size,
+        isActiveLiveTurn,
+        uiState.liveTimeline.size,
+        uiState.toolSteps.size,
+        uiState.toolSteps.count { it.isCompleted },
+        uiState.streamingText.length / 80
+    ) {
         val totalItems = chatHistory.size + if (isActiveLiveTurn) 1 else 0
         if (totalItems > 0) {
             listState.animateScrollToItem(totalItems - 1)
@@ -227,181 +244,206 @@ fun AiChatScreen(
     }
 
     val isConversationActive = chatHistory.isNotEmpty() || isLoading || isActiveLiveTurn
+    val showBottomPinkGlow = !isConversationActive || isActiveLiveTurn || isLoading
+    val showScrollToBottom by remember {
+        derivedStateOf { listState.canScrollForward }
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { 
-                    if (isPremium) {
-                        Surface(
-                            color = Color(0xFFF1F5F9),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ai_pro_unlimited),
-                                    color = Color(0xFF334155),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 0.1.sp
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            color = if (aiMessagesCount >= 3) Color(0xFFFEE2E2) else Color(0xFFF1F5F9),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, if (aiMessagesCount >= 3) Color(0xFFFCA5A5) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable { onNavigateToPaywall() }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (aiMessagesCount >= 3) stringResource(R.string.ai_free_upgrade) else stringResource(R.string.ai_free_messages, aiMessagesCount),
-                                    color = if (aiMessagesCount >= 3) Color(0xFFDC2626) else Color(0xFF475569),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                },
-                navigationIcon = {
-                    // Two-line hamburger button inside light pill container matching light theme aesthetic
-                    Box(modifier = Modifier.padding(start = 12.dp)) {
-                        Surface(
-                            onClick = { showHistorySheet = true },
-                            shape = CircleShape,
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(4.5.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(18.dp)
-                                            .height(2.5.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(AiTextPrimary)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .width(18.dp)
-                                            .height(2.5.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(AiTextPrimary)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                actions = {
-                    // Right-side combined light capsule/pill holding Edit & More options
-                    Box(modifier = Modifier.padding(end = 12.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.height(42.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            ) {
-                                // Compose / New Chat Icon
-                                IconButton(
-                                    onClick = { viewModel.createNewConversation() },
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.ic_chat_new),
-                                        contentDescription = stringResource(R.string.ai_new_chat),
-                                        tint = AiTextPrimary,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-
-                                // 3 Vertical Dots (More Options)
-                                IconButton(
-                                    onClick = { showOverflowMenu = true },
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = stringResource(R.string.ai_more_options),
-                                        tint = AiTextPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AiLightBackground,
-                    titleContentColor = AiTextPrimary,
-                    navigationIconContentColor = AiTextPrimary
-                )
-            )
-        },
-        containerColor = AiLightBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0)
-    ) { innerPadding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AiLightBackground)
+    ) {
+        // Cool pale blue top header backdrop blending down seamlessly
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
+                .fillMaxWidth()
+                .height(148.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            AiTopBlueMist,
+                            AiTopBlueMist.copy(alpha = 0.72f),
+                            AiLightBackground.copy(alpha = 0f)
+                        )
+                    )
+                )
+        )
+
+        // Atmospheric Pink Glow rising from bottom ONLY on empty screen or while model is actively answering
+        AnimatedVisibility(
+            visible = showBottomPinkGlow,
+            enter = fadeIn(tween(420)),
+            exit = fadeOut(tween(460)),
+            modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            // Intense Atmospheric Pink Glow rising from the bottom of the screen (visible only before active conversation)
-            AnimatedVisibility(
-                visible = !isConversationActive,
-                enter = fadeIn(tween(400)),
-                exit = fadeOut(tween(400)),
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(480.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color(0xFFFDF2F8).copy(alpha = 0.20f),
-                                    Color(0xFFFCE7F3).copy(alpha = 0.65f),
-                                    Color(0xFFFBCFE8).copy(alpha = 0.95f),
-                                    Color(0xFFF9A8D4).copy(alpha = 1.0f)
-                                )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(420.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFFFDF2F8).copy(alpha = 0.25f),
+                                Color(0xFFFCE7F3).copy(alpha = 0.65f),
+                                Color(0xFFFBCFE8).copy(alpha = 0.88f),
+                                Color(0xFFF9A8D4).copy(alpha = 0.92f)
                             )
                         )
-                )
-            }
+                    )
+            )
+        }
 
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        if (isPremium) {
+                            Surface(
+                                color = Color.White.copy(alpha = 0.76f),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, Color(0xFFDCE3EE))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ai_pro_unlimited),
+                                        color = Color(0xFF334155),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        letterSpacing = 0.1.sp
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                color = if (aiMessagesCount >= 3) Color(0xFFFEE2E2) else Color.White.copy(alpha = 0.76f),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, if (aiMessagesCount >= 3) Color(0xFFFCA5A5) else Color(0xFFDCE3EE)),
+                                modifier = Modifier.clickable { onNavigateToPaywall() }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (aiMessagesCount >= 3) stringResource(R.string.ai_free_upgrade) else stringResource(R.string.ai_free_messages, aiMessagesCount),
+                                        color = if (aiMessagesCount >= 3) Color(0xFFDC2626) else Color(0xFF475569),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    navigationIcon = {
+                        Box(modifier = Modifier.padding(start = 12.dp)) {
+                            Surface(
+                                onClick = { showHistoryScreen = true },
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.78f),
+                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .padding(3.dp)
+                                    .testTag("ai_history_menu_button")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(4.5.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(18.dp)
+                                                .height(2.5.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(AiTextPrimary)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(18.dp)
+                                                .height(2.5.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(AiTextPrimary)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    actions = {
+                        Box(modifier = Modifier.padding(end = 12.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color.White.copy(alpha = 0.78f),
+                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                                modifier = Modifier.height(44.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { viewModel.createNewConversation() },
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .testTag("ai_new_chat_button")
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_chat_new),
+                                            contentDescription = stringResource(R.string.ai_new_chat),
+                                            tint = AiTextPrimary,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = { showOverflowMenu = true },
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .testTag("ai_more_options_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.MoreVert,
+                                            contentDescription = stringResource(R.string.ai_more_options),
+                                            tint = AiTextPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = AiTextPrimary,
+                        navigationIconContentColor = AiTextPrimary
+                    )
+                )
+            },
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .imePadding()
+                    .padding(top = innerPadding.calculateTopPadding())
+                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
             ) {
-                if (chatHistory.isEmpty() && !isActiveLiveTurn && !isLoading) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    if (chatHistory.isEmpty() && !isActiveLiveTurn && !isLoading) {
                         EmptyChatState(
                             userName = userName,
                             isLimitReached = isLimitReached,
@@ -411,99 +453,131 @@ fun AiChatScreen(
                                 }
                             }
                         )
-                    }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp)
-                    ) {
-                        itemsIndexed(
-                            items = chatHistory,
-                            key = { _, msg -> msg.id }
-                        ) { _, message ->
-                            val isInitial = initialHistoryIds?.contains(message.id) == true
-                            val isAnimated = animatedMessageIds.contains(message.id)
-                            val wasLiveStreamed = liveStreamedMessageIds.contains(message.id)
-                            ChatMessageItem(
-                                message = message,
-                                shouldStream = !isInitial && !isAnimated && !wasLiveStreamed,
-                                isLimitReached = isLimitReached,
-                                onAnimationComplete = { 
-                                    animatedMessageIds.add(message.id)
-                                    coroutineScope.launch {
-                                        if (chatHistory.isNotEmpty()) {
-                                            listState.animateScrollToItem(chatHistory.size - 1)
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            contentPadding = PaddingValues(top = 24.dp, bottom = 76.dp)
+                        ) {
+                            itemsIndexed(
+                                items = chatHistory,
+                                key = { _, msg -> msg.id }
+                            ) { _, message ->
+                                val isInitial = initialHistoryIds?.contains(message.id) == true
+                                val isAnimated = animatedMessageIds.contains(message.id)
+                                val wasLiveStreamed = liveStreamedMessageIds.contains(message.id)
+                                ChatMessageItem(
+                                    message = message,
+                                    shouldStream = !isInitial && !isAnimated && !wasLiveStreamed,
+                                    isLimitReached = isLimitReached,
+                                    onAnimationComplete = {
+                                        animatedMessageIds.add(message.id)
+                                        coroutineScope.launch {
+                                            if (chatHistory.isNotEmpty()) {
+                                                listState.animateScrollToItem(chatHistory.size - 1)
+                                            }
                                         }
-                                    }
-                                },
-                                onCtaClick = { cta -> 
-                                    if (!isLimitReached) {
-                                        if (cta == "RETRY_LAST") {
-                                            viewModel.retryLastMessage()
-                                        } else {
-                                            viewModel.sendMessage(cta)
+                                    },
+                                    onCtaClick = { cta ->
+                                        if (!isLimitReached) {
+                                            if (cta == "RETRY_LAST") {
+                                                viewModel.retryLastMessage()
+                                            } else {
+                                                viewModel.sendMessage(cta)
+                                            }
                                         }
-                                    }
-                                },
-                                onTtsClick = { msgId, speechText -> ttsManager.speak(msgId, speechText) },
-                                isSpeaking = speakingMessageId == message.id,
-                                onNavigateToPaywall = onNavigateToPaywall
-                            )
-                        }
-                        if (isActiveLiveTurn) {
-                            item(key = "live_assistant_turn") {
-                                LiveAssistantStreamingItem(uiState = uiState)
+                                    },
+                                    onTtsClick = { msgId, speechText -> ttsManager.speak(msgId, speechText) },
+                                    isSpeaking = speakingMessageId == message.id,
+                                    onNavigateToPaywall = onNavigateToPaywall
+                                )
                             }
-                        } else if (isLoading) {
-                            item(key = "thinking_indicator") {
-                                ThinkingIndicator()
+                            if (isActiveLiveTurn) {
+                                item(key = "live_assistant_turn") {
+                                    LiveAssistantStreamingItem(uiState = uiState)
+                                }
+                            } else if (isLoading) {
+                                item(key = "thinking_indicator") {
+                                    ThinkingIndicator()
+                                }
+                            }
+                        }
+
+                        // Cool pale-blue fade mist over the top scrolled edge
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            AiTopBlueMist.copy(alpha = 0.94f),
+                                            AiTopBlueMist.copy(alpha = 0.52f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+
+                        // Centered floating Scroll-to-Bottom button when scrolled up
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showScrollToBottom && isConversationActive,
+                            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+                            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 2 },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Surface(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        val total = chatHistory.size + if (isActiveLiveTurn || isLoading) 1 else 0
+                                        if (total > 0) {
+                                            listState.animateScrollToItem(total - 1)
+                                        }
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFE5E2DC)),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .testTag("ai_scroll_to_bottom_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDownward,
+                                        contentDescription = stringResource(R.string.ai_scroll_to_bottom),
+                                        tint = AiTextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Floating Prompt Pill with Animated Dynamic Width
-                // First time / empty conversation: compact pill (88% width)
-                // Active conversation: expands to full width (100%)
-                val targetPillWidthFraction = if (isConversationActive) 1f else 0.88f
-                val animatedWidthFraction by animateFloatAsState(
-                    targetValue = targetPillWidthFraction,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessLow
-                    ),
-                    label = "prompt_pill_width"
-                )
-
+                // Dot-style Composer Bar: Circular Mic button on the left + Translucent Prompt Pill on the right (clean right end when empty)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .navigationBarsPadding(),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (speakingMessageId != null) {
-                        LiveActionTtsPlayerBar(
-                            elapsedSeconds = ttsElapsedSeconds,
-                            isPaused = isTtsPaused,
-                            onTogglePlayPause = { ttsManager.togglePauseResume() },
-                            onRestart = { ttsManager.restart() },
-                            onCancel = { ttsManager.stop() },
-                            modifier = Modifier.fillMaxWidth(animatedWidthFraction)
-                        )
-                    } else if (isLimitReached) {
+                    if (isLimitReached) {
                         Surface(
                             onClick = onNavigateToPaywall,
                             shape = RoundedCornerShape(36.dp),
                             shadowElevation = 4.dp,
                             modifier = Modifier
-                                .fillMaxWidth(animatedWidthFraction)
+                                .fillMaxWidth()
                                 .height(56.dp)
+                                .testTag("ai_upgrade_banner_button")
                         ) {
                             Box(
                                 modifier = Modifier
@@ -548,138 +622,133 @@ fun AiChatScreen(
                             }
                         }
                     } else {
-                        Surface(
-                            color = Color(0xFFDADADA),
-                            shape = RoundedCornerShape(36.dp),
-                            border = BorderStroke(1.dp, Color(0xFFCACACA)),
-                            shadowElevation = 4.dp,
-                            modifier = Modifier.fillMaxWidth(animatedWidthFraction)
-                        ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Text Input Field
-                            Box(
+                            // Standalone Left Circular Mic Button (replaces '+' button)
+                            Surface(
+                                onClick = {
+                                    try {
+                                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLang)
+                                            putExtra(RecognizerIntent.EXTRA_SUPPORTED_LANGUAGES, arrayOf("ar-EG", "en-US", "ar-SA"))
+                                        }
+                                        speechRecognizerLauncher.launch(intent)
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, context.getString(R.string.speech_not_supported), Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.78f),
+                                border = BorderStroke(1.dp, Color(0xFFE6E2DC)),
+                                shadowElevation = 2.dp,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 4.dp),
-                                contentAlignment = Alignment.CenterStart
+                                    .size(48.dp)
+                                    .testTag("ai_mic_button")
                             ) {
-                                if (inputText.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.ai_ask_piggy),
-                                        color = Color(0xFF555555),
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Normal
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = stringResource(R.string.ai_voice_input),
+                                        tint = Color(0xFF2B2B2B),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                BasicTextField(
-                                    value = inputText,
-                                    onValueChange = { inputText = it },
-                                    textStyle = TextStyle(
-                                        color = Color(0xFF1E293B),
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        lineHeight = 22.sp
-                                    ),
-                                    maxLines = 5,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    keyboardActions = KeyboardActions(
-                                        onSend = {
-                                            if (inputText.isNotBlank() && !isLoading) {
-                                                viewModel.sendMessage(inputText)
-                                                inputText = ""
-                                            }
-                                        }
-                                    ),
-                                    cursorBrush = SolidColor(Color(0xFF1E293B)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(focusRequester)
-                                )
                             }
 
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            val isInputEmpty = inputText.isBlank()
-
-                            // If loading, show Stop button
-                            if (isLoading) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF202124))
-                                        .clickable { viewModel.stopGeneration() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Stop,
-                                        contentDescription = stringResource(R.string.ai_stop_generation),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            } else {
-                                // Right actions when not generating
+                            // Frosted Input Pill (right side clean when empty; only Stop or Send when active)
+                            Surface(
+                                color = Color.White.copy(alpha = 0.78f),
+                                shape = RoundedCornerShape(28.dp),
+                                border = BorderStroke(1.dp, Color(0xFFE6E2DC)),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 18.dp, end = 8.dp, top = 7.dp, bottom = 7.dp)
+                                        .defaultMinSize(minHeight = 34.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (isInputEmpty) {
-                                        // Language toggle AR / EN for voice
-                                        Text(
-                                            text = if (speechLang == "ar-EG") "AR" else "EN",
-                                            color = Color(0xFF333333),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .clickable {
-                                                    speechLang = if (speechLang == "ar-EG") "en-US" else "ar-EG"
-                                                }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        )
-
-                                        // Mic Icon
-                                        IconButton(
-                                            onClick = {
-                                                try {
-                                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLang)
-                                                        putExtra(RecognizerIntent.EXTRA_SUPPORTED_LANGUAGES, arrayOf("ar-EG", "en-US", "ar-SA"))
-                                                    }
-                                                    speechRecognizerLauncher.launch(intent)
-                                                } catch (e: Exception) {
-                                                    Toast.makeText(context, context.getString(R.string.speech_not_supported), Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            modifier = Modifier.size(40.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Mic,
-                                                contentDescription = stringResource(R.string.ai_voice_input),
-                                                tint = Color(0xFF2B2B2B),
-                                                modifier = Modifier.size(24.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(vertical = 4.dp),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (inputText.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.ai_ask_piggy),
+                                                color = Color(0xFF78716C),
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                    } else {
-                                        // Send button
+                                        BasicTextField(
+                                            value = inputText,
+                                            onValueChange = { inputText = it },
+                                            textStyle = TextStyle(
+                                                color = AiTextPrimary,
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Normal,
+                                                lineHeight = 22.sp
+                                            ),
+                                            maxLines = 5,
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                            keyboardActions = KeyboardActions(
+                                                onSend = {
+                                                    if (inputText.isNotBlank() && !isLoading) {
+                                                        viewModel.sendMessage(inputText)
+                                                        inputText = ""
+                                                    }
+                                                }
+                                            ),
+                                            cursorBrush = SolidColor(AiTextPrimary),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequester)
+                                                .testTag("ai_prompt_input")
+                                        )
+                                    }
+
+                                    if (isLoading) {
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Box(
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(38.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF2563EB))
+                                                .background(Color(0xFF202124))
+                                                .clickable { viewModel.stopGeneration() }
+                                                .testTag("ai_stop_button"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Stop,
+                                                contentDescription = stringResource(R.string.ai_stop_generation),
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else if (inputText.isNotBlank()) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFDB2777))
                                                 .clickable {
                                                     if (inputText.isNotBlank() && !isLoading) {
                                                         viewModel.sendMessage(inputText)
                                                         inputText = ""
                                                     }
-                                                },
+                                                }
+                                                .testTag("ai_send_button"),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
@@ -687,7 +756,7 @@ fun AiChatScreen(
                                                 contentDescription = stringResource(R.string.ai_send),
                                                 tint = Color.White,
                                                 modifier = Modifier
-                                                    .size(20.dp)
+                                                    .size(18.dp)
                                                     .rotate(-45f)
                                             )
                                         }
@@ -698,93 +767,163 @@ fun AiChatScreen(
                     }
                 }
             }
-            }
         }
     }
 
-    // Centered Menu for Top Bar 3-dots
+    // Bottom Sheet for Top Bar 3-dots Menu (next to New Chat button)
     if (showOverflowMenu) {
-        CenteredMenuDialog(
-            onDismissRequest = { showOverflowMenu = false },
-            title = stringResource(R.string.ai_chat_options),
-            items = listOf(
-                CenteredMenuItem(
-                    title = stringResource(R.string.ai_chat_history),
-                    onClick = {
-                        showOverflowMenu = false
-                        showHistorySheet = true
-                    }
-                ),
-                CenteredMenuItem(
-                    title = stringResource(R.string.ai_clear_current_chat),
-                    isDestructive = true,
-                    onClick = {
-                        showOverflowMenu = false
-                        viewModel.clearChat()
-                    }
-                )
-            )
-        )
-    }
-
-    val paywallSheetState = rememberModalBottomSheetState()
-
-    // ModalBottomSheet for Chat History Menu
-    if (showHistorySheet) {
+        val overflowSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { showHistorySheet = false },
-            sheetState = historySheetState,
-            containerColor = Color(0xFFFAFAFC),
+            onDismissRequest = { showOverflowMenu = false },
+            sheetState = overflowSheetState,
+            containerColor = AiLightBackground,
             contentColor = AiTextPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             dragHandle = {
                 BottomSheetDefaults.DragHandle(
-                    color = Color(0xFFCBD5E1),
+                    color = Color(0xFFD6D2C9),
                     width = 40.dp,
                     height = 4.dp
                 )
             }
         ) {
-            ChatHistorySheetContent(
-                conversations = conversations,
-                activeChatState = activeChatState,
-                activeConversationId = activeConversationId,
-                searchQuery = searchQuery,
-                onSearchQueryChange = { viewModel.setSearchQuery(it) },
-                onSelectConversation = { id ->
-                    viewModel.selectConversation(id)
-                    coroutineScope.launch {
-                        historySheetState.hide()
-                        showHistorySheet = false
-                    }
-                },
-                onNewChatClick = {
-                    viewModel.createNewConversation()
-                    coroutineScope.launch {
-                        historySheetState.hide()
-                        showHistorySheet = false
-                    }
-                },
-                onDeleteConversation = { id ->
-                    viewModel.deleteConversation(id)
-                },
-                onDeleteAllConversations = {
-                    viewModel.clearAllConversations()
-                },
-                onTogglePinConversation = { id, pinned ->
-                    viewModel.togglePinConversation(id, pinned)
-                },
-                onRenameConversation = { id, title ->
-                    viewModel.renameConversation(id, title)
-                },
-                onCloseSheet = {
-                    coroutineScope.launch {
-                        historySheetState.hide()
-                        showHistorySheet = false
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_chat_options),
+                        color = AiTextPrimary,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFFCE7F3),
+                        border = BorderStroke(1.dp, Color(0xFFF9A8D4))
+                    ) {
+                        Text(
+                            text = if (speechLang == "ar-EG") "AR" else "EN",
+                            color = AiPiggyPinkDark,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
                     }
                 }
-            )
+
+                HorizontalDivider(color = Color(0xFFEAE7E1))
+                Spacer(modifier = Modifier.height(2.dp))
+
+                HistorySheetActionRow(
+                    title = stringResource(R.string.ai_chat_history),
+                    icon = {
+                        Image(
+                            painter = painterResource(id = R.drawable.chat),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        showOverflowMenu = false
+                        showHistoryScreen = true
+                    },
+                    testTag = "ai_overflow_action_history"
+                )
+
+                HistorySheetActionRow(
+                    title = stringResource(
+                        R.string.ai_voice_lang_toggle,
+                        if (speechLang == "ar-EG") "AR" else "EN"
+                    ),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = AiPiggyPinkDark,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        speechLang = if (speechLang == "ar-EG") "en-US" else "ar-EG"
+                        showOverflowMenu = false
+                    },
+                    testTag = "ai_overflow_action_voice_lang"
+                )
+
+                HistorySheetActionRow(
+                    title = stringResource(R.string.ai_clear_current_chat),
+                    isDestructive = true,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = null,
+                            tint = Color(0xFFE11D48),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = {
+                        showOverflowMenu = false
+                        viewModel.clearChat()
+                    },
+                    testTag = "ai_overflow_action_clear_chat"
+                )
+            }
         }
+    }
+
+    // Full-Screen Animated Chat History View
+    androidx.compose.animation.AnimatedVisibility(
+        visible = showHistoryScreen,
+        enter = slideInHorizontally(
+            animationSpec = tween(320, easing = FastOutSlowInEasing),
+            initialOffsetX = { -it }
+        ) + fadeIn(animationSpec = tween(240)),
+        exit = slideOutHorizontally(
+            animationSpec = tween(260, easing = FastOutSlowInEasing),
+            targetOffsetX = { -it }
+        ) + fadeOut(animationSpec = tween(180))
+    ) {
+        ChatHistoryFullScreen(
+            conversations = conversations,
+            activeChatState = activeChatState,
+            searchQuery = searchQuery,
+            onSearchQueryChange = { viewModel.setSearchQuery(it) },
+            onSelectConversation = { id ->
+                viewModel.selectConversation(id)
+                showHistoryScreen = false
+            },
+            onNewChatClick = {
+                viewModel.createNewConversation()
+                showHistoryScreen = false
+            },
+            onDeleteConversation = { id ->
+                viewModel.deleteConversation(id)
+            },
+            onDeleteAllConversations = {
+                viewModel.clearAllConversations()
+            },
+            onTogglePinConversation = { id, pinned ->
+                viewModel.togglePinConversation(id, pinned)
+            },
+            onRenameConversation = { id, title ->
+                viewModel.renameConversation(id, title)
+            },
+            onClose = { showHistoryScreen = false }
+        )
     }
 }
 
@@ -870,10 +1009,9 @@ data class ConversationGroup(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ChatHistorySheetContent(
+fun ChatHistoryFullScreen(
     conversations: List<AiConversation>,
     activeChatState: ActiveChatState = ActiveChatState.Draft,
-    activeConversationId: String,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onSelectConversation: (String) -> Unit,
@@ -882,13 +1020,16 @@ fun ChatHistorySheetContent(
     onDeleteAllConversations: () -> Unit,
     onTogglePinConversation: (String, Boolean) -> Unit,
     onRenameConversation: (String, String) -> Unit,
-    onCloseSheet: () -> Unit
+    onClose: () -> Unit
 ) {
+    BackHandler(enabled = true) { onClose() }
+
     val context = LocalContext.current
+    val historyListState = rememberLazyListState()
     var conversationToRename by remember { mutableStateOf<AiConversation?>(null) }
     var renameInputText by remember { mutableStateOf("") }
-    var selectedConvForMenu by remember { mutableStateOf<AiConversation?>(null) }
-    var showSheetSettingsMenu by remember { mutableStateOf(false) }
+    var selectedConvForSheet by remember { mutableStateOf<AiConversation?>(null) }
+    var showHistorySettingsSheet by remember { mutableStateOf(false) }
     var showConfirmClearAllDialog by remember { mutableStateOf(false) }
 
     val conversationGroups = remember(conversations, searchQuery) {
@@ -928,197 +1069,403 @@ fun ChatHistorySheetContent(
         groups
     }
 
-    Column(
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.85f)
-            .background(Color(0xFFFAFAFC))
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .fillMaxSize()
+            .background(AiLightBackground)
     ) {
-        // Sheet Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.ai_chat_history),
-                    color = AiTextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // 3 Vertical Dots for BottomSheet Settings
-                Surface(
-                    onClick = { showSheetSettingsMenu = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFFF1F6),
-                    border = BorderStroke(1.dp, Color(0xFFFCE7F3))
-                ) {
-                    Box(
-                        modifier = Modifier.padding(6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.ai_history_settings),
-                            tint = Color(0xFFDB2777),
-                            modifier = Modifier.size(18.dp)
+        // Cool pale-blue atmospheric top backdrop
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(172.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            AiTopBlueMist,
+                            AiTopBlueMist.copy(alpha = 0.78f),
+                            AiLightBackground.copy(alpha = 0f)
                         )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Search bar
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Color(0xFFF1F5F9),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = stringResource(R.string.ai_search_conversations),
-                    tint = AiTextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                TextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    placeholder = { Text(stringResource(R.string.ai_search_conversations), color = Color(0xFF94A3B8), fontSize = 14.sp) },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = AiTextPrimary,
-                        unfocusedTextColor = AiTextPrimary
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(color = Color(0xFFE2E8F0))
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (conversations.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Outlined.ChatBubbleOutline,
-                        contentDescription = null,
-                        tint = Color(0xFFCBD5E1),
-                        modifier = Modifier.size(40.dp)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(stringResource(R.string.ai_no_previous_chats), color = Color(0xFF94A3B8), fontSize = 14.sp)
-                }
-            }
-        } else if (conversationGroups.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(stringResource(R.string.ai_no_matching_conversations), color = Color(0xFF94A3B8), fontSize = 14.sp)
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
-            ) {
-                conversationGroups.forEach { group ->
-                    item(key = "header_${group.title}") {
-                        Text(
-                            text = group.title,
-                            color = AiTextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp)
-                        )
-                    }
-                    items(group.items, key = { it.id }) { conv ->
-                        val isSelected = activeChatState is ActiveChatState.Existing && activeChatState.chatId == conv.id
+                )
+        )
 
-                        Box(modifier = Modifier.fillMaxWidth()) {
+        // Subtle warm blush pink glow at the bottom matching the AI chat aesthetic
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0xFFFDF2F8).copy(alpha = 0.35f),
+                            Color(0xFFFCE7F3).copy(alpha = 0.52f)
+                        )
+                    )
+                )
+        )
+
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.ai_chat_history),
+                            color = AiTextPrimary,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp
+                        )
+                    },
+                    navigationIcon = {
+                        Box(modifier = Modifier.padding(start = 12.dp)) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) Color(0xFFFFF1F6) else Color.White,
-                                border = BorderStroke(1.dp, if (isSelected) Color(0xFFFBCFE8) else Color(0xFFF1F5F9)),
-                                shadowElevation = if (isSelected) 0.dp else 1.dp,
+                                onClick = onClose,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.80f),
+                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .combinedClickable(
-                                        onClick = { onSelectConversation(conv.id) },
-                                        onLongClick = { selectedConvForMenu = conv }
+                                    .size(48.dp)
+                                    .padding(3.dp)
+                                    .testTag("ai_history_back_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.close),
+                                        tint = AiTextPrimary,
+                                        modifier = Modifier.size(20.dp)
                                     )
+                                }
+                            }
+                        }
+                    },
+                    actions = {
+                        Box(modifier = Modifier.padding(end = 12.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = Color.White.copy(alpha = 0.80f),
+                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                                modifier = Modifier.height(44.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Chat,
-                                        contentDescription = null,
-                                        tint = if (isSelected) Color(0xFFDB2777) else AiTextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    if (conv.isPinned) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_chat_pin),
-                                            contentDescription = "Pinned",
-                                            tint = Color(0xFFE11D48),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                    }
-                                    Text(
-                                        text = conv.title,
-                                        color = if (isSelected) Color(0xFFDB2777) else AiTextPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
                                     IconButton(
-                                        onClick = { selectedConvForMenu = conv },
-                                        modifier = Modifier.size(28.dp)
+                                        onClick = onNewChatClick,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .testTag("ai_history_new_chat_button")
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_chat_new),
+                                            contentDescription = stringResource(R.string.ai_new_chat),
+                                            tint = AiTextPrimary,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showHistorySettingsSheet = true },
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .testTag("ai_history_settings_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.MoreVert,
-                                            contentDescription = "Options",
-                                            tint = AiTextSecondary,
-                                            modifier = Modifier.size(16.dp)
+                                            contentDescription = stringResource(R.string.ai_history_settings),
+                                            tint = AiTextPrimary,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = AiTextPrimary
+                    )
+                )
+            },
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding())
+                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+            ) {
+                if (conversations.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 74.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 32.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.chat),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.ai_no_previous_chats),
+                                color = AiTextSecondary,
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else if (conversationGroups.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 74.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_no_matching_conversations),
+                            color = AiTextSecondary,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = historyListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(top = 82.dp, bottom = 36.dp)
+                    ) {
+                        conversationGroups.forEach { group ->
+                            item(key = "header_${group.title}") {
+                                Text(
+                                    text = group.title,
+                                    color = AiTextSecondary,
+                                    fontFamily = FontFamily.Serif,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.2.sp,
+                                    modifier = Modifier
+                                        .animateItem(
+                                            fadeInSpec = tween(220),
+                                            fadeOutSpec = tween(180),
+                                            placementSpec = spring(
+                                                stiffness = Spring.StiffnessMediumLow,
+                                                dampingRatio = Spring.DampingRatioNoBouncy
+                                            )
+                                        )
+                                        .padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(group.items, key = { it.id }) { conv ->
+                                val isSelected = activeChatState is ActiveChatState.Existing && activeChatState.chatId == conv.id
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = tween(240),
+                                            fadeOutSpec = tween(180),
+                                            placementSpec = spring(
+                                                stiffness = Spring.StiffnessMediumLow,
+                                                dampingRatio = Spring.DampingRatioLowBouncy
+                                            )
+                                        )
+                                        .graphicsLayer {
+                                            val info = historyListState.layoutInfo
+                                            val itemInfo = info.visibleItemsInfo.firstOrNull { it.key == conv.id }
+                                            if (itemInfo != null && info.viewportSize.height > 0) {
+                                                val topZone = 96f
+                                                val itemTop = itemInfo.offset.toFloat()
+                                                val topProgress = if (itemTop < topZone) {
+                                                    (1f - ((topZone - itemTop) / 140f)).coerceIn(0.45f, 1f)
+                                                } else 1f
+                                                val bottomDist = (info.viewportEndOffset - itemInfo.offset).toFloat()
+                                                val bottomProgress = if (bottomDist < 120f) {
+                                                    (bottomDist / 120f).coerceIn(0.75f, 1f)
+                                                } else 1f
+                                                val factor = minOf(topProgress, bottomProgress)
+                                                val smoothScale = 0.94f + (0.06f * factor)
+                                                scaleX = smoothScale
+                                                scaleY = smoothScale
+                                                alpha = 0.55f + (0.45f * factor)
+                                            }
+                                        }
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (isSelected) Color(0xFFFFF5F9) else Color.White,
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = if (isSelected) Color(0xFFF9A8D4) else Color(0xFFEAE7E1)
+                                        ),
+                                        shadowElevation = if (isSelected) 2.dp else 0.5.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .combinedClickable(
+                                                onClick = { onSelectConversation(conv.id) },
+                                                onLongClick = { selectedConvForSheet = conv }
+                                            )
+                                            .testTag("ai_history_item_${conv.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.chat),
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            if (conv.isPinned) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.ic_chat_pin),
+                                                    contentDescription = stringResource(R.string.ai_history_pinned),
+                                                    tint = AiPiggyPinkDark,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            }
+                                            Text(
+                                                text = conv.title,
+                                                color = if (isSelected) Color(0xFF9D174D) else AiTextPrimary,
+                                                fontFamily = FontFamily.Serif,
+                                                fontSize = 15.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = { selectedConvForSheet = conv },
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .size(40.dp)
+                                                    .testTag("ai_conv_more_button_${conv.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.MoreVert,
+                                                    contentDescription = stringResource(R.string.ai_more_options),
+                                                    tint = AiTextSecondary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Sticky Translucent Cool-Blue Blur/Mist Backdrop + 90%-Width Search Pill
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(94.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    AiTopBlueMist.copy(alpha = 0.96f),
+                                    AiTopBlueMist.copy(alpha = 0.86f),
+                                    AiTopBlueMist.copy(alpha = 0.44f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                        .padding(top = 8.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = Color.White.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth(0.90f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("ai_history_search_container")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = stringResource(R.string.ai_search_conversations),
+                                tint = AiTextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.ai_search_conversations),
+                                        color = Color(0xFF78716C),
+                                        fontFamily = FontFamily.Serif,
+                                        fontSize = 15.sp
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = AiTextPrimary,
+                                        fontFamily = FontFamily.Serif,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Normal
+                                    ),
+                                    cursorBrush = SolidColor(AiTextPrimary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ai_history_search_input")
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onSearchQueryChange("") }
+                                        .testTag("ai_history_search_clear"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.close),
+                                        tint = AiTextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
@@ -1128,83 +1475,252 @@ fun ChatHistorySheetContent(
         }
     }
 
-    // Centered Menu for Conversation Item 3-dots
-    if (selectedConvForMenu != null) {
-        val targetConv = selectedConvForMenu!!
-        CenteredMenuDialog(
-            onDismissRequest = { selectedConvForMenu = null },
-            title = targetConv.title,
-            items = listOf(
-                CenteredMenuItem(
+    // Bottom Sheet for Individual Conversation 3-Dots Menu (Rename, Pin/Unpin, Delete)
+    if (selectedConvForSheet != null) {
+        val targetConv = selectedConvForSheet!!
+        val convSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { selectedConvForSheet = null },
+            sheetState = convSheetState,
+            containerColor = AiLightBackground,
+            contentColor = AiTextPrimary,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = Color(0xFFD6D2C9),
+                    width = 40.dp,
+                    height = 4.dp
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.chat),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = targetConv.title,
+                        color = AiTextPrimary,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                HorizontalDivider(color = Color(0xFFEAE7E1))
+                Spacer(modifier = Modifier.height(2.dp))
+
+                HistorySheetActionRow(
                     title = stringResource(R.string.ai_rename),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            tint = AiTextPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    },
                     onClick = {
-                        val conv = targetConv
-                        selectedConvForMenu = null
-                        renameInputText = conv.title
-                        conversationToRename = conv
-                    }
-                ),
-                CenteredMenuItem(
+                        selectedConvForSheet = null
+                        renameInputText = targetConv.title
+                        conversationToRename = targetConv
+                    },
+                    testTag = "ai_conv_action_rename"
+                )
+
+                HistorySheetActionRow(
                     title = if (targetConv.isPinned) stringResource(R.string.ai_unpin) else stringResource(R.string.ai_pin),
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chat_pin),
+                            contentDescription = null,
+                            tint = AiPiggyPinkDark,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
                     onClick = {
-                        val conv = targetConv
-                        selectedConvForMenu = null
-                        onTogglePinConversation(conv.id, conv.isPinned)
-                    }
-                ),
-                CenteredMenuItem(
+                        selectedConvForSheet = null
+                        onTogglePinConversation(targetConv.id, targetConv.isPinned)
+                    },
+                    testTag = "ai_conv_action_pin"
+                )
+
+                HistorySheetActionRow(
                     title = stringResource(R.string.ai_delete_conversation),
                     isDestructive = true,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = Color(0xFFE11D48),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    },
                     onClick = {
-                        val conv = targetConv
-                        selectedConvForMenu = null
-                        onDeleteConversation(conv.id)
-                    }
+                        selectedConvForSheet = null
+                        onDeleteConversation(targetConv.id)
+                    },
+                    testTag = "ai_conv_action_delete"
                 )
-            )
-        )
+            }
+        }
     }
 
-    // Centered Menu for BottomSheet Settings 3-dots
-    if (showSheetSettingsMenu) {
-        CenteredMenuDialog(
-            onDismissRequest = { showSheetSettingsMenu = false },
-            title = stringResource(R.string.ai_history_settings),
-            statCount = conversations.size,
-            statLabel = if (conversations.size == 1) stringResource(R.string.ai_conversation_saved) else stringResource(R.string.ai_conversations_saved),
-            items = listOf(
-                CenteredMenuItem(
-                    title = stringResource(R.string.ai_new_conversation),
-                    onClick = {
-                        showSheetSettingsMenu = false
-                        onNewChatClick()
+    // Bottom Sheet for Chat History 3-Dots Settings Menu
+    if (showHistorySettingsSheet) {
+        val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showHistorySettingsSheet = false },
+            sheetState = settingsSheetState,
+            containerColor = AiLightBackground,
+            contentColor = AiTextPrimary,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = Color(0xFFD6D2C9),
+                    width = 40.dp,
+                    height = 4.dp
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_history_settings),
+                        color = AiTextPrimary,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFFCE7F3),
+                        border = BorderStroke(1.dp, Color(0xFFF9A8D4))
+                    ) {
+                        val savedLabel = if (conversations.size == 1) {
+                            stringResource(R.string.ai_conversation_saved)
+                        } else {
+                            stringResource(R.string.ai_conversations_saved)
+                        }
+                        Text(
+                            text = "${conversations.size} $savedLabel",
+                            color = AiPiggyPinkDark,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
                     }
-                ),
-                CenteredMenuItem(
+                }
+
+                HorizontalDivider(color = Color(0xFFEAE7E1))
+                Spacer(modifier = Modifier.height(2.dp))
+
+                HistorySheetActionRow(
+                    title = stringResource(R.string.ai_new_conversation),
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chat_new),
+                            contentDescription = null,
+                            tint = AiTextPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    },
+                    onClick = {
+                        showHistorySettingsSheet = false
+                        onNewChatClick()
+                    },
+                    testTag = "ai_history_action_new"
+                )
+
+                HistorySheetActionRow(
                     title = stringResource(R.string.ai_clear_all_history),
                     isDestructive = true,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = null,
+                            tint = Color(0xFFE11D48),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
                     onClick = {
-                        showSheetSettingsMenu = false
+                        showHistorySettingsSheet = false
                         showConfirmClearAllDialog = true
-                    }
-                ),
-                CenteredMenuItem(
-                    title = stringResource(R.string.ai_close_history),
-                    onClick = {
-                        showSheetSettingsMenu = false
-                        onCloseSheet()
-                    }
+                    },
+                    testTag = "ai_history_action_clear_all"
                 )
-            )
-        )
+
+                HistorySheetActionRow(
+                    title = stringResource(R.string.ai_close_history),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            tint = AiTextSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    },
+                    onClick = {
+                        showHistorySettingsSheet = false
+                        onClose()
+                    },
+                    testTag = "ai_history_action_close"
+                )
+            }
+        }
     }
 
     // Clear All History Confirmation Dialog
     if (showConfirmClearAllDialog) {
         AlertDialog(
             onDismissRequest = { showConfirmClearAllDialog = false },
-            title = { Text(stringResource(R.string.ai_clear_all_confirm_title), fontWeight = FontWeight.Bold, color = Color(0xFF1E293B)) },
-            text = { Text(stringResource(R.string.ai_clear_all_confirm_desc), color = Color(0xFF64748B), fontSize = 14.sp) },
+            title = {
+                Text(
+                    stringResource(R.string.ai_clear_all_confirm_title),
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    color = AiTextPrimary
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.ai_clear_all_confirm_desc),
+                    fontFamily = FontFamily.Serif,
+                    color = AiTextSecondary,
+                    fontSize = 14.5.sp
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1212,12 +1728,21 @@ fun ChatHistorySheetContent(
                         onDeleteAllConversations()
                     }
                 ) {
-                    Text(stringResource(R.string.ai_delete_all), fontWeight = FontWeight.Bold, color = Color(0xFFE11D48))
+                    Text(
+                        stringResource(R.string.ai_delete_all),
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFE11D48)
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmClearAllDialog = false }) {
-                    Text(stringResource(R.string.cancel_btn), color = Color(0xFF64748B))
+                    Text(
+                        stringResource(R.string.cancel_btn),
+                        fontFamily = FontFamily.Serif,
+                        color = AiTextSecondary
+                    )
                 }
             },
             containerColor = Color.White,
@@ -1230,10 +1755,10 @@ fun ChatHistorySheetContent(
         ModalBottomSheet(
             onDismissRequest = { conversationToRename = null },
             sheetState = renameSheetState,
-            containerColor = Color.White,
-            contentColor = Color(0xFF1E293B),
+            containerColor = AiLightBackground,
+            contentColor = AiTextPrimary,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFE2E8F0)) }
+            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFD6D2C9)) }
         ) {
             Column(
                 modifier = Modifier
@@ -1243,21 +1768,25 @@ fun ChatHistorySheetContent(
             ) {
                 Text(
                     text = stringResource(R.string.ai_rename_conversation),
+                    fontFamily = FontFamily.Serif,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1E293B)
+                    color = AiTextPrimary
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 OutlinedTextField(
                     value = renameInputText,
                     onValueChange = { renameInputText = it },
                     singleLine = true,
-                    label = { Text(stringResource(R.string.ai_conversation_title)) },
+                    textStyle = TextStyle(fontFamily = FontFamily.Serif, fontSize = 15.5.sp, color = AiTextPrimary),
+                    label = { Text(stringResource(R.string.ai_conversation_title), fontFamily = FontFamily.Serif) },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color(0xFFDB2777),
-                        unfocusedBorderColor = Color(0xFFE2E8F0),
-                        focusedLabelColor = Color(0xFFDB2777)
+                        focusedBorderColor = AiPiggyPinkDark,
+                        unfocusedBorderColor = Color(0xFFE6E2DC),
+                        focusedLabelColor = AiPiggyPinkDark,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1269,12 +1798,17 @@ fun ChatHistorySheetContent(
                     OutlinedButton(
                         onClick = { conversationToRename = null },
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        border = BorderStroke(1.dp, Color(0xFFE6E2DC)),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text(stringResource(R.string.cancel_btn), color = Color(0xFF64748B), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.cancel_btn),
+                            fontFamily = FontFamily.Serif,
+                            color = AiTextSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     Button(
                         onClick = {
@@ -1285,210 +1819,65 @@ fun ChatHistorySheetContent(
                             conversationToRename = null
                         },
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDB2777)),
+                        colors = ButtonDefaults.buttonColors(containerColor = AiPiggyPinkDark),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text(stringResource(R.string.save), color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            stringResource(R.string.save),
+                            fontFamily = FontFamily.Serif,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
         }
     }
 }
-
-data class CenteredMenuItem(
-    val title: String,
-    val isSelected: Boolean = false,
-    val isDestructive: Boolean = false,
-    val onClick: () -> Unit
-)
 
 @Composable
-fun CenteredMenuDialog(
-    onDismissRequest: () -> Unit,
-    title: String? = null,
-    statCount: Int? = null,
-    statLabel: String? = null,
-    items: List<CenteredMenuItem>
+private fun HistorySheetActionRow(
+    title: String,
+    isDestructive: Boolean = false,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    testTag: String
 ) {
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (isDestructive) Color(0xFFFFF1F2) else Color.White,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isDestructive) Color(0xFFFECDD3) else Color(0xFFEAE7E1)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp)
+            .testTag(testTag)
     ) {
-        Box(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White.copy(alpha = 0.88f)) // Transparent frosted light background
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismissRequest
-                )
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Absolute Top Title in H3 style
-            if (title != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(top = 54.dp, start = 24.dp, end = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        color = Color(0xFF1E293B),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        letterSpacing = (-0.4).sp
-                    )
-                }
-            }
-
-            // Soft Piggy Pink Ambient Glow in the center
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(360.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFFFCE7F3).copy(alpha = 0.80f),
-                                Color(0xFFFFF1F6).copy(alpha = 0.35f),
-                                Color.Transparent
-                            )
-                        )
-                    )
+            icon()
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = title,
+                color = if (isDestructive) Color(0xFFE11D48) else AiTextPrimary,
+                fontFamily = FontFamily.Serif,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
             )
-
-            // Centered Vertically Stacked Content (No white cards, pure typography)
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp)
-                    .padding(top = 64.dp, bottom = 84.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // "X conversations saved" Big Pink Stat Display
-                if (statCount != null) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(bottom = 32.dp)
-                    ) {
-                        Text(
-                            text = "$statCount",
-                            fontSize = 54.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color(0xFFDB2777),
-                            lineHeight = 56.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = statLabel ?: if (statCount == 1) stringResource(R.string.ai_conversation_saved) else stringResource(R.string.ai_conversations_saved),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF64748B),
-                            letterSpacing = 0.4.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                // Vertical list of text elements displayed below each other with small nice hr dividers
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items.forEachIndexed { index, item ->
-                        val isHighlighted = item.isSelected
-                        val textColor = when {
-                            item.isDestructive -> Color(0xFFE11D48)
-                            isHighlighted -> Color(0xFFDB2777)
-                            else -> Color(0xFF1E293B)
-                        }
-                        val fontSize = if (isHighlighted) 22.sp else 19.sp
-                        val fontWeight = if (isHighlighted) FontWeight.ExtraBold else FontWeight.SemiBold
-
-                        Box(
-                            modifier = Modifier
-                                .wrapContentWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(onClick = item.onClick)
-                                .padding(vertical = 10.dp, horizontal = 24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = item.title,
-                                color = textColor,
-                                fontSize = fontSize,
-                                fontWeight = fontWeight,
-                                textAlign = TextAlign.Center,
-                                letterSpacing = if (isHighlighted) (-0.3).sp else (-0.1).sp
-                            )
-                        }
-
-                        // Small nice hr between elements (slightly longer than text, not full width)
-                        if (index < items.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .width(160.dp)
-                                    .height(1.dp)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                Color(0xFFDB2777).copy(alpha = 0.25f),
-                                                Color(0xFFDB2777).copy(alpha = 0.25f),
-                                                Color.Transparent
-                                            )
-                                        )
-                                    )
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Bottom Floating White Circular Close "X" Button (matching screenshot)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 44.dp)
-            ) {
-                Surface(
-                    onClick = onDismissRequest,
-                    shape = CircleShape,
-                    color = Color.White,
-                    shadowElevation = 10.dp,
-                    border = BorderStroke(1.5.dp, Color(0xFFFCE7F3)),
-                    modifier = Modifier.size(58.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.close_btn),
-                            tint = Color(0xFF1E293B),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-            }
         }
     }
 }
+
 
 sealed interface LoadingPattern {
     data class TwoStep(@StringRes val step1: Int, @StringRes val step2: Int) : LoadingPattern
@@ -1575,51 +1964,414 @@ fun ThinkingIndicator() {
 }
 
 @Composable
-fun AssistantProgressPill(
-    status: AssistantStatus,
+fun ClaudeToolStepCard(
+    step: ToolStepRecord,
+    defaultExpanded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val label = when (status) {
-        AssistantStatus.Idle -> return
-        AssistantStatus.Thinking -> stringResource(R.string.ai_status_thinking)
-        is AssistantStatus.RunningTool -> status.label
-        AssistantStatus.Streaming -> stringResource(R.string.ai_status_streaming)
+    var expanded by remember(step.id, defaultExpanded) { mutableStateOf(defaultExpanded) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(200),
+        label = "ClaudeToolChevronRotation"
+    )
+    val isRunning = !step.isCompleted
+    val hasDetails = step.argumentsSummary.isNotBlank() || !step.detail.isNullOrBlank()
+    val pinkCardBrush = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFFFDF2F8),
+            Color(0xFFFCE7F3),
+            Color(0xFFFBCFE8).copy(alpha = 0.78f)
+        )
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isRunning) Color(0xFFF472B6).copy(alpha = 0.85f) else Color(0xFFF9A8D4).copy(alpha = 0.85f)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220))
+            .testTag("ai_claude_tool_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(pinkCardBrush)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let {
+                        if (hasDetails) it.clickable { expanded = !expanded } else it
+                    }
+                    .minimumInteractiveComponentSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("ai_claude_tool_toggle")
+            ) {
+                if (isRunning) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = AiPiggyPinkDark
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.checked_toolcaling),
+                        contentDescription = stringResource(R.string.ai_tool_completed_icon),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = step.title,
+                        color = if (isRunning) Color(0xFF831843) else Color(0xFF1F1E1C),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!expanded) {
+                        val preview = if (isRunning) {
+                            stringResource(R.string.ai_tool_status_working)
+                        } else {
+                            step.detail.orEmpty()
+                        }
+                        if (preview.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = preview,
+                                color = Color(0xFF9D174D).copy(alpha = 0.88f),
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (hasDetails) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = step.title,
+                        tint = Color(0xFF9D174D),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(chevronRotation)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded && hasDetails) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = Color(0xFFF9A8D4).copy(alpha = 0.55f)
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        if (step.argumentsSummary.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.ai_tool_query_filter, step.argumentsSummary),
+                                color = Color(0xFF831843),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White.copy(alpha = 0.82f),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = Color(0xFFFBCFE8)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.files),
+                                    contentDescription = stringResource(R.string.ai_tool_file_icon),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isRunning) {
+                                        stringResource(R.string.ai_tool_status_working)
+                                    } else {
+                                        step.detail.orEmpty()
+                                    },
+                                    color = if (isRunning) Color(0xFF9D174D) else Color(0xFF1F1E1C),
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolCallActivityCard(
+    steps: List<ToolStepRecord>,
+    status: AssistantStatus,
+    isFinished: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (isFinished && steps.isEmpty()) return
+
+    var expanded by remember(isFinished) { mutableStateOf(!isFinished) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "ToolCardChevronRotation"
+    )
+
+    val hasRunningStep = !isFinished && steps.any { !it.isCompleted }
+    val completedCount = steps.count { it.isCompleted }
+    val plannedTotal = (steps.firstOrNull { it.totalSteps > 0 }?.totalSteps ?: steps.size).coerceAtLeast(steps.size)
+
+    val headerLabel = when {
+        hasRunningStep -> stringResource(
+            R.string.ai_tool_card_running,
+            minOf(completedCount + 1, maxOf(1, plannedTotal)),
+            maxOf(1, plannedTotal)
+        )
+        !isFinished && status is AssistantStatus.Streaming -> stringResource(R.string.ai_status_streaming)
+        !isFinished && steps.isEmpty() -> stringResource(R.string.ai_status_thinking)
+        !isFinished && status is AssistantStatus.Thinking -> stringResource(R.string.ai_status_thinking)
+        else -> stringResource(R.string.ai_steps_completed_summary, steps.size)
     }
 
     Surface(
-        shape = CircleShape,
-        color = Color(0xFFFDF2F8),
-        border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFF6F5F0),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (hasRunningStep || (!isFinished && status is AssistantStatus.Thinking && steps.isEmpty())) {
+                Color(0xFFFBCFE8)
+            } else {
+                Color(0xFFE6E4DC)
+            }
+        ),
         modifier = modifier
-            .padding(vertical = 2.dp)
-            .testTag("ai_assistant_progress_pill")
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(240))
+            .testTag("ai_tool_activity_card")
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let {
+                        if (steps.isNotEmpty()) {
+                            it.clickable { expanded = !expanded }
+                        } else {
+                            it
+                        }
+                    }
+                    .minimumInteractiveComponentSize()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("ai_tool_activity_toggle")
+            ) {
+                if (hasRunningStep || (!isFinished && status is AssistantStatus.Thinking)) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(15.dp),
+                        strokeWidth = 2.dp,
+                        color = AiPiggyPinkDark
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFDCFCE7)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Color(0xFF15803D),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                AnimatedContent(
+                    targetState = headerLabel,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 })
+                            .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 4 })
+                    },
+                    label = "ToolCardHeaderLabel",
+                    modifier = Modifier.weight(1f)
+                ) { currentTitle ->
+                    Text(
+                        text = currentTitle,
+                        color = if (hasRunningStep) Color(0xFF9D174D) else Color(0xFF334155),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (steps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = headerLabel,
+                        tint = Color(0xFF64748B),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(chevronRotation)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded && steps.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = Color(0xFFE6E4DC)
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("ai_steps_taken_list")
+                    ) {
+                        steps.forEach { step ->
+                            ToolStepTimelineRow(step = step)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolStepTimelineRow(step: ToolStepRecord) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                strokeWidth = 2.dp,
-                color = AiPiggyPinkDark
-            )
+            Box(
+                modifier = Modifier.size(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (step.isCompleted) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = Color(0xFF10B981),
+                        modifier = Modifier.size(15.dp)
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.8.dp,
+                        color = AiPiggyPinkDark
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.width(8.dp))
-            AnimatedContent(
-                targetState = label,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 3 })
-                        .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
-                },
-                label = "AssistantProgressPillLabel"
-            ) { currentLabel ->
-                Text(
-                    text = currentLabel,
-                    color = Color(0xFF9D174D),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+
+            Text(
+                text = step.title,
+                color = Color(0xFF0F172A),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 16.sp,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        val showSubBox = !step.isCompleted || !step.detail.isNullOrBlank()
+        AnimatedVisibility(visible = showSubBox) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .height(22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.5.dp)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(Color(0xFFCBD5E1))
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (step.isCompleted) Color.White else Color(0xFFFDF2F8),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (step.isCompleted) Color(0xFFE2E8F0) else Color(0xFFFBCFE8)
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = null,
+                            tint = if (step.isCompleted) Color(0xFF64748B) else AiPiggyPinkDark,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (step.isCompleted) {
+                                step.detail.orEmpty()
+                            } else {
+                                stringResource(R.string.ai_tool_status_working)
+                            },
+                            color = if (step.isCompleted) Color(0xFF475569) else Color(0xFF9D174D),
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -1630,133 +2382,60 @@ fun LiveAssistantStreamingItem(
     uiState: ChatUiState,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .testTag("ai_live_streaming_item"),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.Top
+            .testTag("ai_live_streaming_item")
     ) {
-        GeminiSparkleIcon(
-            modifier = Modifier
-                .size(22.dp)
-                .padding(top = 6.dp),
-            color = AiPiggyPinkDark,
-            isPulsing = uiState.status !is AssistantStatus.Streaming
-        )
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            AssistantProgressPill(status = uiState.status)
-
-            if (uiState.streamingText.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                SelectionContainer {
-                    FormattedMarkdownText(uiState.streamingText)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ExpandableStepsTakenLog(
-    steps: List<String>,
-    modifier: Modifier = Modifier
-) {
-    if (steps.isEmpty()) return
-    var expanded by remember { mutableStateOf(false) }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(200),
-        label = "StepsChevronRotation"
-    )
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Surface(
-            onClick = { expanded = !expanded },
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFFF8FAFC),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("ai_steps_taken_toggle")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFDCFCE7)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = Color(0xFF15803D),
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.ai_steps_taken_count, steps.size),
-                    color = Color(0xFF334155),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.ai_steps_taken_count, steps.size),
-                    tint = Color(0xFF64748B),
-                    modifier = Modifier
-                        .size(16.dp)
-                        .rotate(chevronRotation)
-                )
-            }
-        }
-
-        AnimatedVisibility(visible = expanded) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .testTag("ai_steps_taken_list")
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    steps.forEach { step ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = step,
-                                color = AiTextSecondary,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
+        if (uiState.liveTimeline.isNotEmpty()) {
+            uiState.liveTimeline.forEach { segment ->
+                when (segment) {
+                    is ChatTimelineItem.Text -> {
+                        if (segment.content.isNotBlank()) {
+                            SelectionContainer {
+                                FormattedMarkdownText(segment.content)
+                            }
                         }
                     }
+                    is ChatTimelineItem.Tool -> {
+                        ClaudeToolStepCard(
+                            step = segment.step,
+                            defaultExpanded = !segment.step.isCompleted
+                        )
+                    }
                 }
+            }
+        } else if (uiState.streamingText.isNotBlank()) {
+            SelectionContainer {
+                FormattedMarkdownText(uiState.streamingText)
+            }
+        }
+
+        if (uiState.status is AssistantStatus.Thinking) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(vertical = 2.dp)
+                    .testTag("ai_claude_thinking_row")
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = AiPiggyPinkDark
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (uiState.toolSteps.isNotEmpty()) {
+                        stringResource(R.string.ai_tool_preparing_answer)
+                    } else {
+                        stringResource(R.string.ai_status_thinking)
+                    },
+                    color = AiTextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
     }
@@ -2013,32 +2692,8 @@ fun parseResponseTextAndNextSteps(rawText: String): ProcessedResponse {
         }
     }
 
-    // Contextual CTA follow-up questions (Strictly 2 suggestions)
-    val lowerText = text.lowercase()
-    val contextualNextSteps = when {
-        lowerText.contains("goal") || lowerText.contains("save") || lowerText.contains("target") -> listOf(
-            NextStep.Resource(R.string.ai_query_savings),
-            NextStep.Resource(R.string.ai_cta_accelerate_savings)
-        )
-        lowerText.contains("loan") || lowerText.contains("debt") || lowerText.contains("borrow") -> listOf(
-            NextStep.Resource(R.string.ai_query_loans),
-            NextStep.Resource(R.string.ai_cta_total_debt)
-        )
-        lowerText.contains("streak") || lowerText.contains("habit") -> listOf(
-            NextStep.Resource(R.string.ai_query_streaks),
-            NextStep.Resource(R.string.ai_cta_logged_today)
-        )
-        lowerText.contains("account") || lowerText.contains("balance") || lowerText.contains("cash") -> listOf(
-            NextStep.Resource(R.string.ai_cta_balances_summary),
-            NextStep.Resource(R.string.ai_query_liquidity)
-        )
-        else -> listOf(
-            NextStep.Resource(R.string.ai_query_audit),
-            NextStep.Resource(R.string.ai_cta_optimize_budget)
-        )
-    }
-
-    return ProcessedResponse(mainText = text, nextSteps = contextualNextSteps.take(2))
+    // Do not inject synthetic follow-up CTA pills after responses so replies stay brief & clean
+    return ProcessedResponse(mainText = text, nextSteps = emptyList())
 }
 
 /**
@@ -2067,12 +2722,12 @@ fun ChatMessageItem(
     }
 
     if (message.role == "user") {
-        // User Pill Bubble (Image 1 style)
+        // Right-aligned crisp white speech bubble matching Dot aesthetic
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.Start,
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -2080,30 +2735,39 @@ fun ChatMessageItem(
                     clipboardManager.setText(AnnotatedString(message.content))
                     Toast.makeText(context, context.getString(R.string.question_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                 },
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(36.dp)
+                    .testTag("ai_copy_question_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = stringResource(R.string.ai_copy_question),
-                    tint = AiTextSecondary,
+                    tint = AiTextSecondary.copy(alpha = 0.72f),
                     modifier = Modifier.size(14.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             SelectionContainer {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(AiUserBubbleColor)
-                        .border(BorderStroke(1.dp, Color(0xFFFBCFE8)), RoundedCornerShape(24.dp))
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomStart = 20.dp,
+                        bottomEnd = 6.dp
+                    ),
+                    color = AiUserBubbleColor,
+                    border = BorderStroke(1.dp, Color(0xFFEAE7E1)),
+                    shadowElevation = 0.5.dp,
+                    modifier = Modifier.widthIn(max = 300.dp)
                 ) {
                     Text(
                         text = message.content,
                         color = AiUserBubbleTextColor,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         lineHeight = 22.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
                     )
                 }
             }
@@ -2118,23 +2782,23 @@ fun ChatMessageItem(
             }
         }
 
-        val isConnectionError = decodedResponse?.currentArchetype == "CONNECTION_ERROR" || 
-                decodedResponse?.uiBlocks?.any { 
-                    it is UiBlock.ConnectionErrorBlock || 
+        val isConnectionError = decodedResponse?.currentArchetype == "CONNECTION_ERROR" ||
+            decodedResponse?.uiBlocks?.any {
+                it is UiBlock.ConnectionErrorBlock ||
                     (it is UiBlock.ActionBannerBlock && (
-                        it.title?.contains("Connection", ignoreCase = true) == true || 
-                        it.title?.contains("اتصال", ignoreCase = true) == true || 
-                        it.message.contains("Connection", ignoreCase = true) || 
-                        it.message.contains("اتصال", ignoreCase = true) || 
-                        it.message.contains("network", ignoreCase = true) ||
-                        it.actionPayload.contains("Retry", ignoreCase = true) ||
-                        it.actionPayload.contains("المحاولة", ignoreCase = true)
-                    ))
-                } == true
+                        it.title?.contains("Connection", ignoreCase = true) == true ||
+                            it.title?.contains("اتصال", ignoreCase = true) == true ||
+                            it.message.contains("Connection", ignoreCase = true) ||
+                            it.message.contains("اتصال", ignoreCase = true) ||
+                            it.message.contains("network", ignoreCase = true) ||
+                            it.actionPayload.contains("Retry", ignoreCase = true) ||
+                            it.actionPayload.contains("المحاولة", ignoreCase = true)
+                        ))
+            } == true
 
         if (isConnectionError) {
-            val errorBlock = decodedResponse?.uiBlocks?.firstOrNull { 
-                it is UiBlock.ConnectionErrorBlock || it is UiBlock.ActionBannerBlock 
+            val errorBlock = decodedResponse?.uiBlocks?.firstOrNull {
+                it is UiBlock.ConnectionErrorBlock || it is UiBlock.ActionBannerBlock
             }
             val title = when (errorBlock) {
                 is UiBlock.ConnectionErrorBlock -> errorBlock.title
@@ -2165,118 +2829,95 @@ fun ChatMessageItem(
                 )
             }
         } else {
-            // AI Response Layout (Image 1 style: Sparkle icon + Clean Answer Typography)
-            Row(
+            // Unified, Clean Editorial Serif Assistant Response (no tool-calling buttons once completed)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.Start,
-                verticalAlignment = Alignment.Top
+                    .padding(vertical = 4.dp)
             ) {
-                GeminiSparkleIcon(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .padding(top = 4.dp),
-                    color = Color(0xFF1E293B),
-                    isPulsing = false
+                val rawRationale = com.oryno.piggy_ledger.ai.AiSanitizer.sanitizeThinking(
+                    decodedResponse?.archetypeRationale ?: message.content
                 )
+                val processedResponse = remember(rawRationale) {
+                    parseResponseTextAndNextSteps(rawRationale)
+                }
+                val mainAnswerText = processedResponse.mainText
+                val nextStepsList = processedResponse.nextSteps
 
-                Spacer(modifier = Modifier.width(12.dp))
+                var charCount by remember(message.id, mainAnswerText, shouldStream) {
+                    mutableStateOf(if (shouldStream) 0 else mainAnswerText.length)
+                }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    val completedSteps = decodedResponse?.completedSteps.orEmpty()
-                    if (completedSteps.isNotEmpty()) {
-                        ExpandableStepsTakenLog(
-                            steps = completedSteps,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                    }
-
-                    val rawRationale = com.oryno.piggy_ledger.ai.AiSanitizer.sanitizeThinking(decodedResponse?.archetypeRationale ?: message.content)
-                    val processedResponse = remember(rawRationale) {
-                        parseResponseTextAndNextSteps(rawRationale)
-                    }
-                    val mainAnswerText = processedResponse.mainText
-                    val nextStepsList = processedResponse.nextSteps
-
-                    // Rapid, smooth streaming display - dynamically chunked so it completes briskly in ~250-350ms
-                    var charCount by remember(message.id, mainAnswerText, shouldStream) {
-                        mutableStateOf(if (shouldStream) 0 else mainAnswerText.length)
-                    }
-
-                    LaunchedEffect(message.id, shouldStream, mainAnswerText) {
-                        if (shouldStream && charCount < mainAnswerText.length) {
-                            val totalLength = mainAnswerText.length
-                            // Dynamically scale step so text streams rapidly and pleasantly in ~15-20 frames (~250-320ms)
-                            val chunkStep = maxOf(12, totalLength / 18)
-                            while (charCount < totalLength) {
-                                delay(16)
-                                charCount = minOf(charCount + chunkStep, totalLength)
-                            }
-                            onAnimationComplete()
-                        } else {
-                            charCount = mainAnswerText.length
+                LaunchedEffect(message.id, shouldStream, mainAnswerText) {
+                    if (shouldStream && charCount < mainAnswerText.length) {
+                        val totalLength = mainAnswerText.length
+                        val chunkStep = maxOf(12, totalLength / 18)
+                        while (charCount < totalLength) {
+                            delay(16)
+                            charCount = minOf(charCount + chunkStep, totalLength)
                         }
+                        onAnimationComplete()
+                    } else {
+                        charCount = mainAnswerText.length
                     }
+                }
 
-                    val displayedText = remember(mainAnswerText, charCount) {
-                        mainAnswerText.take(charCount)
-                    }
+                val displayedText = remember(mainAnswerText, charCount) {
+                    mainAnswerText.take(charCount)
+                }
 
-                    // AI Answer Content in clean, high-contrast light typography (tap to instantly finish streaming)
-                    SelectionContainer(
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            enabled = charCount < mainAnswerText.length
-                        ) {
-                            charCount = mainAnswerText.length
-                            onAnimationComplete()
-                        }
+                SelectionContainer(
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = charCount < mainAnswerText.length
                     ) {
-                        Column {
-                            if (displayedText.isNotBlank()) {
-                                FormattedMarkdownText(displayedText)
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
+                        charCount = mainAnswerText.length
+                        onAnimationComplete()
+                    }
+                ) {
+                    Column {
+                        if (displayedText.isNotBlank()) {
+                            FormattedMarkdownText(displayedText)
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
 
-                            // Render UI Blocks
-                            decodedResponse?.uiBlocks?.forEach { block ->
-                                when (block) {
-                                    is UiBlock.KpiCardBlock -> KpiCard(block)
-                                    is UiBlock.StreakStatusBlock -> StreakStatus(block)
-                                    is UiBlock.MetricGridBlock -> MetricGrid(block)
-                                    is UiBlock.InteractiveChartBlock -> InteractiveChart(block)
-                                    is UiBlock.ReflectivePollBlock -> ReflectivePoll(block)
-                                    is UiBlock.LedgerItemBlock -> LedgerItem(block)
-                                    is UiBlock.ConnectionErrorBlock -> ConnectionErrorCard(
-                                        title = block.title,
-                                        message = block.message,
-                                        actionText = block.actionPayload,
-                                        onRetryClick = { onCtaClick("RETRY_LAST") }
-                                    )
-                                    is UiBlock.ActionBannerBlock -> ActionBanner(
-                                        block = block, 
-                                        onUpgradeClick = onNavigateToPaywall,
-                                        onRetryClick = { onCtaClick("RETRY_LAST") }
-                                    )
-                                    is UiBlock.HighlightTextBlock -> HighlightedText(block)
-                                    is UiBlock.GroupBlock -> GroupBlockRenderer(block)
-                                }
-                                Spacer(modifier = Modifier.height(10.dp))
+                        // Render legacy UI Blocks if present
+                        decodedResponse?.uiBlocks?.forEach { block ->
+                            when (block) {
+                                is UiBlock.KpiCardBlock -> KpiCard(block)
+                                is UiBlock.StreakStatusBlock -> StreakStatus(block)
+                                is UiBlock.MetricGridBlock -> MetricGrid(block)
+                                is UiBlock.InteractiveChartBlock -> InteractiveChart(block)
+                                is UiBlock.ReflectivePollBlock -> ReflectivePoll(block)
+                                is UiBlock.LedgerItemBlock -> LedgerItem(block)
+                                is UiBlock.ConnectionErrorBlock -> ConnectionErrorCard(
+                                    title = block.title,
+                                    message = block.message,
+                                    actionText = block.actionPayload,
+                                    onRetryClick = { onCtaClick("RETRY_LAST") }
+                                )
+                                is UiBlock.ActionBannerBlock -> ActionBanner(
+                                    block = block,
+                                    onUpgradeClick = onNavigateToPaywall,
+                                    onRetryClick = { onCtaClick("RETRY_LAST") }
+                                )
+                                is UiBlock.HighlightTextBlock -> HighlightedText(block)
+                                is UiBlock.GroupBlock -> GroupBlockRenderer(block)
                             }
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
                     }
+                }
 
-                // Bottom actions row with Copy and Native TTS speech actions
+                // Bottom Copy action
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 2.dp),
                     horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Copy button
                     IconButton(
                         onClick = {
                             val textToCopy = mainAnswerText.ifBlank { message.content }
@@ -2284,7 +2925,10 @@ fun ChatMessageItem(
                             isCopied = true
                             Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(34.dp)
+                            .testTag("ai_copy_response_button")
                     ) {
                         Icon(
                             painter = if (isCopied) painterResource(id = R.drawable.ic_chat_check) else androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Default.ContentCopy),
@@ -2293,29 +2937,11 @@ fun ChatMessageItem(
                             modifier = Modifier.size(15.dp)
                         )
                     }
-
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    // Native TTS Speak / Stop button
-                    IconButton(
-                        onClick = {
-                            val textToSpeak = mainAnswerText.ifBlank { message.content }
-                            onTtsClick(message.id, textToSpeak)
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isSpeaking) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = if (isSpeaking) stringResource(R.string.ai_stop_speech) else stringResource(R.string.ai_read_aloud),
-                            tint = if (isSpeaking) AiGeminiBlue else AiTextSecondary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
                 }
 
-                // Render Next Steps as CTA pill buttons (Strictly 2 suggestions, responsive to screen size)
+                // Render Next Steps only if the AI response explicitly provided next steps
                 if (!isLimitReached && nextStepsList.isNotEmpty() && charCount >= mainAnswerText.length) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val isSmallScreen = maxWidth < 360.dp
                         val suggestionFontSize = if (isSmallScreen) 11.5.sp else 13.sp
@@ -2336,8 +2962,8 @@ fun ChatMessageItem(
                                 Surface(
                                     onClick = { onCtaClick(stepText) },
                                     shape = RoundedCornerShape(14.dp),
-                                    color = Color(0xFFF1F5F9),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    color = Color(0xFFF3F1EC),
+                                    border = BorderStroke(1.dp, Color(0xFFE6E2DC)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -2369,123 +2995,186 @@ fun ChatMessageItem(
         }
     }
 }
-}
 
 @Composable
 fun FormattedMarkdownText(text: String) {
     val blocks = remember(text) { parseMarkdownBlocks(text) }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val baseTypography = MaterialTheme.typography
+    val editorialTypography = remember(baseTypography) {
+        baseTypography.copy(
+            headlineLarge = baseTypography.headlineLarge.copy(
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1A1917)
+            ),
+            headlineMedium = baseTypography.headlineMedium.copy(
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 21.sp,
+                lineHeight = 28.sp,
+                color = Color(0xFF1A1917)
+            ),
+            headlineSmall = baseTypography.headlineSmall.copy(
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
+                lineHeight = 25.sp,
+                color = Color(0xFF1A1917)
+            ),
+            titleLarge = baseTypography.titleLarge.copy(
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF1A1917)
+            ),
+            titleMedium = baseTypography.titleMedium.copy(
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF1A1917)
+            ),
+            bodyLarge = baseTypography.bodyLarge.copy(
+                fontFamily = FontFamily.Serif,
+                fontSize = 16.5.sp,
+                lineHeight = 25.5.sp,
+                color = Color(0xFF1F1E1C)
+            ),
+            bodyMedium = baseTypography.bodyMedium.copy(
+                fontFamily = FontFamily.Serif,
+                fontSize = 16.sp,
+                lineHeight = 25.sp,
+                color = Color(0xFF1F1E1C)
+            )
+        )
+    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { block ->
-            when (block) {
-                is MarkdownBlock.CodeBlock -> {
-                    RenderCodeBlock(
-                        language = block.language,
-                        code = block.code,
-                        onCopy = {
-                            clipboardManager.setText(AnnotatedString(block.code))
-                            Toast.makeText(context, context.getString(R.string.code_copied_to_clipboard), Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                }
-                is MarkdownBlock.CustomProgress -> {
-                    RenderProgressCard(block)
-                }
-                is MarkdownBlock.CustomSteps -> {
-                    RenderStepsCard(block)
-                }
-                is MarkdownBlock.CustomStat -> {
-                    RenderStatCard(block)
-                }
-                is MarkdownBlock.Header -> {
-                    val isWarning = block.text.contains("No connection", ignoreCase = true) || 
-                                    block.text.contains("Connection lost", ignoreCase = true) || 
-                                    block.text.contains("⚠️", ignoreCase = true)
-                    if (isWarning || block.level == 1) {
-                        Surface(
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.5.dp, Color(0xFFFCA5A5)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = block.text,
-                                    color = Color(0xFFDC2626),
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = (-0.5).sp
-                                )
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        shapes = MaterialTheme.shapes,
+        typography = editorialTypography
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            blocks.forEach { block ->
+                when (block) {
+                    is MarkdownBlock.CodeBlock -> {
+                        RenderCodeBlock(
+                            language = block.language,
+                            code = block.code,
+                            onCopy = {
+                                clipboardManager.setText(AnnotatedString(block.code))
+                                Toast.makeText(context, context.getString(R.string.code_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                             }
+                        )
+                    }
+                    is MarkdownBlock.CustomProgress -> {
+                        RenderProgressCard(block)
+                    }
+                    is MarkdownBlock.CustomSteps -> {
+                        RenderStepsCard(block)
+                    }
+                    is MarkdownBlock.CustomStat -> {
+                        RenderStatCard(block)
+                    }
+                    is MarkdownBlock.Header -> {
+                        val isWarning = block.text.contains("No connection", ignoreCase = true) ||
+                            block.text.contains("Connection lost", ignoreCase = true) ||
+                            block.text.contains("⚠️", ignoreCase = true)
+                        if (isWarning) {
+                            Surface(
+                                color = Color(0xFFFEF2F2),
+                                border = BorderStroke(1.5.dp, Color(0xFFFCA5A5)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = block.text,
+                                        color = Color(0xFFDC2626),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = (-0.5).sp
+                                    )
+                                }
+                            }
+                        } else if (block.level == 1) {
+                            // Editorial Hero H1 headline for primary financial totals (e.g., # 7,000 EGP)
+                            Text(
+                                text = parseAnnotatedString(block.text),
+                                color = Color(0xFF1A1917),
+                                fontSize = 31.sp,
+                                lineHeight = 38.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Serif,
+                                letterSpacing = (-0.6).sp,
+                                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                            )
+                        } else {
+                            Markdown(
+                                content = "#".repeat(block.level) + " " + block.text,
+                                colors = markdownColor(
+                                    text = AiTextPrimary,
+                                    codeText = Color(0xFF1F1E1C),
+                                    inlineCodeText = AiGeminiBlue,
+                                    inlineCodeBackground = Color(0xFFF1EFEA),
+                                    dividerColor = Color(0xFFE6E2DC)
+                                )
+                            )
                         }
-                    } else {
+                    }
+                    is MarkdownBlock.Callout -> {
+                        StandardQuoteBlock(block.text)
+                    }
+                    is MarkdownBlock.HorizontalRule -> {
+                        HorizontalDivider(
+                            color = Color(0xFFE6E2DC),
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                    is MarkdownBlock.Table -> {
+                        RenderMarkdownTable(block.headers, block.rows)
+                    }
+                    is MarkdownBlock.StandardMarkdown -> {
                         Markdown(
-                            content = "#".repeat(block.level) + " " + block.text,
+                            content = block.rawMarkdown,
                             colors = markdownColor(
                                 text = AiTextPrimary,
-                                codeText = Color(0xFF1E293B),
+                                codeText = Color(0xFF1F1E1C),
                                 inlineCodeText = AiGeminiBlue,
-                                inlineCodeBackground = Color(0xFFF1F5F9),
-                                dividerColor = Color(0xFFE2E8F0)
+                                inlineCodeBackground = Color(0xFFF1EFEA),
+                                dividerColor = Color(0xFFE6E2DC)
                             )
                         )
                     }
-                }
-                is MarkdownBlock.Callout -> {
-                    StandardQuoteBlock(block.text)
-                }
-                is MarkdownBlock.HorizontalRule -> {
-                    HorizontalDivider(
-                        color = Color(0xFFE2E8F0),
-                        thickness = 1.dp,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-                is MarkdownBlock.Table -> {
-                    RenderMarkdownTable(block.headers, block.rows)
-                }
-                is MarkdownBlock.StandardMarkdown -> {
-                    Markdown(
-                        content = block.rawMarkdown,
-                        colors = markdownColor(
-                            text = AiTextPrimary,
-                            codeText = Color(0xFF1E293B),
-                            inlineCodeText = AiGeminiBlue,
-                            inlineCodeBackground = Color(0xFFF1F5F9),
-                            dividerColor = Color(0xFFE2E8F0)
+                    is MarkdownBlock.Paragraph -> {
+                        Markdown(
+                            content = block.text,
+                            colors = markdownColor(
+                                text = AiTextPrimary,
+                                codeText = Color(0xFF1F1E1C),
+                                inlineCodeText = AiGeminiBlue,
+                                inlineCodeBackground = Color(0xFFF1EFEA),
+                                dividerColor = Color(0xFFE6E2DC)
+                            )
                         )
-                    )
-                }
-                is MarkdownBlock.Paragraph -> {
-                    Markdown(
-                        content = block.text,
-                        colors = markdownColor(
-                            text = AiTextPrimary,
-                            codeText = Color(0xFF1E293B),
-                            inlineCodeText = AiGeminiBlue,
-                            inlineCodeBackground = Color(0xFFF1F5F9),
-                            dividerColor = Color(0xFFE2E8F0)
+                    }
+                    is MarkdownBlock.BulletItem -> {
+                        Markdown(
+                            content = "- " + block.text,
+                            colors = markdownColor(
+                                text = AiTextPrimary,
+                                codeText = Color(0xFF1F1E1C),
+                                inlineCodeText = AiGeminiBlue,
+                                inlineCodeBackground = Color(0xFFF1EFEA),
+                                dividerColor = Color(0xFFE6E2DC)
+                            )
                         )
-                    )
-                }
-                is MarkdownBlock.BulletItem -> {
-                    Markdown(
-                        content = "- " + block.text,
-                        colors = markdownColor(
-                            text = AiTextPrimary,
-                            codeText = Color(0xFF1E293B),
-                            inlineCodeText = AiGeminiBlue,
-                            inlineCodeBackground = Color(0xFFF1F5F9),
-                            dividerColor = Color(0xFFE2E8F0)
-                        )
-                    )
+                    }
                 }
             }
         }

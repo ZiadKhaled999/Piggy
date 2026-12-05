@@ -52,7 +52,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -106,32 +109,57 @@ fun AuthWelcomeShowcase(
         contentVisible = true
     }
 
+    val density = LocalDensity.current
+    var rootTopY by remember { mutableStateOf(0f) }
+    var rootHeightPx by remember { mutableStateOf(0f) }
+    var heroTitleTopY by remember { mutableStateOf<Float?>(null) }
+
+    val whiteTransitionStartFraction by remember(rootTopY, rootHeightPx, heroTitleTopY, density) {
+        androidx.compose.runtime.derivedStateOf {
+            val h = rootHeightPx
+            val titleY = heroTitleTopY
+            if (h > 0f && titleY != null) {
+                val gapAboveHeadingPx = with(density) { 4.dp.toPx() }
+                ((titleY - rootTopY - gapAboveHeadingPx) / h).coerceIn(0.48f, 0.84f)
+            } else {
+                0.68f
+            }
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.White)
+            .onGloballyPositioned { coords ->
+                rootTopY = coords.positionInRoot().y
+                rootHeightPx = coords.size.height.toFloat()
+            }
     ) {
         val isCompactWidth = maxWidth < 360.dp
         val isCompactHeight = maxHeight < 640.dp
         val isWideScreen = maxWidth >= 600.dp
 
-        PinkStromalBackground(modifier = Modifier.fillMaxSize())
+        PinkStromalBackground(
+            whiteSolidFraction = whiteTransitionStartFraction,
+            modifier = Modifier.fillMaxSize()
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(
-                    horizontal = if (isCompactWidth) 18.dp else 24.dp,
-                    vertical = if (isCompactHeight) 14.dp else 20.dp
-                ),
+                .padding(vertical = if (isCompactHeight) 14.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val horizontalPad = if (isCompactWidth) 18.dp else 24.dp
+
             // Top-center Brand Launcher Logo + "Piggy Ledger"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = horizontalPad)
                     .padding(top = 6.dp)
                     .testTag("auth_brand_header"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -155,11 +183,21 @@ fun AuthWelcomeShowcase(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(0.58f))
 
-            // Lower third hero copy starting at ~66% mark over white + smoky pink thermal floor
+            // Interactive 3D Cylindrical Wheel Text & Icon Reveal anchored on screen edge (LTR/RTL)
+            CylindricalFeatureWheel(
+                isCompactWidth = isCompactWidth,
+                isCompactHeight = isCompactHeight,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.weight(0.42f))
+
+            // Lower third hero copy over white + smoky pink thermal floor
             Column(
                 modifier = Modifier
+                    .padding(horizontal = horizontalPad)
                     .widthIn(max = 520.dp)
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -210,7 +248,11 @@ fun AuthWelcomeShowcase(
                             fontWeight = FontWeight.Black,
                             letterSpacing = (-0.6).sp,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("auth_hero_title")
+                            modifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    heroTitleTopY = coords.positionInRoot().y
+                                }
+                                .testTag("auth_hero_title")
                         )
 
                         Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
@@ -229,13 +271,14 @@ fun AuthWelcomeShowcase(
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (isCompactHeight) 18.dp else 26.dp))
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 16.dp else 24.dp))
 
             // Single Get Started Pill Button (opens Sign Up / Sign In bottom sheet)
             val buttonHeight = if (isCompactHeight) 54.dp else 58.dp
             Surface(
                 onClick = onGetStartedClick,
                 modifier = Modifier
+                    .padding(horizontal = horizontalPad)
                     .widthIn(max = 500.dp)
                     .fillMaxWidth()
                     .height(buttonHeight)
@@ -272,7 +315,10 @@ fun AuthWelcomeShowcase(
  * curl and drift organically.
  */
 @Composable
-fun PinkStromalBackground(modifier: Modifier = Modifier) {
+fun PinkStromalBackground(
+    modifier: Modifier = Modifier,
+    whiteSolidFraction: Float = 0.68f
+) {
     val transition = rememberInfiniteTransition(label = "pinkStromalTransition")
 
     val phaseA by transition.animateFloat(
@@ -329,17 +375,17 @@ fun PinkStromalBackground(modifier: Modifier = Modifier) {
         val h = size.height
         val baseDim = maxOf(w, h)
 
-        // Deep dark atmospheric base for the upper visual beam
+        // Deep dark atmospheric base for the upper thermal visual beam
         drawRect(color = Color(0xFF030205))
 
         // Layer 1: Wide outer magenta/crimson stromal envelope sweeping upper-right -> lower-left-center
         val outerDriftX = sin(phaseA) * w * 0.06f
         val outerDriftY = cos(phaseB) * h * 0.04f
-        val outerCenter = Offset(w * 0.56f + outerDriftX, h * 0.28f + outerDriftY)
+        val outerCenter = Offset(w * 0.56f + outerDriftX, h * 0.29f + outerDriftY)
 
         withTransform({
             rotate(degrees = -28f + sin(phaseB) * 4f, pivot = outerCenter)
-            scale(scaleX = 0.78f, scaleY = 1.44f, pivot = outerCenter)
+            scale(scaleX = 0.80f, scaleY = 1.46f, pivot = outerCenter)
         }) {
             drawCircle(
                 brush = Brush.radialGradient(
@@ -351,21 +397,21 @@ fun PinkStromalBackground(modifier: Modifier = Modifier) {
                         1.0f to Color.Transparent
                     ),
                     center = outerCenter,
-                    radius = baseDim * 0.62f
+                    radius = baseDim * 0.64f
                 ),
                 center = outerCenter,
-                radius = baseDim * 0.62f
+                radius = baseDim * 0.64f
             )
         }
 
         // Layer 2: Upper-right bright rising plume flowing upward along the diagonal channel
         val upperCenter = Offset(
             x = w * 0.68f + cos(phaseA) * w * 0.07f,
-            y = h * 0.12f + sin(phaseA) * h * 0.05f
+            y = h * 0.13f + sin(phaseA) * h * 0.05f
         )
         withTransform({
             rotate(degrees = -24f + cos(phaseA) * 5f, pivot = upperCenter)
-            scale(scaleX = 0.66f, scaleY = 1.32f, pivot = upperCenter)
+            scale(scaleX = 0.68f, scaleY = 1.34f, pivot = upperCenter)
         }) {
             drawCircle(
                 brush = Brush.radialGradient(
@@ -376,21 +422,21 @@ fun PinkStromalBackground(modifier: Modifier = Modifier) {
                         1.0f to Color.Transparent
                     ),
                     center = upperCenter,
-                    radius = baseDim * 0.45f
+                    radius = baseDim * 0.46f
                 ),
                 center = upperCenter,
-                radius = baseDim * 0.45f
+                radius = baseDim * 0.46f
             )
         }
 
         // Layer 3: Luminous blush-white & soft rose core bloom (center of the diagonal wave)
         val coreCenter = Offset(
             x = w * 0.48f + sin(phaseB) * w * 0.08f,
-            y = h * 0.35f + cos(phaseA) * h * 0.04f
+            y = h * 0.37f + cos(phaseA) * h * 0.04f
         )
         withTransform({
             rotate(degrees = -32f + sin(phaseA) * 6f, pivot = coreCenter)
-            scale(scaleX = 0.68f, scaleY = 1.22f, pivot = coreCenter)
+            scale(scaleX = 0.70f, scaleY = 1.24f, pivot = coreCenter)
         }) {
             drawCircle(
                 brush = Brush.radialGradient(
@@ -402,34 +448,34 @@ fun PinkStromalBackground(modifier: Modifier = Modifier) {
                         1.0f to Color.Transparent
                     ),
                     center = coreCenter,
-                    radius = baseDim * (0.39f + 0.03f * breath)
+                    radius = baseDim * (0.42f + 0.03f * breath)
                 ),
                 center = coreCenter,
-                radius = baseDim * (0.39f + 0.03f * breath)
+                radius = baseDim * (0.42f + 0.03f * breath)
             )
         }
 
         // Layer 4: Secondary diagonal drift filament near left-mid flank for organic stromal motion
         val flankCenter = Offset(
             x = w * 0.24f + cos(phaseB) * w * 0.07f,
-            y = h * 0.30f + sin(phaseB) * h * 0.05f
+            y = h * 0.32f + sin(phaseB) * h * 0.05f
         )
         withTransform({
             rotate(degrees = -22f, pivot = flankCenter)
-            scale(scaleX = 0.75f, scaleY = 1.22f, pivot = flankCenter)
+            scale(scaleX = 0.76f, scaleY = 1.24f, pivot = flankCenter)
         }) {
             drawCircle(
                 brush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xFFFB7185).copy(alpha = 0.42f),
+                        0.0f to Color(0xFFFB7185).copy(alpha = 0.44f),
                         0.45f to Color(0xFF9D174D).copy(alpha = 0.24f),
                         1.0f to Color.Transparent
                     ),
                     center = flankCenter,
-                    radius = baseDim * 0.33f
+                    radius = baseDim * 0.35f
                 ),
                 center = flankCenter,
-                radius = baseDim * 0.33f
+                radius = baseDim * 0.35f
             )
         }
 
@@ -446,9 +492,9 @@ fun PinkStromalBackground(modifier: Modifier = Modifier) {
             )
         )
 
-        // Subtle atmospheric film grain across the upper pink stromal region
+        // Subtle atmospheric film grain across the upper two-thirds pink stromal region
         for (pt in grainPoints) {
-            if (pt.ny <= 0.65f) {
+            if (pt.ny <= whiteSolidFraction) {
                 drawCircle(
                     color = Color(0xFFFFEBF2).copy(alpha = pt.alpha),
                     radius = pt.radiusPx,
@@ -457,15 +503,21 @@ fun PinkStromalBackground(modifier: Modifier = Modifier) {
             }
         }
 
-        // White misty transition base starting at ~64% mark so top two-thirds is rich pink stromal
+        // White misty transition ending ~4dp above the hero heading so thermal pink fills the upper ~2/3
+        val solidStart = whiteSolidFraction.coerceIn(0.48f, 0.84f)
+        val fadeBand = (76.dp.toPx() / h.coerceAtLeast(1f)).coerceIn(0.06f, 0.16f)
+        val transparentEnd = (solidStart - fadeBand).coerceAtLeast(0.35f)
+        val midBlushStop = (transparentEnd + (solidStart - transparentEnd) * 0.52f)
+        val nearWhiteStop = (transparentEnd + (solidStart - transparentEnd) * 0.85f)
+
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.0f to Color.Transparent,
-                    0.56f to Color.Transparent,
-                    0.64f to Color(0xFFFFEFF5).copy(alpha = 0.65f),
-                    0.69f to Color(0xFFFFFFFF).copy(alpha = 0.95f),
-                    0.73f to Color.White,
+                    transparentEnd to Color.Transparent,
+                    midBlushStop to Color(0xFFFFEFF5).copy(alpha = 0.62f),
+                    nearWhiteStop to Color(0xFFFFFFFF).copy(alpha = 0.94f),
+                    solidStart to Color.White,
                     1.0f to Color.White
                 )
             )

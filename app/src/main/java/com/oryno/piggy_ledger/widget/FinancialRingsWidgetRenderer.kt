@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -33,6 +32,11 @@ object FinancialRingsWidgetRenderer {
         val formattedAmount: String,
         val pct: Int,
         val label: String
+    )
+
+    internal data class VisibleArcSpan(
+        val startAngleDeg: Float,
+        val sweepAngleDeg: Float
     )
 
     fun render(
@@ -96,6 +100,7 @@ object FinancialRingsWidgetRenderer {
         val cy = hf - unit * 0.225f
 
         // 3. Draw 3 colored progress arcs + background track arcs + rounded tip pill numbers
+        // Each ring's 0%..100% maps strictly to its visible arc span inside the card edges
         // Outer = Yellow (Income), Middle = Green (Savings), Inner = Red (Spending)
         drawProgressRing(
             canvas = canvas,
@@ -103,7 +108,9 @@ object FinancialRingsWidgetRenderer {
             cy = cy,
             radius = rOuter,
             strokeW = strokeW,
+            cardWidth = wf,
             cardHeight = hf,
+            cornerRadius = cornerRadius,
             pct = snapshot.incomePct,
             color = COLOR_YELLOW_INCOME,
             isRtl = snapshot.isRtl
@@ -114,7 +121,9 @@ object FinancialRingsWidgetRenderer {
             cy = cy,
             radius = rMiddle,
             strokeW = strokeW,
+            cardWidth = wf,
             cardHeight = hf,
+            cornerRadius = cornerRadius,
             pct = snapshot.savingsPct,
             color = COLOR_GREEN_SAVINGS,
             isRtl = snapshot.isRtl
@@ -125,7 +134,9 @@ object FinancialRingsWidgetRenderer {
             cy = cy,
             radius = rInner,
             strokeW = strokeW,
+            cardWidth = wf,
             cardHeight = hf,
+            cornerRadius = cornerRadius,
             pct = snapshot.spendingPct,
             color = COLOR_RED_SPENDING,
             isRtl = snapshot.isRtl
@@ -154,44 +165,44 @@ object FinancialRingsWidgetRenderer {
             monthAbbrev = snapshot.monthAbbrev
         )
 
-        // 6. Left-side 3 stacked metric rows (Right-side in RTL)
+        // 6. Left-side 3 stacked metric rows (Right-side in RTL) — numbers only, no currency symbols or letters
         val rows = listOf(
             MetricRowSpec(
                 iconKind = 0,
                 accentColor = COLOR_YELLOW_INCOME,
-                formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetAmount(snapshot.incomeAmount, snapshot.currencySymbol),
+                formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetNumber(snapshot.incomeAmount),
                 pct = snapshot.incomePct,
                 label = snapshot.incomeLabel
             ),
             MetricRowSpec(
                 iconKind = 1,
                 accentColor = COLOR_GREEN_SAVINGS,
-                formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetAmount(snapshot.savingsAmount, snapshot.currencySymbol),
+                formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetNumber(snapshot.savingsAmount),
                 pct = snapshot.savingsPct,
                 label = snapshot.savingsLabel
             ),
             MetricRowSpec(
                 iconKind = 2,
                 accentColor = COLOR_RED_SPENDING,
-                formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetAmount(snapshot.spendingAmount, snapshot.currencySymbol),
+                formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetNumber(snapshot.spendingAmount),
                 pct = snapshot.spendingPct,
                 label = snapshot.spendingLabel
             )
         )
 
         val outerRingExtent = rOuter + strokeW * 0.5f
-        val sidePad = (wf * 0.055f).coerceAtLeast(10f * effectiveDensity)
-        val ringClearanceGap = wf * 0.03f
+        val sidePad = (wf * 0.055f).coerceAtLeast(8f * effectiveDensity)
+        val ringClearanceGap = (wf * 0.035f).coerceAtLeast(6f * effectiveDensity)
         val columnLeft: Float
         val columnRight: Float
         if (snapshot.isRtl) {
             val ringRightEdge = cx + outerRingExtent
-            columnLeft = (ringRightEdge + ringClearanceGap).coerceAtMost(wf * 0.54f)
+            columnLeft = (ringRightEdge + ringClearanceGap).coerceAtMost((wf - sidePad - 24f).coerceAtLeast(sidePad))
             columnRight = wf - sidePad
         } else {
             val ringLeftEdge = cx - outerRingExtent
             columnLeft = sidePad
-            columnRight = (ringLeftEdge - ringClearanceGap).coerceAtLeast(wf * 0.46f)
+            columnRight = (ringLeftEdge - ringClearanceGap).coerceAtLeast(columnLeft + 24f)
         }
 
         drawMetricRowsColumn(
@@ -200,6 +211,7 @@ object FinancialRingsWidgetRenderer {
             colLeft = columnLeft,
             colRight = columnRight,
             cardHeight = hf,
+            effectiveDensity = effectiveDensity,
             isRtl = snapshot.isRtl
         )
 
@@ -225,13 +237,112 @@ object FinancialRingsWidgetRenderer {
         return bitmap
     }
 
+    internal fun computeVisibleArcSpan(
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        strokeW: Float,
+        cardWidth: Float,
+        cardHeight: Float,
+        cornerRadius: Float,
+        isRtl: Boolean
+    ): VisibleArcSpan {
+        val margin = strokeW * 0.58f
+        val stepDeg = 0.5f
+        val totalSteps = 720
+        val dir = if (!isRtl) 1f else -1f
+
+        var inRun = false
+        var runStartAngle = 0f
+        var bestStartAngle = if (!isRtl) 160f else 20f
+        var bestSweepAbs = 0f
+
+        for (i in 0..totalSteps) {
+            val angle = 90f + dir * (i * stepDeg)
+            val rad = Math.toRadians(angle.toDouble())
+            val x = cx + radius * cos(rad).toFloat()
+            val y = cy + radius * sin(rad).toFloat()
+            val inside = isPointInsideSafeRoundedCard(
+                x = x,
+                y = y,
+                cardWidth = cardWidth,
+                cardHeight = cardHeight,
+                cornerRadius = cornerRadius,
+                margin = margin
+            )
+            if (inside) {
+                if (!inRun) {
+                    inRun = true
+                    runStartAngle = angle
+                }
+                val sweepAbs = kotlin.math.abs(angle - runStartAngle)
+                if (sweepAbs > bestSweepAbs) {
+                    bestSweepAbs = sweepAbs
+                    bestStartAngle = runStartAngle
+                }
+            } else {
+                inRun = false
+            }
+        }
+
+        if (bestSweepAbs < 12f) {
+            return VisibleArcSpan(
+                startAngleDeg = if (!isRtl) 158f else 22f,
+                sweepAngleDeg = if (!isRtl) 136f else -136f
+            )
+        }
+
+        return VisibleArcSpan(
+            startAngleDeg = bestStartAngle,
+            sweepAngleDeg = dir * bestSweepAbs
+        )
+    }
+
+    private fun isPointInsideSafeRoundedCard(
+        x: Float,
+        y: Float,
+        cardWidth: Float,
+        cardHeight: Float,
+        cornerRadius: Float,
+        margin: Float
+    ): Boolean {
+        if (x < margin || x > cardWidth - margin || y < margin || y > cardHeight - margin) {
+            return false
+        }
+        val innerR = (cornerRadius - margin).coerceAtLeast(0f)
+        val innerRSq = innerR * innerR
+        if (x < cornerRadius && y < cornerRadius) {
+            val dx = x - cornerRadius
+            val dy = y - cornerRadius
+            if (dx * dx + dy * dy > innerRSq) return false
+        }
+        if (x > cardWidth - cornerRadius && y < cornerRadius) {
+            val dx = x - (cardWidth - cornerRadius)
+            val dy = y - cornerRadius
+            if (dx * dx + dy * dy > innerRSq) return false
+        }
+        if (x > cardWidth - cornerRadius && y > cardHeight - cornerRadius) {
+            val dx = x - (cardWidth - cornerRadius)
+            val dy = y - (cardHeight - cornerRadius)
+            if (dx * dx + dy * dy > innerRSq) return false
+        }
+        if (x < cornerRadius && y > cardHeight - cornerRadius) {
+            val dx = x - cornerRadius
+            val dy = y - (cardHeight - cornerRadius)
+            if (dx * dx + dy * dy > innerRSq) return false
+        }
+        return true
+    }
+
     private fun drawProgressRing(
         canvas: Canvas,
         cx: Float,
         cy: Float,
         radius: Float,
         strokeW: Float,
+        cardWidth: Float,
         cardHeight: Float,
+        cornerRadius: Float,
         pct: Int,
         color: Int,
         isRtl: Boolean
@@ -239,22 +350,39 @@ object FinancialRingsWidgetRenderer {
         val clampedPct = pct.coerceIn(0, 100)
         val arcRect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
 
-        val startAngle = if (!isRtl) 122f else 58f
-        val maxSweep = 232f
-        val fraction = clampedPct / 100f
-        val sweep = if (!isRtl) fraction * maxSweep else -fraction * maxSweep
+        val visibleSpan = computeVisibleArcSpan(
+            cx = cx,
+            cy = cy,
+            radius = radius,
+            strokeW = strokeW,
+            cardWidth = cardWidth,
+            cardHeight = cardHeight,
+            cornerRadius = cornerRadius,
+            isRtl = isRtl
+        )
+
+        val startAngle = visibleSpan.startAngleDeg
+        val visibleSweep = visibleSpan.sweepAngleDeg
+        val dir = if (!isRtl) 1f else -1f
+
+        // Background track bleeds cleanly past clipped borders while 0%..100% progress fills only the visible span
+        val trackBleed = 32f
+        val trackStart = startAngle - dir * trackBleed
+        val trackSweep = visibleSweep + dir * (trackBleed * 2f)
 
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = strokeW
             this.color = TRACK_BG
         }
-        canvas.drawArc(arcRect, startAngle, if (!isRtl) maxSweep else -maxSweep, false, trackPaint)
+        canvas.drawArc(arcRect, trackStart, trackSweep, false, trackPaint)
 
-        val effectiveSweep = if (!isRtl) {
-            sweep.coerceAtLeast(if (clampedPct > 0) 2f else 0f)
+        val fraction = clampedPct / 100f
+        val progressSweep = visibleSweep * fraction
+        val effectiveSweep = if (clampedPct > 0) {
+            if (!isRtl) progressSweep.coerceAtLeast(0.5f) else progressSweep.coerceAtMost(-0.5f)
         } else {
-            sweep.coerceAtMost(if (clampedPct > 0) -2f else 0f)
+            0f
         }
 
         if (effectiveSweep != 0f) {
@@ -267,18 +395,21 @@ object FinancialRingsWidgetRenderer {
             canvas.drawArc(arcRect, startAngle, effectiveSweep, false, arcPaint)
         }
 
-        // Draw rounded cap percentage number ("0".."100") centered inside the tip cap
-        val tipAngle = startAngle + sweep
+        // Rounded cap percentage number ("0".."100") centered at the progress tip inside visible bounds
+        val tipAngle = startAngle + progressSweep
         val tipRad = Math.toRadians(tipAngle.toDouble())
         val tipX = cx + radius * cos(tipRad).toFloat()
         val tipY = cy + radius * sin(tipRad).toFloat()
 
         val label = clampedPct.toString()
         val tipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = DARK_TEXT
+            this.color = if (clampedPct > 0) DARK_TEXT else SECONDARY_TEXT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
             textSize = strokeW * if (label.length >= 3) 0.43f else 0.56f
+        }
+        while (tipTextPaint.measureText(label) > strokeW * 0.82f && tipTextPaint.textSize > 4f) {
+            tipTextPaint.textSize *= 0.92f
         }
         val fm = tipTextPaint.fontMetrics
         val baseline = tipY - (fm.ascent + fm.descent) * 0.5f
@@ -336,20 +467,30 @@ object FinancialRingsWidgetRenderer {
         colLeft: Float,
         colRight: Float,
         cardHeight: Float,
+        effectiveDensity: Float,
         isRtl: Boolean
     ) {
-        val availableWidth = (colRight - colLeft).coerceAtLeast(40f)
-        val topPad = cardHeight * 0.115f
-        val bottomPad = cardHeight * 0.115f
+        val availableWidth = (colRight - colLeft).coerceAtLeast(24f)
+        val topPad = cardHeight * 0.11f
+        val bottomPad = cardHeight * 0.11f
         val usableH = (cardHeight - topPad - bottomPad).coerceAtLeast(24f)
         val slotH = usableH / rows.size.toFloat()
 
-        val iconRadius = (slotH * 0.34f).coerceIn(7f, cardHeight * 0.105f)
-        val iconGap = (iconRadius * 0.80f).coerceAtLeast(6f)
-        val textMaxWidth = (availableWidth - iconRadius * 2f - iconGap).coerceAtLeast(24f)
+        // Scale proportionally with BOTH height and available column width so tall/narrow or small cards stay balanced
+        val responsiveSlot = minOf(slotH, availableWidth * 0.54f)
+        val minIconR = 5f * effectiveDensity
+        val maxIconR = minOf(cardHeight * 0.105f, availableWidth * 0.16f).coerceAtLeast(minIconR)
+        val iconRadius = (responsiveSlot * 0.34f).coerceIn(minIconR, maxIconR)
+        val iconGap = (iconRadius * 0.72f).coerceAtLeast(4f * effectiveDensity)
+        val textMaxWidth = (availableWidth - iconRadius * 2f - iconGap).coerceAtLeast(16f)
 
-        val baseValueSize = (slotH * 0.42f).coerceIn(10f, cardHeight * 0.135f)
-        val baseLabelSize = (slotH * 0.27f).coerceIn(7.5f, cardHeight * 0.085f)
+        val minValueSize = (5.5f * effectiveDensity).coerceAtLeast(6f)
+        val maxValueSize = (cardHeight * 0.135f).coerceAtLeast(minValueSize)
+        val baseValueSize = (responsiveSlot * 0.42f).coerceIn(minValueSize, maxValueSize)
+
+        val minLabelSize = (5f * effectiveDensity).coerceAtLeast(5.5f)
+        val maxLabelSize = (cardHeight * 0.085f).coerceAtLeast(minLabelSize)
+        val baseLabelSize = (responsiveSlot * 0.27f).coerceIn(minLabelSize, maxLabelSize)
 
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = PRIMARY_TEXT
@@ -364,30 +505,38 @@ object FinancialRingsWidgetRenderer {
             color = SECONDARY_TEXT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
-            textSize = baseLabelSize
         }
 
-        // Compute uniform value font size across all 3 rows so the stack looks crisp & balanced
-        var uniformValueSize = baseValueSize
-        for (row in rows) {
+        // Compute responsive per-row value font size (shrinks progressively on 5+, 6+, 7+ digit amounts and tight widths)
+        val rowValueSizes = FloatArray(rows.size) { idx ->
+            val row = rows[idx]
+            val digitCount = row.formattedAmount.count { it.isDigit() }
+            val lengthScale = when {
+                digitCount <= 4 -> 1.00f
+                digitCount == 5 -> 0.90f
+                digitCount == 6 -> 0.80f
+                digitCount == 7 -> 0.71f
+                else -> 0.63f
+            }
+            var trialSize = (baseValueSize * lengthScale).coerceAtLeast(minValueSize)
             val pctText = "${row.pct}%"
-            var trialSize = uniformValueSize
-            while (trialSize > baseValueSize * 0.60f) {
+            while (trialSize > minValueSize) {
                 valuePaint.textSize = trialSize
                 pctPaint.textSize = trialSize * 0.72f
-                val gapBetweenValueAndPct = trialSize * 0.35f
+                val gapBetweenValueAndPct = trialSize * 0.30f
                 val totalW = valuePaint.measureText(row.formattedAmount) +
                     gapBetweenValueAndPct +
                     pctPaint.measureText(pctText)
                 if (totalW <= textMaxWidth) break
                 trialSize *= 0.92f
             }
-            if (trialSize < uniformValueSize) {
-                uniformValueSize = trialSize
-            }
+            trialSize.coerceAtLeast(minValueSize)
         }
-        valuePaint.textSize = uniformValueSize
-        pctPaint.textSize = uniformValueSize * 0.72f
+
+        // Keep short numbers consistent with each other while allowing long 5-7+ figure rows to scale down cleanly
+        val baselineShortSize = rowValueSizes.filterIndexed { i, _ ->
+            rows[i].formattedAmount.count { it.isDigit() } <= 4
+        }.minOrNull() ?: rowValueSizes.minOrNull() ?: baseValueSize
 
         for (i in rows.indices) {
             val row = rows[i]
@@ -408,12 +557,23 @@ object FinancialRingsWidgetRenderer {
                 accentColor = row.accentColor
             )
 
+            val rowValSize = minOf(rowValueSizes[i], baselineShortSize)
+            valuePaint.textSize = rowValSize
+            pctPaint.textSize = rowValSize * 0.72f
+
+            var rowLabelSize = baseLabelSize
+            labelPaint.textSize = rowLabelSize
+            while (labelPaint.measureText(row.label) > textMaxWidth && rowLabelSize > minLabelSize) {
+                rowLabelSize *= 0.92f
+                labelPaint.textSize = rowLabelSize
+            }
+
             // Draw Value + inline colored percentage on top line, label below
             val valFm = valuePaint.fontMetrics
             val lblFm = labelPaint.fontMetrics
             val valH = -valFm.ascent
             val lblH = -lblFm.ascent
-            val lineGap = slotH * 0.08f
+            val lineGap = minOf(slotH, responsiveSlot) * 0.09f
             val blockTop = rowCenterY - (valH + lineGap + lblH) * 0.5f
             val valBaseline = blockTop + valH
             val lblBaseline = valBaseline + lineGap + lblH
@@ -421,7 +581,7 @@ object FinancialRingsWidgetRenderer {
             canvas.drawText(row.formattedAmount, textAnchorX, valBaseline, valuePaint)
 
             val amountWidth = valuePaint.measureText(row.formattedAmount)
-            val pctOffset = uniformValueSize * 0.35f
+            val pctOffset = rowValSize * 0.30f
             val pctX = if (isRtl) {
                 textAnchorX - amountWidth - pctOffset
             } else {
@@ -430,12 +590,7 @@ object FinancialRingsWidgetRenderer {
             pctPaint.color = row.accentColor
             canvas.drawText("${row.pct}%", pctX, valBaseline, pctPaint)
 
-            // Truncate or shrink label cleanly if narrow
-            while (labelPaint.measureText(row.label) > textMaxWidth && labelPaint.textSize > baseLabelSize * 0.65f) {
-                labelPaint.textSize *= 0.92f
-            }
             canvas.drawText(row.label, textAnchorX, lblBaseline, labelPaint)
-            labelPaint.textSize = baseLabelSize
         }
     }
 

@@ -8,12 +8,62 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
 
 @Serializable
+data class ToolStepRecord(
+    val id: String = "",
+    val title: String = "",
+    val detail: String? = null,
+    val isCompleted: Boolean = true,
+    val totalSteps: Int = 0,
+    @SerialName("tool_name") val toolName: String = "",
+    @SerialName("arguments_summary") val argumentsSummary: String = ""
+)
+
+@Serializable
+@JsonClassDiscriminator("segment_type")
+sealed class ChatTimelineItem {
+    @Serializable
+    @SerialName("TEXT")
+    data class Text(
+        val id: String = "",
+        val content: String = ""
+    ) : ChatTimelineItem()
+
+    @Serializable
+    @SerialName("TOOL")
+    data class Tool(
+        val id: String = "",
+        val step: ToolStepRecord
+    ) : ChatTimelineItem()
+}
+
+data class ParsedToolCall(
+    val id: String,
+    val name: String,
+    val arguments: Map<String, String> = emptyMap()
+)
+
+data class AgentRoundResult(
+    val spokenText: String,
+    val toolCalls: List<ParsedToolCall>,
+    val rawAssistantMessage: String
+)
+
+data class ToolExecutionResult(
+    val title: String,
+    val detailSummary: String,
+    val argumentsSummary: String,
+    val llmPayload: String
+)
+
+@Serializable
 data class SovereignAiResponse(
     @SerialName("thinking_process") val thinkingProcess: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("current_archetype") val currentArchetype: String = "",
     @SerialName("archetype_rationale") val archetypeRationale: String = "",
     @SerialName("ui_blocks") val uiBlocks: List<UiBlock> = emptyList(),
-    @SerialName("completed_steps") val completedSteps: List<String> = emptyList()
+    @SerialName("completed_steps") val completedSteps: List<String> = emptyList(),
+    @SerialName("tool_steps") val toolSteps: List<ToolStepRecord> = emptyList(),
+    @SerialName("timeline") val timeline: List<ChatTimelineItem> = emptyList()
 )
 
 sealed interface AssistantStatus {
@@ -27,6 +77,8 @@ data class ChatUiState(
     val status: AssistantStatus = AssistantStatus.Idle,
     val streamingText: String = "",
     val completedSteps: List<String> = emptyList(),
+    val toolSteps: List<ToolStepRecord> = emptyList(),
+    val liveTimeline: List<ChatTimelineItem> = emptyList(),
     val activeConversationId: String = ""
 )
 

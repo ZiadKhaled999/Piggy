@@ -116,123 +116,558 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         dao.deleteChatMessageById(id)
     }
 
-    private fun resolveStepLabel(
+    private fun formatString(
         context: android.content.Context?,
         resId: Int,
-        fallbackEn: String,
-        fallbackAr: String,
-        isArabic: Boolean
+        fallback: String,
+        vararg args: Any
     ): String {
         return try {
-            context?.getString(resId)
+            if (context != null) {
+                if (args.isEmpty()) context.getString(resId) else context.getString(resId, *args)
+            } else {
+                fallback
+            }
         } catch (_: Exception) {
-            null
-        } ?: if (isArabic) fallbackAr else fallbackEn
+            fallback
+        }
+    }
+
+    private fun formatCompactAmount(amount: Double, currency: String): String {
+        val absVal = kotlin.math.abs(amount)
+        val formatted = if (absVal >= 1000.0) {
+            java.text.NumberFormat.getNumberInstance(java.util.Locale.US).apply {
+                maximumFractionDigits = 0
+            }.format(absVal)
+        } else if (absVal % 1.0 == 0.0) {
+            absVal.toInt().toString()
+        } else {
+            String.format(java.util.Locale.US, "%.2f", absVal)
+        }
+        return "$formatted $currency"
+    }
+
+    private enum class PlannedStepType {
+        TRANSACTIONS,
+        KEYWORD_OR_CATEGORY,
+        ACCOUNTS,
+        GOALS,
+        LOANS,
+        STREAK,
+        PENDING_SMS,
+        PACE_CALC
+    }
+
+    private data class QueryTimeframe(
+        val days: Int,
+        val label: String,
+        val cutoffMillis: Long
+    )
+
+    private fun extractTimeframe(context: android.content.Context?, userText: String): QueryTimeframe? {
+        val lower = userText.lowercase()
+        val now = System.currentTimeMillis()
+        val dayMs = 86_400_000L
+
+        Regex("""(\d+)\s*(?:weeks?|wks?|أسبوع|أسابيع|اسبوع|اسابيع)""").find(lower)?.let { m ->
+            val n = (m.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 52)
+            return QueryTimeframe(
+                days = n * 7,
+                label = formatString(context, R.string.ai_timeframe_n_weeks, "last $n weeks", n),
+                cutoffMillis = now - n * 7L * dayMs
+            )
+        }
+        if (lower.contains("أسبوعين") || lower.contains("اسبوعين") || lower.contains("two weeks") || lower.contains("2 weeks") || lower.contains("fortnight")) {
+            return QueryTimeframe(
+                days = 14,
+                label = formatString(context, R.string.ai_timeframe_n_weeks, "last 2 weeks", 2),
+                cutoffMillis = now - 14L * dayMs
+            )
+        }
+        Regex("""(\d+)\s*(?:months?|mos?|شهر|شهور|أشهر)""").find(lower)?.let { m ->
+            val n = (m.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 24)
+            return QueryTimeframe(
+                days = n * 30,
+                label = formatString(context, R.string.ai_timeframe_n_months, "last $n months", n),
+                cutoffMillis = now - n * 30L * dayMs
+            )
+        }
+        Regex("""(\d+)\s*(?:days?|يوم|أيام|ايام)""").find(lower)?.let { m ->
+            val n = (m.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 365)
+            return QueryTimeframe(
+                days = n,
+                label = formatString(context, R.string.ai_timeframe_n_days, "last $n days", n),
+                cutoffMillis = now - n * dayMs
+            )
+        }
+        if (lower.contains("today") || lower.contains("النهاردة") || lower.contains("النهارده") || lower.contains("اليوم")) {
+            return QueryTimeframe(1, formatString(context, R.string.ai_timeframe_today, "today"), now - dayMs)
+        }
+        if (lower.contains("yesterday") || lower.contains("امبارح") || lower.contains("أمس")) {
+            return QueryTimeframe(2, formatString(context, R.string.ai_timeframe_yesterday, "last 2 days"), now - 2L * dayMs)
+        }
+        if (lower.contains("this week") || lower.contains("last week") || lower.contains("الأسبوع") || lower.contains("الاسبوع")) {
+            return QueryTimeframe(7, formatString(context, R.string.ai_timeframe_this_week, "this week"), now - 7L * dayMs)
+        }
+        if (lower.contains("this month") || lower.contains("last month") || lower.contains("الشهر")) {
+            return QueryTimeframe(30, formatString(context, R.string.ai_timeframe_this_month, "this month"), now - 30L * dayMs)
+        }
+        if (lower.contains("this year") || lower.contains("last year") || lower.contains("السنة") || lower.contains("السنه")) {
+            return QueryTimeframe(365, formatString(context, R.string.ai_timeframe_this_year, "this year"), now - 365L * dayMs)
+        }
+        return null
+    }
+
+    private fun extractFocusKeyword(
+        userText: String,
+        allTransactions: List<com.oryno.piggy_ledger.data.AccountTransaction>
+    ): String? {
+        val lower = userText.lowercase()
+        // 1. Check direct match against real merchants in the user's ledger
+        val distinctMerchants = allTransactions
+            .map { it.merchant.trim() }
+            .filter { it.length >= 3 }
+            .distinct()
+        distinctMerchants.firstOrNull { merchant ->
+            lower.contains(merchant.lowercase())
+        }?.let { return it }
+
+        // 2. Check common spending topics/categories (EN + AR/EG)
+        val topicKeywords = listOf(
+            "coffee", "cafe", "dining", "restaurant", "food", "groceries", "supermarket",
+            "uber", "careem", "transport", "fuel", "gas", "rent", "bills", "electricity",
+            "internet", "vodafone", "orange", "etisalat", "we", "instapay", "fawry",
+            "amazon", "noon", "talabat", "shopping", "clothes", "pharmacy", "medical",
+            "subscription", "netflix", "spotify", "gym", "salary", "freelance",
+            "قهوة", "كافيه", "مطاعم", "أكل", "اكل", "طلبات", "سوبرماركت", "بقالة",
+            "مواصلات", "أوبر", "اوبر", "بنزين", "إيجار", "ايجار", "فواتير", "كهرباء",
+            "نت", "فودافون", "انستاباي", "شوبينج", "لبس", "صيدلية", "اشتراكات", "مرتب"
+        )
+        return topicKeywords.firstOrNull { kw -> lower.contains(kw) }
+    }
+
+    private fun planStepsForQuery(
+        userText: String,
+        timeframe: QueryTimeframe?,
+        focusKeyword: String?,
+        hasLoans: Boolean
+    ): List<PlannedStepType> {
+        val lower = userText.lowercase()
+        val mentionsStreak = lower.contains("streak") || lower.contains("habit") || lower.contains("logged today") ||
+            lower.contains("ستريك") || lower.contains("انتظام") || lower.contains("سلسلة")
+        val mentionsLoans = lower.contains("loan") || lower.contains("debt") || lower.contains("owe") ||
+            lower.contains("borrow") || lower.contains("lent") || lower.contains("repay") ||
+            lower.contains("قرض") || lower.contains("قروض") || lower.contains("ديون") || lower.contains("سلف") || lower.contains("مديون")
+        val mentionsGoals = lower.contains("goal") || lower.contains("sav") || lower.contains("target") ||
+            lower.contains("هدف") || lower.contains("أهداف") || lower.contains("تحويش") || lower.contains("ادخار") || lower.contains("احوش")
+        val mentionsPending = lower.contains("pending") || lower.contains("sms") || lower.contains("alert") ||
+            lower.contains("رسالة") || lower.contains("رسايل") || lower.contains("معلق")
+        val mentionsAccounts = lower.contains("account") || lower.contains("balance") || lower.contains("bank") ||
+            lower.contains("wallet") || lower.contains("liquidity") || lower.contains("net worth") ||
+            lower.contains("حساب") || lower.contains("رصيد") || lower.contains("أرصدة") || lower.contains("محفظة") || lower.contains("بنك") || lower.contains("فلوسي")
+        val mentionsSpendingOrAudit = focusKeyword != null || timeframe != null ||
+            lower.contains("spend") || lower.contains("expense") || lower.contains("budget") ||
+            lower.contains("audit") || lower.contains("cash flow") || lower.contains("trend") ||
+            lower.contains("forecast") || lower.contains("optimize") || lower.contains("income") ||
+            lower.contains("compare") || lower.contains("pace") || lower.contains("runway") ||
+            lower.contains("صرف") || lower.contains("مصاريف") || lower.contains("دخل") ||
+            lower.contains("ميزانية") || lower.contains("معدل") || lower.contains("تحليل") || lower.contains("توفير")
+
+        val planned = linkedSetOf<PlannedStepType>()
+
+        when {
+            mentionsStreak && !mentionsLoans && !mentionsGoals -> {
+                planned.add(PlannedStepType.STREAK)
+                planned.add(PlannedStepType.TRANSACTIONS)
+                planned.add(PlannedStepType.ACCOUNTS)
+                if (mentionsPending) planned.add(PlannedStepType.PENDING_SMS)
+            }
+            mentionsLoans -> {
+                planned.add(PlannedStepType.LOANS)
+                planned.add(PlannedStepType.ACCOUNTS)
+                planned.add(PlannedStepType.TRANSACTIONS)
+                if (mentionsGoals || mentionsSpendingOrAudit) planned.add(PlannedStepType.PACE_CALC)
+            }
+            mentionsGoals -> {
+                planned.add(PlannedStepType.GOALS)
+                planned.add(PlannedStepType.ACCOUNTS)
+                planned.add(PlannedStepType.TRANSACTIONS)
+                planned.add(PlannedStepType.PACE_CALC)
+            }
+            mentionsPending -> {
+                planned.add(PlannedStepType.PENDING_SMS)
+                planned.add(PlannedStepType.TRANSACTIONS)
+                planned.add(PlannedStepType.ACCOUNTS)
+            }
+            mentionsAccounts && !mentionsSpendingOrAudit -> {
+                planned.add(PlannedStepType.ACCOUNTS)
+                planned.add(PlannedStepType.TRANSACTIONS)
+                planned.add(PlannedStepType.GOALS)
+                if (hasLoans || lower.contains("net")) planned.add(PlannedStepType.LOANS)
+            }
+            mentionsSpendingOrAudit -> {
+                planned.add(PlannedStepType.TRANSACTIONS)
+                planned.add(PlannedStepType.KEYWORD_OR_CATEGORY)
+                planned.add(PlannedStepType.ACCOUNTS)
+                planned.add(PlannedStepType.PACE_CALC)
+                if (lower.contains("optimize") || lower.contains("budget") || lower.contains("save") || lower.contains("توفير")) {
+                    planned.add(PlannedStepType.GOALS)
+                }
+            }
+            else -> {
+                // Broad/open question -> balanced 4-step financial snapshot
+                planned.add(PlannedStepType.ACCOUNTS)
+                planned.add(PlannedStepType.TRANSACTIONS)
+                planned.add(PlannedStepType.KEYWORD_OR_CATEGORY)
+                planned.add(PlannedStepType.GOALS)
+                if (hasLoans) planned.add(PlannedStepType.LOANS)
+            }
+        }
+
+        // Guarantee between 3 and 5 steps
+        val fallbackOrder = listOf(
+            PlannedStepType.ACCOUNTS,
+            PlannedStepType.TRANSACTIONS,
+            PlannedStepType.KEYWORD_OR_CATEGORY,
+            PlannedStepType.PACE_CALC,
+            PlannedStepType.GOALS
+        )
+        for (candidate in fallbackOrder) {
+            if (planned.size >= 3) break
+            planned.add(candidate)
+        }
+
+        return planned.take(5)
     }
 
     suspend fun fetchContextData(context: android.content.Context? = null): String {
-        return fetchContextDataWithSteps(context = context, isArabic = false, onStepStarted = {})
+        return fetchContextDataWithSteps(
+            context = context,
+            userText = "",
+            isArabic = false,
+            onToolStepUpdated = {}
+        )
     }
 
     suspend fun fetchContextDataWithSteps(
         context: android.content.Context? = null,
+        userText: String = "",
         isArabic: Boolean = false,
-        onStepStarted: suspend (String) -> Unit
+        onToolStepUpdated: suspend (ToolStepRecord) -> Unit
     ): String = withContext(Dispatchers.IO) {
         return@withContext try {
-            // Step 1: Accounts & Net Balances
-            onStepStarted(
-                resolveStepLabel(
-                    context = context,
-                    resId = R.string.ai_step_accounts,
-                    fallbackEn = "Checking accounts & balances…",
-                    fallbackAr = "فحص الحسابات والأرصدة…",
-                    isArabic = isArabic
-                )
-            )
+            // Load real ledger tables so every query step computes exact, truthful counts & totals
             val allAccountsList = dao.getAllAccountsSync().filter { !it.is_deleted }
             val accountsMap = allAccountsList.associateBy { it.id }
             val accounts = allAccountsList.filter { !it.exclude_from_all }
             val excludedAccountIds = allAccountsList.filter { it.exclude_from_all }.map { it.id }.toSet()
             val primaryCurrency = accounts.firstOrNull()?.currency ?: "EGP"
-            val totalNetBalance = accounts.sumOf { it.current_balance }
-            val accountSummary = if (accounts.isEmpty()) "No accounts logged yet."
-            else accounts.joinToString("\n") { "- ${it.name} (${it.type}): ${it.current_balance} ${it.currency} (Provider: ${it.provider ?: "N/A"})" }
-            delay(85)
 
-            // Step 2: Transactions & Cash Flow
-            onStepStarted(
-                resolveStepLabel(
-                    context = context,
-                    resId = R.string.ai_step_transactions,
-                    fallbackEn = "Analyzing recent transactions…",
-                    fallbackAr = "تحليل المعاملات الأخيرة…",
-                    isArabic = isArabic
-                )
-            )
             val allAccountTxs = dao.getAllAccountTransactionsSync()
                 .filter { !it.is_deleted && !excludedAccountIds.contains(it.account_id) }
                 .sortedByDescending { it.timestamp }
+            val goals = dao.getActiveGoalsSync()
+            val goalTransactions = dao.getActiveTransactionsSync()
+            val loans = dao.getAllLoansSync().filter { !it.is_deleted }
+            val loanPayments = dao.getAllLoanPaymentsSync().filter { !it.is_deleted }
+            val pending = dao.getAllPendingTransactionsSync().filter { !it.is_deleted }
+
+            val timeframe = extractTimeframe(context, userText)
+            val timeframeLabel = timeframe?.label
+                ?: formatString(context, R.string.ai_timeframe_all_recent, "recent history")
+            val scopedTxs = if (timeframe != null) {
+                allAccountTxs.filter { it.timestamp >= timeframe.cutoffMillis }
+            } else {
+                allAccountTxs
+            }
+            val focusKeyword = extractFocusKeyword(userText, scopedTxs.ifEmpty { allAccountTxs })
+            val plan = planStepsForQuery(
+                userText = userText,
+                timeframe = timeframe,
+                focusKeyword = focusKeyword,
+                hasLoans = loans.isNotEmpty()
+            )
+
+            // Execute each planned step deliberately one-by-one (Labor Perception Bias pacing)
+            val lowerQuery = userText.lowercase()
+            val isIncomeFocused = lowerQuery.contains("income") || lowerQuery.contains("salary") ||
+                lowerQuery.contains("earn") || lowerQuery.contains("دخل") || lowerQuery.contains("مرتب")
+            val isAuditFocused = lowerQuery.contains("audit") || lowerQuery.contains("cash flow") ||
+                lowerQuery.contains("تدفق") || lowerQuery.contains("مراجعة")
+            val isLiquidityFocused = lowerQuery.contains("liquidity") || lowerQuery.contains("cash") ||
+                lowerQuery.contains("runway") || lowerQuery.contains("سيولة") || lowerQuery.contains("كاش")
+
+            for ((idx, stepType) in plan.withIndex()) {
+                coroutineContext.ensureActive()
+                val stepId = "step_${idx}_${stepType.name}"
+                val title = when (stepType) {
+                    PlannedStepType.TRANSACTIONS -> when {
+                        timeframe != null -> formatString(
+                            context, R.string.ai_step_tx_timeframe,
+                            "Scanning transactions (${timeframe.label})", timeframe.label
+                        )
+                        isIncomeFocused -> formatString(
+                            context, R.string.ai_step_tx_income,
+                            "Reviewing income & inflow records"
+                        )
+                        isAuditFocused -> formatString(
+                            context, R.string.ai_step_tx_audit,
+                            "Auditing cash flow ledger"
+                        )
+                        else -> formatString(
+                            context, R.string.ai_step_tx_general,
+                            "Scanning recent account activity"
+                        )
+                    }
+                    PlannedStepType.KEYWORD_OR_CATEGORY -> if (focusKeyword != null) {
+                        formatString(
+                            context, R.string.ai_step_keyword_search,
+                            "Searching ledger for \"$focusKeyword\"", focusKeyword
+                        )
+                    } else {
+                        formatString(
+                            context, R.string.ai_step_category_group,
+                            "Grouping spending categories ($timeframeLabel)", timeframeLabel
+                        )
+                    }
+                    PlannedStepType.ACCOUNTS -> if (isLiquidityFocused) {
+                        formatString(context, R.string.ai_step_acc_liquidity, "Checking liquidity across accounts")
+                    } else {
+                        formatString(context, R.string.ai_step_acc_balances, "Inspecting active account balances")
+                    }
+                    PlannedStepType.GOALS -> formatString(
+                        context, R.string.ai_step_goals_pacing, "Evaluating savings goal pacing"
+                    )
+                    PlannedStepType.LOANS -> formatString(
+                        context, R.string.ai_step_loans_check, "Checking loan & repayment balances"
+                    )
+                    PlannedStepType.STREAK -> formatString(
+                        context, R.string.ai_step_streak_search, "Searching logging streak activity"
+                    )
+                    PlannedStepType.PENDING_SMS -> formatString(
+                        context, R.string.ai_step_sms_scan, "Scanning pending SMS alerts"
+                    )
+                    PlannedStepType.PACE_CALC -> formatString(
+                        context, R.string.ai_step_pace_calc,
+                        "Calculating daily spending pace ($timeframeLabel)", timeframeLabel
+                    )
+                }
+
+                // 1. Open active step card with spinner
+                onToolStepUpdated(
+                    ToolStepRecord(
+                        id = stepId,
+                        title = title,
+                        detail = null,
+                        isCompleted = false,
+                        totalSteps = plan.size
+                    )
+                )
+
+                // Deliberate stepped work pacing (680-900ms per step so progress feels thorough & trustworthy)
+                delay(680L + ((idx % 3) * 110L))
+                coroutineContext.ensureActive()
+
+                // 2. Compute exact real accomplishment summary from the Room records
+                val detail: String = when (stepType) {
+                    PlannedStepType.TRANSACTIONS -> {
+                        if (scopedTxs.isEmpty()) {
+                            formatString(context, R.string.ai_step_tx_empty, "No transactions recorded in this window")
+                        } else {
+                            val outTotal = scopedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                            val inTotal = scopedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                            formatString(
+                                context,
+                                R.string.ai_step_tx_result,
+                                "Found ${scopedTxs.size} entries • Out: ${formatCompactAmount(outTotal, primaryCurrency)} • In: ${formatCompactAmount(inTotal, primaryCurrency)}",
+                                scopedTxs.size,
+                                formatCompactAmount(outTotal, primaryCurrency),
+                                formatCompactAmount(inTotal, primaryCurrency)
+                            )
+                        }
+                    }
+                    PlannedStepType.KEYWORD_OR_CATEGORY -> {
+                        if (focusKeyword != null) {
+                            val matches = scopedTxs.filter {
+                                it.merchant.contains(focusKeyword, ignoreCase = true) ||
+                                    it.source.contains(focusKeyword, ignoreCase = true)
+                            }
+                            if (matches.isNotEmpty()) {
+                                val matchedTotal = matches.sumOf { kotlin.math.abs(it.amount) }
+                                formatString(
+                                    context,
+                                    R.string.ai_step_keyword_result,
+                                    "Matched ${matches.size} entries totaling ${formatCompactAmount(matchedTotal, primaryCurrency)}",
+                                    matches.size,
+                                    formatCompactAmount(matchedTotal, primaryCurrency)
+                                )
+                            } else {
+                                formatString(
+                                    context,
+                                    R.string.ai_step_keyword_none,
+                                    "0 direct matches for \"$focusKeyword\"; scanned top merchants",
+                                    focusKeyword
+                                )
+                            }
+                        } else {
+                            val grouped = scopedTxs.filter { it.amount < 0 }
+                                .groupBy { it.merchant.ifBlank { "Other" } }
+                                .mapValues { e -> e.value.sumOf { kotlin.math.abs(it.amount) } }
+                            val top = grouped.maxByOrNull { it.value }
+                            if (top != null) {
+                                formatString(
+                                    context,
+                                    R.string.ai_step_category_result,
+                                    "Top: ${top.key} (${formatCompactAmount(top.value, primaryCurrency)} across ${grouped.size} groups)",
+                                    top.key,
+                                    formatCompactAmount(top.value, primaryCurrency),
+                                    grouped.size
+                                )
+                            } else {
+                                formatString(context, R.string.ai_step_tx_empty, "No transactions recorded in this window")
+                            }
+                        }
+                    }
+                    PlannedStepType.ACCOUNTS -> {
+                        if (accounts.isEmpty()) {
+                            formatString(context, R.string.ai_step_acc_empty, "No active accounts added yet")
+                        } else {
+                            val net = accounts.sumOf { it.current_balance }
+                            formatString(
+                                context,
+                                R.string.ai_step_acc_result,
+                                "Verified ${accounts.size} accounts • Net ${formatCompactAmount(net, primaryCurrency)}",
+                                accounts.size,
+                                formatCompactAmount(net, primaryCurrency)
+                            )
+                        }
+                    }
+                    PlannedStepType.GOALS -> {
+                        if (goals.isEmpty()) {
+                            formatString(context, R.string.ai_step_goals_empty, "No active savings goals set")
+                        } else {
+                            val goalIds = goals.map { it.id }.toSet()
+                            val savedTotal = goalTransactions.filter { goalIds.contains(it.goalId) }.sumOf { it.amount }
+                            formatString(
+                                context,
+                                R.string.ai_step_goals_result,
+                                "Tracked ${goals.size} goals • ${formatCompactAmount(savedTotal, primaryCurrency)} saved overall",
+                                goals.size,
+                                formatCompactAmount(savedTotal, primaryCurrency)
+                            )
+                        }
+                    }
+                    PlannedStepType.LOANS -> {
+                        if (loans.isEmpty()) {
+                            formatString(context, R.string.ai_step_loans_empty, "No active loans or debts on record")
+                        } else {
+                            val remainingTotal = loans.sumOf { loan ->
+                                val paid = loanPayments.filter { it.loanId == loan.id }.sumOf { it.amount }
+                                maxOf(0.0, loan.amount - paid)
+                            }
+                            formatString(
+                                context,
+                                R.string.ai_step_loans_result,
+                                "Reviewed ${loans.size} loans • ${formatCompactAmount(remainingTotal, primaryCurrency)} remaining",
+                                loans.size,
+                                formatCompactAmount(remainingTotal, primaryCurrency)
+                            )
+                        }
+                    }
+                    PlannedStepType.STREAK -> {
+                        val currentStreak = if (context != null) com.oryno.piggy_ledger.data.StreakManager.getStreak(context) else 0
+                        val bestStreak = if (context != null) com.oryno.piggy_ledger.data.StreakManager.getLongestStreak(context) else 0
+                        formatString(
+                            context,
+                            R.string.ai_step_streak_result,
+                            "Current streak: $currentStreak days (Best: $bestStreak days)",
+                            currentStreak,
+                            bestStreak
+                        )
+                    }
+                    PlannedStepType.PENDING_SMS -> {
+                        if (pending.isEmpty()) {
+                            formatString(context, R.string.ai_step_sms_clear, "Inbox clear • 0 pending items")
+                        } else {
+                            formatString(
+                                context,
+                                R.string.ai_step_sms_result,
+                                "Found ${pending.size} pending SMS items",
+                                pending.size
+                            )
+                        }
+                    }
+                    PlannedStepType.PACE_CALC -> {
+                        val windowDays = (timeframe?.days ?: 30).coerceAtLeast(1)
+                        val outSum = scopedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                        val inSum = scopedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                        val avgDaily = outSum / windowDays.toDouble()
+                        val netFlow = inSum - outSum
+                        val sign = if (netFlow >= 0) "+" else "-"
+                        formatString(
+                            context,
+                            R.string.ai_step_pace_result,
+                            "Avg spend: ${formatCompactAmount(avgDaily, primaryCurrency)}/day • Net flow $sign${formatCompactAmount(netFlow, primaryCurrency)}",
+                            formatCompactAmount(avgDaily, primaryCurrency),
+                            "$sign${formatCompactAmount(netFlow, primaryCurrency)}"
+                        )
+                    }
+                }
+
+                // 3. Mark step completed with its nested accomplishment line
+                onToolStepUpdated(
+                    ToolStepRecord(
+                        id = stepId,
+                        title = title,
+                        detail = detail,
+                        isCompleted = true,
+                        totalSteps = plan.size
+                    )
+                )
+                delay(160L)
+            }
+
+            // Construct enriched financial snapshot for LLM reasoning
             val totalIncome = allAccountTxs.filter { it.amount > 0 }.sumOf { it.amount }
             val totalExpenses = allAccountTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-            val topExpenseMerchants = allAccountTxs.filter { it.amount < 0 }
+            val totalNetBalance = accounts.sumOf { it.current_balance }
+            val accountSummary = if (accounts.isEmpty()) "No accounts logged yet."
+            else accounts.joinToString("\n") { "- ${it.name} (${it.type}): ${it.current_balance} ${it.currency} (Provider: ${it.provider ?: "N/A"})" }
+
+            val topExpenseMerchants = scopedTxs.filter { it.amount < 0 }
                 .groupBy { it.merchant.ifBlank { "Uncategorized/Other" } }
                 .mapValues { entry -> entry.value.sumOf { kotlin.math.abs(it.amount) } }
                 .entries.sortedByDescending { it.value }
                 .take(12)
                 .joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
-            val topIncomeSources = allAccountTxs.filter { it.amount > 0 }
+
+            val topIncomeSources = scopedTxs.filter { it.amount > 0 }
                 .groupBy { it.merchant.ifBlank { "General Income" } }
                 .mapValues { entry -> entry.value.sumOf { it.amount } }
                 .entries.sortedByDescending { it.value }
                 .take(10)
                 .joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
-            val recentTxs = allAccountTxs.take(40)
-            val txHeader = if (allAccountTxs.size > 40) {
-                "Showing ${recentTxs.size} most recent of ${allAccountTxs.size} total transactions:"
+
+            val recentTxs = scopedTxs.take(40)
+            val txHeader = if (scopedTxs.size > 40) {
+                "Showing ${recentTxs.size} most recent of ${scopedTxs.size} matching transactions ($timeframeLabel):"
             } else {
-                "All ${recentTxs.size} transactions (newest first):"
+                "All ${recentTxs.size} transactions ($timeframeLabel, newest first):"
             }
-            val txSummary = if (recentTxs.isEmpty()) "No transactions logged in account history."
+            val txSummary = if (recentTxs.isEmpty()) "No transactions logged in this window."
             else recentTxs.joinToString("\n") { tx ->
                 val dateStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(tx.timestamp))
                 val accountName = accountsMap[tx.account_id]?.name ?: "Account"
                 val typeLabel = if (tx.amount >= 0) "INCOME" else "EXPENSE"
                 "- $dateStr | $accountName | $typeLabel | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $primaryCurrency (${tx.source})"
             }
-            delay(85)
 
-            // Step 3: Savings Goals
-            onStepStarted(
-                resolveStepLabel(
-                    context = context,
-                    resId = R.string.ai_step_goals,
-                    fallbackEn = "Checking savings goals…",
-                    fallbackAr = "مراجعة أهداف الادخار…",
-                    isArabic = isArabic
-                )
-            )
-            val goals = dao.getActiveGoalsSync()
-            val goalTransactions = dao.getActiveTransactionsSync()
             val goalSummary = if (goals.isEmpty()) "No active goals set."
             else goals.joinToString("\n") { g ->
                 val saved = goalTransactions.filter { it.goalId == g.id }.sumOf { it.amount }
                 "- ${g.name}: Current $saved / Target ${g.targetAmount} $primaryCurrency"
             }
-            delay(85)
 
-            // Step 4: Loans & Debts
-            onStepStarted(
-                resolveStepLabel(
-                    context = context,
-                    resId = R.string.ai_step_loans,
-                    fallbackEn = "Reviewing loans & debts…",
-                    fallbackAr = "مراجعة القروض والديون…",
-                    isArabic = isArabic
-                )
-            )
-            val loans = dao.getAllLoansSync().filter { !it.is_deleted }
-            val loanPayments = dao.getAllLoanPaymentsSync().filter { !it.is_deleted }
             val loanSummary = if (loans.isEmpty()) "No active loans."
             else loans.joinToString("\n") { loan ->
                 val pmts = loanPayments.filter { it.loanId == loan.id }
@@ -240,19 +675,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 val remaining = maxOf(0.0, loan.amount - totalPaid)
                 "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $totalPaid | Remaining: $remaining | Paid Off: ${loan.isPaidOff}"
             }
-            delay(85)
 
-            // Step 5: Pending SMS & Streak
-            onStepStarted(
-                resolveStepLabel(
-                    context = context,
-                    resId = R.string.ai_step_pending_streak,
-                    fallbackEn = "Checking pending SMS & streak…",
-                    fallbackAr = "فحص الرسائل المعلقة وسلسلة الإنجاز…",
-                    isArabic = isArabic
-                )
-            )
-            val pending = dao.getAllPendingTransactionsSync().filter { !it.is_deleted }
             val streakInfo = if (context != null) {
                 val current = com.oryno.piggy_ledger.data.StreakManager.getStreak(context)
                 val longest = com.oryno.piggy_ledger.data.StreakManager.getLongestStreak(context)
@@ -261,9 +684,22 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             } else {
                 "Streak status unavailable."
             }
+
             val pendingSummary = if (pending.isEmpty()) "None."
             else pending.take(15).joinToString("\n") { "- ${it.merchant}: ${it.amount} $primaryCurrency (${it.sender})" }
-            delay(70)
+
+            val scopedSliceSection = if (timeframe != null || focusKeyword != null) {
+                val scopedOut = scopedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                val scopedIn = scopedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                val keywordPart = if (focusKeyword != null) {
+                    val kwMatches = scopedTxs.filter {
+                        it.merchant.contains(focusKeyword, ignoreCase = true) ||
+                            it.source.contains(focusKeyword, ignoreCase = true)
+                    }
+                    "\nKeyword Filter \"$focusKeyword\": ${kwMatches.size} matches, total ${kwMatches.sumOf { kotlin.math.abs(it.amount) }} $primaryCurrency"
+                } else ""
+                "\n\nQUERY-SCOPED WINDOW (${timeframeLabel}):\nMatching Transactions: ${scopedTxs.size} | Expenses: $scopedOut $primaryCurrency | Income: $scopedIn $primaryCurrency$keywordPart"
+            } else ""
 
             val fullSnapshot = """
             |USER FINANCIAL CONTEXT & LEDGER SNAPSHOT
@@ -272,7 +708,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             |Total Historical Income: $totalIncome $primaryCurrency
             |Total Historical Expenses: $totalExpenses $primaryCurrency
             |Total Net Balance Across Accounts: $totalNetBalance $primaryCurrency
-            |Total Transactions Recorded: ${allAccountTxs.size}
+            |Total Transactions Recorded: ${allAccountTxs.size}$scopedSliceSection
             |
             |ACCOUNTS SUMMARY:
             |$accountSummary
@@ -645,5 +1081,786 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             return content.substring(startIndex, endIndex + 1)
         }
         return content
+    }
+
+    private fun normalizeToolName(rawName: String): String {
+        return when (rawName.trim().lowercase()) {
+            "get_accounts_summary", "get_accounts", "accounts", "accounts_summary", "check_accounts" -> "get_accounts_summary"
+            "search_transactions", "get_transactions", "transactions", "search_ledger", "list_transactions", "check_expenses" -> "search_transactions"
+            "get_spending_by_category", "get_categories", "spending_breakdown", "top_categories", "category_spending" -> "get_spending_by_category"
+            "get_goals_status", "get_goals", "savings_goals", "goals" -> "get_goals_status"
+            "get_loans_status", "get_loans", "loans", "debts" -> "get_loans_status"
+            "get_streak_status", "get_streak", "streak" -> "get_streak_status"
+            "get_pending_sms", "pending_sms", "sms_alerts" -> "get_pending_sms"
+            "calculate_spending_pace", "spending_pace", "daily_pace" -> "calculate_spending_pace"
+            else -> rawName.trim().lowercase()
+        }
+    }
+
+    private fun resolveTimeframeLabel(context: android.content.Context?, days: Int?): String {
+        if (days == null || days <= 0) {
+            return formatString(context, R.string.ai_timeframe_all_recent, "recent history")
+        }
+        return when (days) {
+            1 -> formatString(context, R.string.ai_timeframe_today, "today")
+            2 -> formatString(context, R.string.ai_timeframe_yesterday, "last 2 days")
+            7 -> formatString(context, R.string.ai_timeframe_this_week, "this week")
+            30 -> formatString(context, R.string.ai_timeframe_this_month, "this month")
+            365 -> formatString(context, R.string.ai_timeframe_this_year, "this year")
+            else -> if (days % 7 == 0 && days <= 56) {
+                val w = days / 7
+                formatString(context, R.string.ai_timeframe_n_weeks, "last $w weeks", w)
+            } else {
+                formatString(context, R.string.ai_timeframe_n_days, "last $days days", days)
+            }
+        }
+    }
+
+    fun getToolDisplayMeta(
+        context: android.content.Context?,
+        call: ParsedToolCall
+    ): Pair<String, String> {
+        val norm = normalizeToolName(call.name)
+        val query = call.arguments["query"]?.trim().orEmpty().takeIf { it.isNotBlank() }
+        val days = call.arguments["days"]?.toIntOrNull()?.takeIf { it > 0 }
+        val txType = call.arguments["tx_type"]?.trim()?.lowercase().orEmpty()
+        val tfLabel = resolveTimeframeLabel(context, days)
+
+        val title = when (norm) {
+            "search_transactions" -> when {
+                query != null -> formatString(
+                    context, R.string.ai_step_keyword_search,
+                    "Searching ledger for \"$query\"", query
+                )
+                days != null -> formatString(
+                    context, R.string.ai_step_tx_timeframe,
+                    "Scanning transactions ($tfLabel)", tfLabel
+                )
+                txType == "income" -> formatString(
+                    context, R.string.ai_step_tx_income,
+                    "Reviewing income & inflow records"
+                )
+                else -> formatString(
+                    context, R.string.ai_step_tx_audit,
+                    "Auditing cash flow ledger"
+                )
+            }
+            "get_accounts_summary" -> formatString(
+                context, R.string.ai_step_acc_balances,
+                "Inspecting active account balances"
+            )
+            "get_spending_by_category" -> formatString(
+                context, R.string.ai_step_category_group,
+                "Grouping spending categories ($tfLabel)", tfLabel
+            )
+            "get_goals_status" -> formatString(
+                context, R.string.ai_step_goals_pacing,
+                "Evaluating savings goal pacing"
+            )
+            "get_loans_status" -> formatString(
+                context, R.string.ai_step_loans_check,
+                "Checking loan & repayment balances"
+            )
+            "get_streak_status" -> formatString(
+                context, R.string.ai_step_streak_search,
+                "Searching logging streak activity"
+            )
+            "get_pending_sms" -> formatString(
+                context, R.string.ai_step_sms_scan,
+                "Scanning pending SMS alerts"
+            )
+            "calculate_spending_pace" -> formatString(
+                context, R.string.ai_step_pace_calc,
+                "Calculating daily spending pace ($tfLabel)", tfLabel
+            )
+            else -> formatString(
+                context, R.string.ai_step_tx_general,
+                "Scanning recent account activity"
+            )
+        }
+
+        val argParts = buildList {
+            if (query != null) add("\"$query\"")
+            if (days != null) add(tfLabel)
+            if (txType.isNotBlank() && txType != "all") add(txType)
+        }
+        return title to argParts.joinToString(" • ")
+    }
+
+    suspend fun executeOnDemandTool(
+        context: android.content.Context?,
+        call: ParsedToolCall
+    ): ToolExecutionResult = withContext(Dispatchers.IO) {
+        val (title, argsSummary) = getToolDisplayMeta(context, call)
+        val norm = normalizeToolName(call.name)
+
+        return@withContext try {
+            val allAccountsList = dao.getAllAccountsSync().filter { !it.is_deleted }
+            val accountsMap = allAccountsList.associateBy { it.id }
+            val activeAccounts = allAccountsList.filter { !it.exclude_from_all }
+            val excludedIds = allAccountsList.filter { it.exclude_from_all }.map { it.id }.toSet()
+            val primaryCurrency = activeAccounts.firstOrNull()?.currency ?: "EGP"
+
+            when (norm) {
+                "get_accounts_summary" -> {
+                    val includeExcluded = call.arguments["include_excluded"]?.equals("true", ignoreCase = true) == true
+                    val targetAccounts = if (includeExcluded) allAccountsList else activeAccounts
+                    if (targetAccounts.isEmpty()) {
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(context, R.string.ai_step_acc_empty, "No active accounts added yet"),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "ACCOUNTS: 0 active accounts found."
+                        )
+                    } else {
+                        val net = targetAccounts.sumOf { it.current_balance }
+                        val lines = targetAccounts.joinToString("\n") {
+                            "- ${it.name} (${it.type}): ${it.current_balance} ${it.currency} (Provider: ${it.provider ?: "N/A"})"
+                        }
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(
+                                context, R.string.ai_step_acc_result,
+                                "Verified ${targetAccounts.size} accounts • Net ${formatCompactAmount(net, primaryCurrency)}",
+                                targetAccounts.size,
+                                formatCompactAmount(net, primaryCurrency)
+                            ),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "ACCOUNTS & CURRENT BUDGET SUMMARY (${targetAccounts.size} active accounts, Total Available Balance / Current Budget: $net $primaryCurrency):\n$lines"
+                        )
+                    }
+                }
+
+                "get_spending_by_category" -> {
+                    val days = call.arguments["days"]?.toIntOrNull()?.takeIf { it > 0 }
+                    val cutoff = if (days != null) System.currentTimeMillis() - days * 86_400_000L else 0L
+                    val txs = dao.getAllAccountTransactionsSync()
+                        .filter { !it.is_deleted && !excludedIds.contains(it.account_id) && it.amount < 0 && it.timestamp >= cutoff }
+                    val grouped = txs.groupBy { it.merchant.ifBlank { "Other" } }
+                        .mapValues { e -> e.value.sumOf { kotlin.math.abs(it.amount) } }
+                        .entries.sortedByDescending { it.value }
+                    if (grouped.isEmpty()) {
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(context, R.string.ai_step_tx_empty, "No expenses found in this period"),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "CATEGORIES: No expense transactions found in requested timeframe."
+                        )
+                    } else {
+                        val top = grouped.first()
+                        val totalSpend = grouped.sumOf { it.value }
+                        val lines = grouped.take(12).joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(
+                                context, R.string.ai_step_category_result,
+                                "Top: ${top.key} (${formatCompactAmount(top.value, primaryCurrency)} across ${grouped.size} groups)",
+                                top.key,
+                                formatCompactAmount(top.value, primaryCurrency),
+                                grouped.size
+                            ),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "SPENDING BY MERCHANT/CATEGORY (Total Spend: $totalSpend $primaryCurrency across ${grouped.size} groups):\n$lines"
+                        )
+                    }
+                }
+
+                "get_goals_status" -> {
+                    val goals = dao.getActiveGoalsSync()
+                    val goalTxs = dao.getActiveTransactionsSync()
+                    if (goals.isEmpty()) {
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(context, R.string.ai_step_goals_empty, "No active savings goals set"),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "SAVINGS GOALS: No active goals configured."
+                        )
+                    } else {
+                        val totalSaved = goals.sumOf { g -> goalTxs.filter { it.goalId == g.id }.sumOf { it.amount } }
+                        val lines = goals.joinToString("\n") { g ->
+                            val saved = goalTxs.filter { it.goalId == g.id }.sumOf { it.amount }
+                            val rem = maxOf(0.0, g.targetAmount - saved)
+                            "- ${g.name}: Saved $saved / Target ${g.targetAmount} $primaryCurrency (Remaining: $rem)"
+                        }
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(
+                                context, R.string.ai_step_goals_result,
+                                "Tracked ${goals.size} goals • ${formatCompactAmount(totalSaved, primaryCurrency)} saved overall",
+                                goals.size,
+                                formatCompactAmount(totalSaved, primaryCurrency)
+                            ),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "SAVINGS GOALS (${goals.size}, Total Saved: $totalSaved $primaryCurrency):\n$lines"
+                        )
+                    }
+                }
+
+                "get_loans_status" -> {
+                    val loans = dao.getAllLoansSync().filter { !it.is_deleted }
+                    val payments = dao.getAllLoanPaymentsSync().filter { !it.is_deleted }
+                    if (loans.isEmpty()) {
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(context, R.string.ai_step_loans_empty, "No active loans or debts on record"),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "LOANS & DEBTS: No active loans recorded."
+                        )
+                    } else {
+                        val remTotal = loans.filter { !it.isPaidOff }.sumOf { loan ->
+                            val paid = payments.filter { it.loanId == loan.id }.sumOf { it.amount }
+                            maxOf(0.0, loan.amount - paid)
+                        }
+                        val lines = loans.joinToString("\n") { loan ->
+                            val paid = payments.filter { it.loanId == loan.id }.sumOf { it.amount }
+                            val rem = maxOf(0.0, loan.amount - paid)
+                            "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $paid | Remaining: $rem | Paid Off: ${loan.isPaidOff}"
+                        }
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(
+                                context, R.string.ai_step_loans_result,
+                                "Reviewed ${loans.size} loans • ${formatCompactAmount(remTotal, primaryCurrency)} remaining",
+                                loans.size,
+                                formatCompactAmount(remTotal, primaryCurrency)
+                            ),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "LOANS & DEBTS (${loans.size}, Active Remaining Total: $remTotal $primaryCurrency):\n$lines"
+                        )
+                    }
+                }
+
+                "get_streak_status" -> {
+                    val current = if (context != null) com.oryno.piggy_ledger.data.StreakManager.getStreak(context) else 0
+                    val best = if (context != null) com.oryno.piggy_ledger.data.StreakManager.getLongestStreak(context) else 0
+                    val today = if (context != null) com.oryno.piggy_ledger.data.StreakManager.hasActionToday(context) else false
+                    ToolExecutionResult(
+                        title = title,
+                        detailSummary = formatString(
+                            context, R.string.ai_step_streak_result,
+                            "Current streak: $current days (Best: $best days)",
+                            current,
+                            best
+                        ),
+                        argumentsSummary = argsSummary,
+                        llmPayload = "STREAK STATUS: Current $current days | Longest $best days | Logged Today: $today"
+                    )
+                }
+
+                "get_pending_sms" -> {
+                    val pending = dao.getAllPendingTransactionsSync().filter { !it.is_deleted }
+                    if (pending.isEmpty()) {
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(context, R.string.ai_step_sms_clear, "Inbox clear • 0 pending items"),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "PENDING SMS ALERTS: 0 unreviewed items."
+                        )
+                    } else {
+                        val lines = pending.take(15).joinToString("\n") { "- ${it.merchant}: ${it.amount} $primaryCurrency (${it.sender})" }
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = formatString(
+                                context, R.string.ai_step_sms_result,
+                                "Found ${pending.size} pending SMS items",
+                                pending.size
+                            ),
+                            argumentsSummary = argsSummary,
+                            llmPayload = "PENDING SMS ALERTS (${pending.size} items):\n$lines"
+                        )
+                    }
+                }
+
+                "calculate_spending_pace" -> {
+                    val days = (call.arguments["days"]?.toIntOrNull() ?: 30).coerceIn(1, 365)
+                    val cutoff = System.currentTimeMillis() - days * 86_400_000L
+                    val txs = dao.getAllAccountTransactionsSync()
+                        .filter { !it.is_deleted && !excludedIds.contains(it.account_id) && it.timestamp >= cutoff }
+                    val outSum = txs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                    val inSum = txs.filter { it.amount > 0 }.sumOf { it.amount }
+                    val avgDaily = outSum / days.toDouble()
+                    val netFlow = inSum - outSum
+                    val sign = if (netFlow >= 0) "+" else "-"
+                    ToolExecutionResult(
+                        title = title,
+                        detailSummary = formatString(
+                            context, R.string.ai_step_pace_result,
+                            "Avg spend: ${formatCompactAmount(avgDaily, primaryCurrency)}/day • Net flow $sign${formatCompactAmount(netFlow, primaryCurrency)}",
+                            formatCompactAmount(avgDaily, primaryCurrency),
+                            "$sign${formatCompactAmount(netFlow, primaryCurrency)}"
+                        ),
+                        argumentsSummary = argsSummary,
+                        llmPayload = "SPENDING PACE (Last $days days): Matching Tx: ${txs.size} | Total Out: $outSum $primaryCurrency | Total In: $inSum $primaryCurrency | Avg Daily Spend: $avgDaily $primaryCurrency/day | Net Flow: $netFlow $primaryCurrency"
+                    )
+                }
+
+                else -> {
+                    // search_transactions (default ledger query tool)
+                    val query = call.arguments["query"]?.trim().orEmpty().takeIf { it.isNotBlank() }
+                    val days = call.arguments["days"]?.toIntOrNull()?.takeIf { it > 0 }
+                    val txType = call.arguments["tx_type"]?.trim()?.lowercase().orEmpty()
+                    val limit = (call.arguments["limit"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+                    val cutoff = if (days != null) System.currentTimeMillis() - days * 86_400_000L else 0L
+
+                    val matched = dao.getAllAccountTransactionsSync()
+                        .asSequence()
+                        .filter { !it.is_deleted && !excludedIds.contains(it.account_id) && it.timestamp >= cutoff }
+                        .filter { tx ->
+                            when (txType) {
+                                "expense", "out", "spending" -> tx.amount < 0
+                                "income", "in", "salary" -> tx.amount > 0
+                                else -> true
+                            }
+                        }
+                        .filter { tx ->
+                            query == null ||
+                                tx.merchant.contains(query, ignoreCase = true) ||
+                                tx.source.contains(query, ignoreCase = true) ||
+                                (accountsMap[tx.account_id]?.name?.contains(query, ignoreCase = true) == true)
+                        }
+                        .sortedByDescending { it.timestamp }
+                        .toList()
+
+                    val outTotal = matched.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                    val inTotal = matched.filter { it.amount > 0 }.sumOf { it.amount }
+                    val detail = when {
+                        query != null && matched.isNotEmpty() -> formatString(
+                            context, R.string.ai_step_keyword_result,
+                            "Matched ${matched.size} entries totaling ${formatCompactAmount(outTotal + inTotal, primaryCurrency)}",
+                            matched.size,
+                            formatCompactAmount(outTotal + inTotal, primaryCurrency)
+                        )
+                        query != null && matched.isEmpty() -> formatString(
+                            context, R.string.ai_step_keyword_none,
+                            "0 direct matches for \"$query\"; scanned top merchants",
+                            query
+                        )
+                        matched.isEmpty() -> formatString(
+                            context, R.string.ai_step_tx_empty,
+                            "No transactions recorded in this window"
+                        )
+                        else -> formatString(
+                            context, R.string.ai_step_tx_result,
+                            "Found ${matched.size} entries • Out: ${formatCompactAmount(outTotal, primaryCurrency)} • In: ${formatCompactAmount(inTotal, primaryCurrency)}",
+                            matched.size,
+                            formatCompactAmount(outTotal, primaryCurrency),
+                            formatCompactAmount(inTotal, primaryCurrency)
+                        )
+                    }
+
+                    val shown = matched.take(limit)
+                    val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    val txLines = if (shown.isEmpty()) "None." else shown.joinToString("\n") { tx ->
+                        val dateStr = dateFmt.format(java.util.Date(tx.timestamp))
+                        val accName = accountsMap[tx.account_id]?.name ?: "Account"
+                        val kind = if (tx.amount >= 0) "INCOME" else "EXPENSE"
+                        "- $dateStr | $accName | $kind | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $primaryCurrency (${tx.source})"
+                    }
+
+                    ToolExecutionResult(
+                        title = title,
+                        detailSummary = detail,
+                        argumentsSummary = argsSummary,
+                        llmPayload = "TRANSACTIONS RESULT (Matched: ${matched.size}, Total Expenses: $outTotal $primaryCurrency, Total Income: $inTotal $primaryCurrency, Showing newest ${shown.size}):\n$txLines"
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            ToolExecutionResult(
+                title = title,
+                detailSummary = "Unable to inspect records right now",
+                argumentsSummary = argsSummary,
+                llmPayload = "TOOL ERROR: Failed to read local database (${e.message})."
+            )
+        }
+    }
+
+    private fun maskLiveToolTags(rawText: String): String {
+        val withoutThink = AiSanitizer.sanitizeThinking(rawText)
+        val openIdx = withoutThink.indexOf("<tool_call", ignoreCase = true)
+        var visible = if (openIdx >= 0) {
+            withoutThink.substring(0, openIdx)
+        } else {
+            withoutThink
+        }
+        // Prevent partial tag prefix flicker such as "<", "<t", "<to", "<too", "<tool_call"
+        val lastLt = visible.lastIndexOf('<')
+        if (lastLt >= 0 && lastLt >= visible.length - 12) {
+            val tail = visible.substring(lastLt).lowercase()
+            if ("<tool_call>".startsWith(tail) || "<think>".startsWith(tail)) {
+                visible = visible.substring(0, lastLt)
+            }
+        }
+        return visible.trimEnd()
+    }
+
+    private fun parseToolCallsFromContent(rawContent: String): Pair<String, List<ParsedToolCall>> {
+        val cleaned = AiSanitizer.sanitizeThinking(rawContent)
+        val regex = Regex("""(?is)<tool_call>\s*([\s\S]*?)\s*(?:</tool_call>|$)""")
+        val matches = regex.findAll(cleaned).toList()
+        if (matches.isEmpty()) {
+            return cleaned.trim() to emptyList()
+        }
+
+        val spokenBefore = cleaned.substring(0, matches.first().range.first).trim()
+        val parsedCalls = mutableListOf<ParsedToolCall>()
+
+        matches.forEachIndexed { idx, match ->
+            var inner = match.groupValues[1].trim()
+            if (inner.startsWith("```")) {
+                inner = inner.removePrefix("```json").removePrefix("```JSON").removePrefix("```")
+                    .removeSuffix("```").trim()
+            }
+            val startBrace = inner.indexOf('{')
+            val endBrace = inner.lastIndexOf('}')
+            if (startBrace >= 0 && endBrace >= startBrace) {
+                inner = inner.substring(startBrace, endBrace + 1)
+            }
+            try {
+                val obj = json.parseToJsonElement(inner) as? kotlinx.serialization.json.JsonObject
+                if (obj != null) {
+                    val toolName = (obj["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["tool"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["function"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val argsEl = obj["arguments"] ?: obj["args"] ?: obj["parameters"] ?: obj["params"]
+                    val argsObj = argsEl as? kotlinx.serialization.json.JsonObject
+                    val argsMap = mutableMapOf<String, String>()
+                    argsObj?.entries?.forEach { (k, v) ->
+                        val prim = v as? kotlinx.serialization.json.JsonPrimitive
+                        if (prim != null) {
+                            argsMap[k] = prim.content
+                        }
+                    }
+                    if (!toolName.isNullOrBlank()) {
+                        parsedCalls.add(
+                            ParsedToolCall(
+                                id = "tc_${System.currentTimeMillis()}_$idx",
+                                name = toolName,
+                                arguments = argsMap
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // Ignore unparseable partial block
+            }
+        }
+
+        return spokenBefore to parsedCalls
+    }
+
+    private fun extractNativeToolCalls(responseBody: String): List<ParsedToolCall> {
+        return try {
+            val obj = json.parseToJsonElement(responseBody) as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+            val choices = obj["choices"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+            val firstChoice = choices.firstOrNull() as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+            val messageObj = firstChoice["message"] as? kotlinx.serialization.json.JsonObject ?: return emptyList()
+            val toolCallsArr = messageObj["tool_calls"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+            parseToolCallJsonArray(toolCallsArr)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun parseToolCallJsonArray(arr: kotlinx.serialization.json.JsonArray): List<ParsedToolCall> {
+        val result = mutableListOf<ParsedToolCall>()
+        arr.forEachIndexed { idx, el ->
+            val tcObj = el as? kotlinx.serialization.json.JsonObject ?: return@forEachIndexed
+            val id = (tcObj["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "native_tc_$idx"
+            val fnObj = tcObj["function"] as? kotlinx.serialization.json.JsonObject ?: tcObj
+            val name = (fnObj["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@forEachIndexed
+            val argsRaw = fnObj["arguments"]
+            val argsMap = mutableMapOf<String, String>()
+            val argsObj = when (argsRaw) {
+                is kotlinx.serialization.json.JsonObject -> argsRaw
+                is kotlinx.serialization.json.JsonPrimitive -> try {
+                    json.parseToJsonElement(argsRaw.content) as? kotlinx.serialization.json.JsonObject
+                } catch (_: Exception) { null }
+                else -> null
+            }
+            argsObj?.entries?.forEach { (k, v) ->
+                (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { argsMap[k] = it }
+            }
+            result.add(ParsedToolCall(id = id, name = name, arguments = argsMap))
+        }
+        return result
+    }
+
+    suspend fun streamAgentRound(
+        messages: List<ChatMessageRequest>,
+        onThinkingStarted: suspend () -> Unit,
+        onSpokenTextUpdated: suspend (String) -> Unit
+    ): Result<AgentRoundResult> = withContext(Dispatchers.IO) {
+        val sanitizedMessages = messages.filter { it.content.isNotBlank() }
+        if (sanitizedMessages.isEmpty()) {
+            return@withContext Result.failure(Exception("Please enter a question."))
+        }
+
+        val workerUrl = "https://piggy-ai-gateway.albhyrytwamrwhy.workers.dev/"
+        val targets = buildList {
+            add(AiEndpointTarget(workerUrl, "@cf/meta/llama-3.1-8b-instruct-fp8", "DUMMY_KEY_CF"))
+            add(AiEndpointTarget(workerUrl, "@cf/meta/llama-3.1-8b-instruct-fast", "DUMMY_KEY_CF"))
+            if (apiKey.isNotBlank() &&
+                !apiKey.contains("YOUR_GROQ_API_KEY", ignoreCase = true) &&
+                !apiKey.contains("placeholder", ignoreCase = true)
+            ) {
+                add(
+                    AiEndpointTarget(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        "llama-3.3-70b-versatile",
+                        apiKey
+                    )
+                )
+            }
+        }
+
+        var lastException: Exception? = null
+
+        for ((idx, target) in targets.withIndex()) {
+            for (useStreaming in listOf(true, false)) {
+                try {
+                    onThinkingStarted()
+
+                    val requestBody = GroqRequest(
+                        model = target.model,
+                        messages = sanitizedMessages,
+                        temperature = 0.55,
+                        maxTokens = 1024,
+                        topP = 0.95,
+                        stream = useStreaming
+                    )
+                    val requestStr = json.encodeToString(requestBody)
+
+                    val request = Request.Builder()
+                        .url(target.url)
+                        .addHeader("Authorization", "Bearer ${target.bearerToken}")
+                        .addHeader("Content-Type", "application/json")
+                        .apply {
+                            if (useStreaming) addHeader("Accept", "text/event-stream")
+                        }
+                        .post(requestStr.toRequestBody("application/json".toMediaType()))
+                        .build()
+
+                    val outcome: Pair<Result<AgentRoundResult>?, Exception?> = client.newCall(request).execute().use { response ->
+                        val code = response.code
+                        val isSuccessful = response.isSuccessful
+                        val contentType = response.header("Content-Type").orEmpty()
+                        val body = response.body
+
+                        if (!isSuccessful || body == null) {
+                            val errBody = body?.string().orEmpty()
+                            val (_, embeddedError) = extractAssistantContent(errBody)
+                            val message = when (code) {
+                                429 -> "Piggy is receiving high demand right now. Please try again shortly."
+                                in 500..599 -> "Service is temporarily busy. Please try again shortly."
+                                else -> embeddedError ?: "Service is temporarily unavailable. Please try again."
+                            }
+                            return@use null to Exception(message)
+                        }
+
+                        val source = body.source()
+                        val looksLikeSseHeader = contentType.contains("text/event-stream", ignoreCase = true)
+
+                        if (useStreaming) {
+                            val rawStreamed = StringBuilder()
+                            var isSseDetected = looksLikeSseHeader
+                            val nonSseAccumulated = StringBuilder()
+                            var firstLineChecked = false
+                            var lastEmittedVisible = ""
+                            var sawToolTag = false
+                            val nativeDeltaIds = mutableMapOf<Int, String>()
+                            val nativeDeltaNames = mutableMapOf<Int, StringBuilder>()
+                            val nativeDeltaArgs = mutableMapOf<Int, StringBuilder>()
+
+                            while (!source.exhausted()) {
+                                coroutineContext.ensureActive()
+                                val line = source.readUtf8Line() ?: break
+                                val trimmed = line.trim()
+                                if (trimmed.isEmpty()) continue
+
+                                if (!firstLineChecked) {
+                                    firstLineChecked = true
+                                    if (trimmed.startsWith("data:") || trimmed.startsWith("event:") || trimmed.startsWith(":")) {
+                                        isSseDetected = true
+                                    }
+                                }
+
+                                if (isSseDetected) {
+                                    if (trimmed.startsWith(":")) continue
+                                    if (!trimmed.startsWith("data:")) continue
+                                    val dataPayload = trimmed.removePrefix("data:").trim()
+                                    if (dataPayload == "[DONE]") break
+
+                                    // Inspect SSE JSON for both content delta and optional native OpenAI tool_calls deltas
+                                    try {
+                                        val obj = json.parseToJsonElement(dataPayload) as? kotlinx.serialization.json.JsonObject
+                                        val choices = obj?.get("choices") as? kotlinx.serialization.json.JsonArray
+                                        val firstChoice = choices?.firstOrNull() as? kotlinx.serialization.json.JsonObject
+                                        val deltaObj = firstChoice?.get("delta") as? kotlinx.serialization.json.JsonObject
+                                        val tcArray = deltaObj?.get("tool_calls") as? kotlinx.serialization.json.JsonArray
+                                        tcArray?.forEach { tcEl ->
+                                            val tc = tcEl as? kotlinx.serialization.json.JsonObject ?: return@forEach
+                                            val tcIdx = (tc["index"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                                            (tc["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.let {
+                                                nativeDeltaIds[tcIdx] = it
+                                            }
+                                            val fn = tc["function"] as? kotlinx.serialization.json.JsonObject
+                                            (fn?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content?.let {
+                                                nativeDeltaNames.getOrPut(tcIdx) { StringBuilder() }.append(it)
+                                            }
+                                            (fn?.get("arguments") as? kotlinx.serialization.json.JsonPrimitive)?.content?.let {
+                                                nativeDeltaArgs.getOrPut(tcIdx) { StringBuilder() }.append(it)
+                                            }
+                                        }
+                                    } catch (_: Exception) {}
+
+                                    val delta = extractSseDelta(dataPayload)
+                                    if (!delta.isNullOrEmpty()) {
+                                        rawStreamed.append(delta)
+                                        val fullRawStr = rawStreamed.toString()
+                                        if (fullRawStr.contains("<tool_call", ignoreCase = true)) {
+                                            sawToolTag = true
+                                        }
+                                        if (!sawToolTag) {
+                                            val visible = maskLiveToolTags(fullRawStr)
+                                            if (visible.isNotBlank() &&
+                                                visible != lastEmittedVisible &&
+                                                !visible.trimStart().startsWith("{")
+                                            ) {
+                                                lastEmittedVisible = visible
+                                                onSpokenTextUpdated(visible)
+                                            }
+                                        } else {
+                                            // Ensure pre-tag portion is flushed cleanly once
+                                            val visible = maskLiveToolTags(fullRawStr)
+                                            if (visible.isNotBlank() && visible != lastEmittedVisible) {
+                                                lastEmittedVisible = visible
+                                                onSpokenTextUpdated(visible)
+                                            }
+                                        }
+                                        if (fullRawStr.contains("</tool_call>", ignoreCase = true)) {
+                                            // Stop reading stream early once a tool call closes cleanly so model doesn't ramble before receiving tool output
+                                            break
+                                        }
+                                    }
+                                } else {
+                                    nonSseAccumulated.append(line).append('\n')
+                                }
+                            }
+
+                            val nativeCalls = if (nativeDeltaNames.isNotEmpty()) {
+                                nativeDeltaNames.keys.sorted().mapNotNull { tcIdx ->
+                                    val name = nativeDeltaNames[tcIdx]?.toString()?.trim().orEmpty()
+                                    if (name.isBlank()) null else {
+                                        val argsMap = mutableMapOf<String, String>()
+                                        val argsStr = nativeDeltaArgs[tcIdx]?.toString().orEmpty()
+                                        try {
+                                            val argsObj = json.parseToJsonElement(argsStr) as? kotlinx.serialization.json.JsonObject
+                                            argsObj?.entries?.forEach { (k, v) ->
+                                                (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { argsMap[k] = it }
+                                            }
+                                        } catch (_: Exception) {}
+                                        ParsedToolCall(
+                                            id = nativeDeltaIds[tcIdx] ?: "native_tc_$tcIdx",
+                                            name = name,
+                                            arguments = argsMap
+                                        )
+                                    }
+                                }
+                            } else emptyList()
+
+                            val finalRaw = if (isSseDetected) {
+                                rawStreamed.toString()
+                            } else {
+                                val bodyText = nonSseAccumulated.toString().trim()
+                                val bodyNativeCalls = extractNativeToolCalls(bodyText)
+                                val (rawContent, embeddedError) = extractAssistantContent(bodyText)
+                                if (rawContent == null && bodyNativeCalls.isEmpty()) {
+                                    return@use null to Exception(embeddedError ?: "AI did not produce text content. Please try again.")
+                                }
+                                if (bodyNativeCalls.isNotEmpty()) {
+                                    val spoken = rawContent.orEmpty().let { AiSanitizer.sanitizeThinking(it).trim() }
+                                    if (spoken.isNotBlank()) onSpokenTextUpdated(spoken)
+                                    return@use Result.success(
+                                        AgentRoundResult(spokenText = spoken, toolCalls = bodyNativeCalls, rawAssistantMessage = rawContent.orEmpty())
+                                    ) to null
+                                }
+                                rawContent.orEmpty()
+                            }
+
+                            if (finalRaw.isBlank() && nativeCalls.isEmpty()) {
+                                return@use null to Exception("AI did not produce text content. Please try again.")
+                            }
+
+                            val (parsedSpoken, tagCalls) = parseToolCallsFromContent(finalRaw)
+                            val allCalls = if (nativeCalls.isNotEmpty()) nativeCalls else tagCalls
+                            val resolvedSpoken = if (parsedSpoken.trimStart().startsWith("{")) {
+                                // Unwrap legacy SovereignAiResponse JSON if model happened to output it
+                                val parsedLegacy = parseFinalAiResponse(parsedSpoken)
+                                parsedLegacy.archetypeRationale
+                            } else {
+                                parsedSpoken
+                            }
+                            if (resolvedSpoken.isNotBlank() && resolvedSpoken != lastEmittedVisible) {
+                                onSpokenTextUpdated(resolvedSpoken)
+                            }
+                            return@use Result.success(
+                                AgentRoundResult(
+                                    spokenText = resolvedSpoken,
+                                    toolCalls = allCalls,
+                                    rawAssistantMessage = finalRaw
+                                )
+                            ) to null
+                        } else {
+                            val responseBody = body.string()
+                            if (responseBody.isBlank()) {
+                                return@use null to Exception("AI did not produce text content. Please try again.")
+                            }
+                            val bodyNativeCalls = extractNativeToolCalls(responseBody)
+                            val (rawContent, embeddedError) = extractAssistantContent(responseBody)
+                            if (rawContent == null && bodyNativeCalls.isEmpty()) {
+                                return@use null to Exception(embeddedError ?: "AI did not produce text content. Please try again.")
+                            }
+                            val (parsedSpoken, tagCalls) = parseToolCallsFromContent(rawContent.orEmpty())
+                            val allCalls = if (bodyNativeCalls.isNotEmpty()) bodyNativeCalls else tagCalls
+                            val resolvedSpoken = if (parsedSpoken.trimStart().startsWith("{")) {
+                                parseFinalAiResponse(parsedSpoken).archetypeRationale
+                            } else {
+                                parsedSpoken
+                            }
+                            if (resolvedSpoken.isNotBlank()) {
+                                onSpokenTextUpdated(resolvedSpoken)
+                            }
+                            return@use Result.success(
+                                AgentRoundResult(
+                                    spokenText = resolvedSpoken,
+                                    toolCalls = allCalls,
+                                    rawAssistantMessage = rawContent.orEmpty()
+                                )
+                            ) to null
+                        }
+                    }
+
+                    val result = outcome.first
+                    if (result != null) return@withContext result
+                    lastException = outcome.second
+                    if (!useStreaming) break
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: java.net.UnknownHostException) {
+                    lastException = Exception("Internet connection appears to be offline.")
+                    return@withContext Result.failure(lastException)
+                } catch (e: java.net.SocketTimeoutException) {
+                    lastException = Exception("Connection timed out. Please check your network and retry.")
+                    break
+                } catch (e: Exception) {
+                    lastException = Exception("Service encountered a brief hiccup. Please try again.")
+                    if (!useStreaming) break
+                }
+            }
+            if (idx < targets.lastIndex) delay(400)
+        }
+
+        Result.failure(lastException ?: Exception("Service is temporarily busy. Please try again."))
     }
 }

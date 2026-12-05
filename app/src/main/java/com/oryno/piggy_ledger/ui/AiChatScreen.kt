@@ -98,6 +98,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -114,6 +115,8 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ai.AiChatViewModel
+import com.oryno.piggy_ledger.ai.AssistantStatus
+import com.oryno.piggy_ledger.ai.ChatUiState
 import com.oryno.piggy_ledger.ai.SovereignAiResponse
 import com.oryno.piggy_ledger.ai.UiBlock
 import com.oryno.piggy_ledger.data.AiChatMessage
@@ -152,6 +155,8 @@ fun AiChatScreen(
     val activeChatState by viewModel.activeChatState.collectAsStateWithLifecycle()
     val activeConversationId by viewModel.activeConversationId.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val liveStreamedMessageIds by viewModel.liveStreamedMessageIds.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val userName by viewModel.userName.collectAsStateWithLifecycle()
     val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
@@ -210,14 +215,18 @@ fun AiChatScreen(
         }
     }
 
-    // Position automatically to bottom on opening or new messages
-    LaunchedEffect(chatHistory.size) {
-        if (chatHistory.isNotEmpty()) {
-            listState.animateScrollToItem(chatHistory.size - 1)
+    val isActiveLiveTurn = uiState.status != AssistantStatus.Idle &&
+        (uiState.activeConversationId.isEmpty() || uiState.activeConversationId == activeConversationId)
+
+    // Position automatically to bottom on opening, new messages, or live streaming updates
+    LaunchedEffect(chatHistory.size, isActiveLiveTurn, uiState.streamingText.length / 80) {
+        val totalItems = chatHistory.size + if (isActiveLiveTurn) 1 else 0
+        if (totalItems > 0) {
+            listState.animateScrollToItem(totalItems - 1)
         }
     }
 
-    val isConversationActive = chatHistory.isNotEmpty() || isLoading
+    val isConversationActive = chatHistory.isNotEmpty() || isLoading || isActiveLiveTurn
 
     Scaffold(
         topBar = {
@@ -387,7 +396,7 @@ fun AiChatScreen(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                if (chatHistory.isEmpty() && !isLoading) {
+                if (chatHistory.isEmpty() && !isActiveLiveTurn && !isLoading) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -419,9 +428,10 @@ fun AiChatScreen(
                         ) { _, message ->
                             val isInitial = initialHistoryIds?.contains(message.id) == true
                             val isAnimated = animatedMessageIds.contains(message.id)
+                            val wasLiveStreamed = liveStreamedMessageIds.contains(message.id)
                             ChatMessageItem(
                                 message = message,
-                                shouldStream = !isInitial && !isAnimated,
+                                shouldStream = !isInitial && !isAnimated && !wasLiveStreamed,
                                 isLimitReached = isLimitReached,
                                 onAnimationComplete = { 
                                     animatedMessageIds.add(message.id)
@@ -445,7 +455,11 @@ fun AiChatScreen(
                                 onNavigateToPaywall = onNavigateToPaywall
                             )
                         }
-                        if (isLoading) {
+                        if (isActiveLiveTurn) {
+                            item(key = "live_assistant_turn") {
+                                LiveAssistantStreamingItem(uiState = uiState)
+                            }
+                        } else if (isLoading) {
                             item(key = "thinking_indicator") {
                                 ThinkingIndicator()
                             }
@@ -1560,6 +1574,194 @@ fun ThinkingIndicator() {
     }
 }
 
+@Composable
+fun AssistantProgressPill(
+    status: AssistantStatus,
+    modifier: Modifier = Modifier
+) {
+    val label = when (status) {
+        AssistantStatus.Idle -> return
+        AssistantStatus.Thinking -> stringResource(R.string.ai_status_thinking)
+        is AssistantStatus.RunningTool -> status.label
+        AssistantStatus.Streaming -> stringResource(R.string.ai_status_streaming)
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = Color(0xFFFDF2F8),
+        border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
+        modifier = modifier
+            .padding(vertical = 2.dp)
+            .testTag("ai_assistant_progress_pill")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp,
+                color = AiPiggyPinkDark
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            AnimatedContent(
+                targetState = label,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 3 })
+                        .togetherWith(fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
+                },
+                label = "AssistantProgressPillLabel"
+            ) { currentLabel ->
+                Text(
+                    text = currentLabel,
+                    color = Color(0xFF9D174D),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LiveAssistantStreamingItem(
+    uiState: ChatUiState,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .testTag("ai_live_streaming_item"),
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.Top
+    ) {
+        GeminiSparkleIcon(
+            modifier = Modifier
+                .size(22.dp)
+                .padding(top = 6.dp),
+            color = AiPiggyPinkDark,
+            isPulsing = uiState.status !is AssistantStatus.Streaming
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            AssistantProgressPill(status = uiState.status)
+
+            if (uiState.streamingText.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SelectionContainer {
+                    FormattedMarkdownText(uiState.streamingText)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ExpandableStepsTakenLog(
+    steps: List<String>,
+    modifier: Modifier = Modifier
+) {
+    if (steps.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(200),
+        label = "StepsChevronRotation"
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            onClick = { expanded = !expanded },
+            shape = RoundedCornerShape(14.dp),
+            color = Color(0xFFF8FAFC),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("ai_steps_taken_toggle")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFDCFCE7)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color(0xFF15803D),
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.ai_steps_taken_count, steps.size),
+                    color = Color(0xFF334155),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.ai_steps_taken_count, steps.size),
+                    tint = Color(0xFF64748B),
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(chevronRotation)
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFFF8FAFC),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .testTag("ai_steps_taken_list")
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    steps.forEach { step ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = Color(0xFF10B981),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = step,
+                                color = AiTextSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 data class CategoryPillData(
     val icon: String,
     @StringRes val label: Int,
@@ -1982,6 +2184,14 @@ fun ChatMessageItem(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
+                    val completedSteps = decodedResponse?.completedSteps.orEmpty()
+                    if (completedSteps.isNotEmpty()) {
+                        ExpandableStepsTakenLog(
+                            steps = completedSteps,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+
                     val rawRationale = com.oryno.piggy_ledger.ai.AiSanitizer.sanitizeThinking(decodedResponse?.archetypeRationale ?: message.content)
                     val processedResponse = remember(rawRationale) {
                         parseResponseTextAndNextSteps(rawRationale)

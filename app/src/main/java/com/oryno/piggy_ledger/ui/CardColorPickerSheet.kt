@@ -118,12 +118,13 @@ val extendedPalettePresets = listOf(
 fun CardColorPickerBottomSheet(
     account: Account?,
     onDismiss: () -> Unit,
-    onSelectColor: (String) -> Unit
+    onSelectColor: (String) -> Unit,
+    initialHexColor: String? = null
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
-    val initialHex = account?.icon_color?.takeIf { it.isNotBlank() } ?: "#E11D48"
+    val initialHex = initialHexColor?.takeIf { it.isNotBlank() } ?: account?.icon_color?.takeIf { it.isNotBlank() } ?: "#E11D48"
     var selectedHex by remember { mutableStateOf(initialHex) }
     var hexInputText by remember { mutableStateOf(initialHex) }
     var showCustomPanel by remember { mutableStateOf(false) }

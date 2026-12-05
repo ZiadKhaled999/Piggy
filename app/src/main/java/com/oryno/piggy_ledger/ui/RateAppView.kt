@@ -4,25 +4,31 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,10 +38,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,47 +67,151 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.oryno.piggy_ledger.R
-import com.oryno.piggy_ledger.ui.theme.NavyDark
-import com.oryno.piggy_ledger.ui.theme.PinkPrimary
-import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.posthog.PostHog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
-data class RatingEmotion(
-    val level: Int,
-    val emoji: String,
-    val labelRes: Int,
-    val starsText: String,
-    val accentColor: Color,
-    val bgLightColor: Color
+private data class StarRatingStep(
+    val stars: Int,
+    @StringRes val labelRes: Int,
+    val isMegaStar: Boolean = false,
+    val core: Color,
+    val mid: Color,
+    val edge: Color,
+    val secCore: Color,
+    val secMid: Color,
+    val secEdge: Color,
+    val sliderStart: Color,
+    val sliderEnd: Color,
+    val shadowColor: Color,
+    val lobeRatio: Float
 )
 
-@OptIn(ExperimentalAnimationApi::class)
+private val CanvasBg = Color(0xFFFAF9F8)
+private val InkColor = Color(0xFF1A1A1A)
+private val MutedColor = Color(0xFF8C8B89)
+private val SubLabelMuted = Color(0xFF7D7C7A)
+private val TrackBg = Color(0xFFEFEFEF)
+private val MegaGreen = Color(0xFF16A34A)
+
+private val RATING_STEPS = listOf(
+    StarRatingStep(
+        stars = 1,
+        labelRes = R.string.rate_clone_step_1,
+        core = Color(0xFFE12D39),
+        mid = Color(0xFFF44336),
+        edge = Color(0xFFFF8A80),
+        secCore = Color(0xFFF44336),
+        secMid = Color(0xFFFF7961),
+        secEdge = Color(0xFFFFCDD2),
+        sliderStart = Color(0xFFFF756B),
+        sliderEnd = Color(0xFFE12D39),
+        shadowColor = Color(0xFFE12D39),
+        lobeRatio = 0.62f
+    ),
+    StarRatingStep(
+        stars = 2,
+        labelRes = R.string.rate_clone_step_2,
+        core = Color(0xFFF04E23),
+        mid = Color(0xFFFF6B3D),
+        edge = Color(0xFFFFA07A),
+        secCore = Color(0xFFFF6B3D),
+        secMid = Color(0xFFFF9E80),
+        secEdge = Color(0xFFFFD0C2),
+        sliderStart = Color(0xFFFF936E),
+        sliderEnd = Color(0xFFF04E23),
+        shadowColor = Color(0xFFF04E23),
+        lobeRatio = 0.64f
+    ),
+    StarRatingStep(
+        stars = 3,
+        labelRes = R.string.rate_clone_step_3,
+        core = Color(0xFFF76B1C),
+        mid = Color(0xFFFF8A3D),
+        edge = Color(0xFFFFBE85),
+        secCore = Color(0xFFFF8A3D),
+        secMid = Color(0xFFFFB780),
+        secEdge = Color(0xFFFFE0C2),
+        sliderStart = Color(0xFFFFB074),
+        sliderEnd = Color(0xFFF76B1C),
+        shadowColor = Color(0xFFF76B1C),
+        lobeRatio = 0.655f
+    ),
+    StarRatingStep(
+        stars = 4,
+        labelRes = R.string.rate_clone_step_4,
+        core = Color(0xFFF59E0B),
+        mid = Color(0xFFFBBF24),
+        edge = Color(0xFFFDE68A),
+        secCore = Color(0xFFFBBF24),
+        secMid = Color(0xFFFCD34D),
+        secEdge = Color(0xFFFEF3C7),
+        sliderStart = Color(0xFFFCD34D),
+        sliderEnd = Color(0xFFF59E0B),
+        shadowColor = Color(0xFFF59E0B),
+        lobeRatio = 0.665f
+    ),
+    StarRatingStep(
+        stars = 5,
+        labelRes = R.string.rate_clone_step_5,
+        core = Color(0xFFFF8C00),
+        mid = Color(0xFFFFA928),
+        edge = Color(0xFFFFD98E),
+        secCore = Color(0xFFFFB74D),
+        secMid = Color(0xFFFFCC80),
+        secEdge = Color(0xFFFFE5B4),
+        sliderStart = Color(0xFFFFBE42),
+        sliderEnd = Color(0xFFFF960C),
+        shadowColor = Color(0xFFFF9E1B),
+        lobeRatio = 0.675f
+    ),
+    StarRatingStep(
+        stars = 5,
+        labelRes = R.string.rate_clone_step_6,
+        isMegaStar = true,
+        core = Color(0xFF16A34A),
+        mid = Color(0xFF22C55E),
+        edge = Color(0xFF86EFAC),
+        secCore = Color(0xFF22C55E),
+        secMid = Color(0xFF4ADE80),
+        secEdge = Color(0xFFBBF7D0),
+        sliderStart = Color(0xFF4ADE80),
+        sliderEnd = Color(0xFF16A34A),
+        shadowColor = Color(0xFF16A34A),
+        lobeRatio = 0.695f
+    )
+)
+
 @Composable
 fun RateAppView(
     onBack: () -> Unit,
@@ -107,493 +220,747 @@ fun RateAppView(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val scrollState = rememberScrollState()
 
-    val emotions = remember {
-        listOf(
-            RatingEmotion(
-                level = 1,
-                emoji = "😡",
-                labelRes = R.string.rate_feeling_terrible,
-                starsText = "★☆☆☆☆",
-                accentColor = Color(0xFFEF4444),
-                bgLightColor = Color(0xFFFEE2E2)
-            ),
-            RatingEmotion(
-                level = 2,
-                emoji = "🙁",
-                labelRes = R.string.rate_feeling_poor,
-                starsText = "★★☆☆☆",
-                accentColor = Color(0xFFF97316),
-                bgLightColor = Color(0xFFFFEDD5)
-            ),
-            RatingEmotion(
-                level = 3,
-                emoji = "😐",
-                labelRes = R.string.rate_feeling_okay,
-                starsText = "★★★☆☆",
-                accentColor = Color(0xFF8B5CF6),
-                bgLightColor = Color(0xFFEDE9FE)
-            ),
-            RatingEmotion(
-                level = 4,
-                emoji = "😊",
-                labelRes = R.string.rate_feeling_good,
-                starsText = "★★★★☆",
-                accentColor = Color(0xFF10B981),
-                bgLightColor = Color(0xFFD1FAE5)
-            ),
-            RatingEmotion(
-                level = 5,
-                emoji = "🤩",
-                labelRes = R.string.rate_feeling_loved_it,
-                starsText = "★★★★★",
-                accentColor = Color(0xFFF59E0B),
-                bgLightColor = Color(0xFFFEF3C7)
-            )
-        )
-    }
-
-    // Default selection is 5 (highest satisfaction) or 4
-    var selectedIndex by remember { mutableIntStateOf(4) }
-    val currentEmotion = emotions[selectedIndex]
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .verticalScroll(scrollState)
-            .padding(horizontal = 24.dp)
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Top App Bar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back_icon),
-                    tint = NavyDark
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.rate_app_title),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = NavyDark
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Title and question prompt
-        Text(
-            text = stringResource(R.string.rate_how_was_experience),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = NavyDark,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.rate_drag_to_choose),
-            fontSize = 13.sp,
-            color = TextLight,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(30.dp))
-
-        // Center Stage: Huge Displayed Emoji with Animated Transition
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            AnimatedContent(
-                targetState = currentEmotion,
-                transitionSpec = {
-                    (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.75f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)))
-                        .togetherWith(fadeOut(animationSpec = tween(150)) + scaleOut(targetScale = 0.85f, animationSpec = tween(150)))
-                },
-                label = "HugeEmojiTransition"
-            ) { emotion ->
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(140.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    emotion.bgLightColor.copy(alpha = 0.9f),
-                                    emotion.bgLightColor.copy(alpha = 0.25f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                ) {
-                    Text(
-                        text = emotion.emoji,
-                        fontSize = 86.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Rating Label & Stars
-            Text(
-                text = stringResource(currentEmotion.labelRes),
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Black,
-                color = NavyDark,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = currentEmotion.starsText,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = currentEmotion.accentColor,
-                    letterSpacing = 2.sp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                
-                val scoreText = if (Locale.getDefault().language == "ar") {
-                    "(%d من ٥)".format(currentEmotion.level)
-                } else {
-                    "(%d/5)".format(currentEmotion.level)
-                }
-                
-                Text(
-                    text = scoreText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextLight
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Guidance text based on rating branch
-            Text(
-                text = stringResource(
-                    if (currentEmotion.level <= 3) R.string.rate_prompt_feedback
-                    else R.string.rate_prompt_playstore
-                ),
-                fontSize = 13.sp,
-                color = TextLight,
-                textAlign = TextAlign.Center,
-                lineHeight = 18.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(40.dp))
-
-        // Lower Arc Gesture Dial (inspired by reference image)
-        RadialArcDial(
-            emotions = emotions,
-            selectedIndex = selectedIndex,
-            onIndexChanged = { newIndex ->
-                if (newIndex != selectedIndex) {
-                    selectedIndex = newIndex
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-            }
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // Bottom Action Button: Continue
-        Button(
-            onClick = {
-                val rating = currentEmotion.level
-                try {
-                    PostHog.capture(
-                        "user_rated_app",
-                        properties = mapOf(
-                            "stars" to rating,
-                            "feeling" to currentEmotion.emoji
-                        )
-                    )
-                } catch (e: Throwable) {
-                    // Ignore analytics failure
-                }
-
-                if (rating <= 3) {
-                    // Ratings 1 to 3 -> Open Feedback screen
-                    onNavigateToFeedback()
-                } else {
-                    // Ratings 4 to 5 -> Open Google Play Store
-                    ToastUtil.show(context, context.getString(R.string.rating_submitted_thanks), Toast.LENGTH_SHORT)
-                    openPlayStore(context)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .shadow(8.dp, RoundedCornerShape(16.dp), spotColor = PinkPrimary.copy(alpha = 0.4f)),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = PinkPrimary,
-                contentColor = Color.White
-            )
-        ) {
-            Text(
-                text = stringResource(R.string.continue_btn),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(28.dp))
-    }
-}
-
-/**
- * Convex curved arc dial with 5 feelings, gesture drag indicator and pointer.
- */
-@Composable
-private fun RadialArcDial(
-    emotions: List<RatingEmotion>,
-    selectedIndex: Int,
-    onIndexChanged: (Int) -> Unit
-) {
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    val isRtl = layoutDirection == LayoutDirection.Rtl
-    val scope = rememberCoroutineScope()
-    val animatedProgress = remember { Animatable(selectedIndex.toFloat()) }
+    // Default step index 4 = "5 stars" / "Pleasant" matching the reference HTML
+    var currentStep by remember { mutableIntStateOf(4) }
     var isDragging by remember { mutableStateOf(false) }
+    var isMegaAnimating by remember { mutableStateOf(false) }
+    var showMegaCurtain by remember { mutableStateOf(false) }
+    var stepPulseActive by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedIndex) {
-        if (!isDragging) {
-            animatedProgress.animateTo(
-                targetValue = selectedIndex.toFloat(),
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
-                )
-            )
+    val megaRotation = remember { Animatable(0f) }
+    val megaScale = remember { Animatable(1f) }
+
+    BackHandler(enabled = !isMegaAnimating) {
+        onBack()
+    }
+
+    val activeRating = RATING_STEPS[currentStep]
+
+    // Pulse briefly whenever step changes
+    LaunchedEffect(currentStep) {
+        if (!activeRating.isMegaStar) {
+            stepPulseActive = true
+            delay(200)
+            stepPulseActive = false
         }
     }
+
+    val starWrapperScale by animateFloatAsState(
+        targetValue = when {
+            isDragging -> 1.03f
+            stepPulseActive -> 1.038f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "StarWrapperScale"
+    )
+
+    val curtainAlpha by animateFloatAsState(
+        targetValue = if (showMegaCurtain) 1f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "MegaCurtainAlpha"
+    )
+
+    val starCountText = if (activeRating.stars == 1) {
+        stringResource(R.string.rate_clone_star_singular)
+    } else {
+        stringResource(R.string.rate_clone_stars_plural, activeRating.stars)
+    }
+    val moodText = stringResource(activeRating.labelRes)
 
     BoxWithConstraints(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(130.dp)
+            .fillMaxSize()
+            .background(CanvasBg)
+            .testTag("rate_app_screen")
     ) {
-        val widthPx = with(density) { maxWidth.toPx() }
-        val heightPx = with(density) { maxHeight.toPx() }
+        val screenWidth = maxWidth
+        val screenHeight = maxHeight
+        val isCompactWidth = screenWidth < 360.dp
+        val isCompactHeight = screenHeight < 640.dp
 
-        val marginPx = with(density) { 32.dp.toPx() }
-        val arcLeft = marginPx
-        val arcRight = widthPx - marginPx
-        val arcWidth = (arcRight - arcLeft).coerceAtLeast(1f)
-        val baseY = heightPx - with(density) { 26.dp.toPx() }
-        val arcHeight = with(density) { 42.dp.toPx() }
-
-        // Parabolic convex arc formula: y(t) = baseY - 4 * arcHeight * t * (1 - t)
-        fun getArcPoint(t: Float): Offset {
-            val clampedT = t.coerceIn(0f, 1f)
-            val x = arcLeft + clampedT * arcWidth
-            val y = baseY - 4f * arcHeight * clampedT * (1f - clampedT)
-            return Offset(x, y)
+        val starSize: Dp = when {
+            isCompactHeight -> 190.dp
+            isCompactWidth -> 215.dp
+            else -> 252.dp
         }
+        val titleSize = if (isCompactWidth) 22.sp else 26.sp
+        val subtitleSize = if (isCompactWidth) 12.5.sp else 13.5.sp
+        val moodSize = if (isCompactWidth) 19.sp else 22.sp
+        val horizontalPad = if (isCompactWidth) 18.dp else 24.dp
 
-        // Gesture detector across the dial area
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(arcLeft, arcRight, isRtl, widthPx) {
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = horizontalPad)
+                .padding(top = if (isCompactHeight) 8.dp else 14.dp, bottom = if (isCompactHeight) 20.dp else 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top Bar + Header
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    IconButton(
+                        onClick = { if (!isMegaAnimating) onBack() },
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(48.dp)
+                            .testTag("rate_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_icon),
+                            tint = InkColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 2.dp else 6.dp))
+
+                Text(
+                    text = stringResource(R.string.rate_app_title),
+                    fontSize = titleSize,
+                    lineHeight = (titleSize.value * 1.22f).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                    color = InkColor,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 10.dp))
+
+                Text(
+                    text = stringResource(R.string.rate_clone_subtitle),
+                    fontSize = subtitleSize,
+                    lineHeight = (subtitleSize.value * 1.45f).sp,
+                    color = MutedColor,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .widthIn(max = 280.dp)
+                        .padding(horizontal = 4.dp)
+                )
+            }
+
+            // Center Duo-Star Fluid Visualization + Star Count Pill
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(vertical = if (isCompactHeight) 14.dp else 20.dp)
+            ) {
+                DuoFluidStar(
+                    rating = activeRating,
+                    starSize = starSize,
+                    wrapperScale = if (isMegaAnimating) megaScale.value else starWrapperScale,
+                    megaRotation = if (isMegaAnimating) megaRotation.value else 0f,
+                    isMegaAnimating = isMegaAnimating,
+                    modifier = Modifier.zIndex(if (isMegaAnimating) 40f else 1f)
+                )
+
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 10.dp))
+
+                Surface(
+                    shape = CircleShape,
+                    color = TrackBg.copy(alpha = 0.85f),
+                    modifier = Modifier.testTag("rate_star_count_pill")
+                ) {
+                    Text(
+                        text = starCountText,
+                        fontSize = if (isCompactWidth) 12.sp else 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.15.sp,
+                        color = SubLabelMuted,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Bottom Controls: Animated Mood Label, Tactile Pill Slider, Submit Pill CTA
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+            ) {
+                AnimatedContent(
+                    targetState = moodText,
+                    transitionSpec = {
+                        (fadeIn(tween(240)) + slideInVertically(tween(240)) { 8 } + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
+                            .togetherWith(fadeOut(tween(120)))
+                    },
+                    label = "MoodLabelTransition"
+                ) { text ->
+                    Text(
+                        text = text,
+                        fontSize = moodSize,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                        color = InkColor,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rate_mood_label")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 16.dp else 22.dp))
+
+                TactilePillRatingSlider(
+                    steps = RATING_STEPS,
+                    selectedIndex = currentStep,
+                    enabled = !isMegaAnimating,
+                    onDraggingChange = { isDragging = it },
+                    onStepSelected = { newIndex ->
+                        if (newIndex != currentStep) {
+                            currentStep = newIndex
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.rate_clone_step_1),
+                        fontSize = if (isCompactWidth) 10.5.sp else 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = SubLabelMuted
+                    )
+                    Text(
+                        text = stringResource(R.string.rate_clone_extreme_right),
+                        fontSize = if (isCompactWidth) 10.5.sp else 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = SubLabelMuted
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 20.dp else 28.dp))
+
+                Button(
+                    onClick = {
+                        if (isMegaAnimating) return@Button
+                        val selected = RATING_STEPS[currentStep]
+                        try {
+                            PostHog.capture(
+                                "user_rated_app",
+                                properties = mapOf(
+                                    "stars" to selected.stars,
+                                    "step_index" to currentStep,
+                                    "is_mega_star" to selected.isMegaStar
+                                )
+                            )
+                        } catch (_: Throwable) {
+                        }
+
+                        when {
+                            selected.stars <= 3 -> {
+                                // 1 to 3 stars -> Feedback screen
+                                onNavigateToFeedback()
+                            }
+                            selected.isMegaStar -> {
+                                // Step 6 ("Bingo! Very pleasant"): Mega finale spin + green curtain -> Play Store
+                                isMegaAnimating = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch {
+                                    launch {
+                                        megaRotation.snapTo(0f)
+                                        megaRotation.animateTo(
+                                            targetValue = 540f,
+                                            animationSpec = keyframes {
+                                                durationMillis = 1250
+                                                190f at 440 using FastOutSlowInEasing
+                                                540f at 1250 using FastOutSlowInEasing
+                                            }
+                                        )
+                                    }
+                                    launch {
+                                        megaScale.snapTo(1f)
+                                        megaScale.animateTo(
+                                            targetValue = 7.5f,
+                                            animationSpec = keyframes {
+                                                durationMillis = 1250
+                                                1.22f at 440 using FastOutSlowInEasing
+                                                7.5f at 1250 using FastOutSlowInEasing
+                                            }
+                                        )
+                                    }
+                                    delay(900)
+                                    showMegaCurtain = true
+                                    delay(300)
+                                    openPlayStore(context)
+                                    delay(500)
+                                    showMegaCurtain = false
+                                    isMegaAnimating = false
+                                    megaRotation.snapTo(0f)
+                                    megaScale.snapTo(1f)
+                                }
+                            }
+                            else -> {
+                                // 4 or 5 stars -> Play Store
+                                ToastUtil.show(
+                                    context,
+                                    context.getString(R.string.rating_submitted_thanks),
+                                    Toast.LENGTH_SHORT
+                                )
+                                openPlayStore(context)
+                            }
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1C1C1C),
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isCompactHeight) 50.dp else 54.dp)
+                        .shadow(10.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.22f))
+                        .testTag("rate_submit_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.rate_clone_submit),
+                        fontSize = if (isCompactWidth) 14.5.sp else 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.15).sp
+                    )
+                }
+            }
+        }
+
+        // Full-Screen Emerald Curtain for the Mega 5-Star Finale
+        if (curtainAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(50f)
+                    .alpha(curtainAlpha)
+                    .background(MegaGreen)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DuoFluidStar(
+    rating: StarRatingStep,
+    starSize: Dp,
+    wrapperScale: Float,
+    megaRotation: Float,
+    isMegaAnimating: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val transitionSpec = tween<Color>(durationMillis = 420, easing = FastOutSlowInEasing)
+    val pCore by animateColorAsState(rating.core, transitionSpec, label = "pCore")
+    val pMid by animateColorAsState(rating.mid, transitionSpec, label = "pMid")
+    val pEdge by animateColorAsState(rating.edge, transitionSpec, label = "pEdge")
+    val sCore by animateColorAsState(rating.secCore, transitionSpec, label = "sCore")
+    val sMid by animateColorAsState(rating.secMid, transitionSpec, label = "sMid")
+    val sEdge by animateColorAsState(rating.secEdge, transitionSpec, label = "sEdge")
+    val shadowCol by animateColorAsState(rating.shadowColor, transitionSpec, label = "shadow")
+    val lobeRatio by animateFloatAsState(
+        targetValue = rating.lobeRatio,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "lobeRatio"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "StarAmbientFloat")
+    val primaryFloatRot by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "primaryFloatRot"
+    )
+    val primaryFloatScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "primaryFloatScale"
+    )
+    val secondaryFloatRot by infiniteTransition.animateFloat(
+        initialValue = 18f,
+        targetValue = 10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "secondaryFloatRot"
+    )
+    val secondaryFloatScale by infiniteTransition.animateFloat(
+        initialValue = 1.04f,
+        targetValue = 0.98f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "secondaryFloatScale"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(starSize)
+            .graphicsLayer {
+                scaleX = wrapperScale
+                scaleY = wrapperScale
+                rotationZ = megaRotation
+            }
+    ) {
+        // Soft ambient radial aura behind star
+        Box(
+            modifier = Modifier
+                .fillMaxSize(0.84f)
+                .blur(26.dp)
+                .alpha(0.36f)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(pMid, Color.Transparent)
+                    )
+                )
+        )
+
+        // Subtle drop-shadow under primary star
+        Box(
+            modifier = Modifier
+                .fillMaxSize(0.72f)
+                .offset(y = 12.dp)
+                .blur(22.dp)
+                .alpha(0.24f)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(shadowCol, Color.Transparent)
+                    )
+                )
+        )
+
+        // Secondary Stacked Halo Star Layer (feathered & counter-rotating)
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(2.5.dp)
+                .graphicsLayer {
+                    if (!isMegaAnimating) {
+                        rotationZ = secondaryFloatRot
+                        scaleX = secondaryFloatScale
+                        scaleY = secondaryFloatScale
+                    }
+                }
+        ) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val outerR = size.minDimension * 0.386f
+            val innerR = size.minDimension * 0.38f * lobeRatio + size.minDimension * 0.02f
+            val backPath = generateOrganicStarPath(
+                cx = cx,
+                cy = cy,
+                outerRadius = outerR,
+                innerRadius = innerR,
+                points = 5,
+                rotationOffset = (-PI / 2.0).toFloat() + 0.34f
+            )
+            drawPath(
+                path = backPath,
+                brush = Brush.radialGradient(
+                    0.0f to sCore.copy(alpha = 0.70f),
+                    0.65f to sMid.copy(alpha = 0.48f),
+                    1.0f to sEdge.copy(alpha = 0.25f),
+                    center = Offset(cx, cy),
+                    radius = outerR * 1.15f
+                )
+            )
+        }
+
+        // Primary Foreground Fluid Star Layer
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (!isMegaAnimating) {
+                        rotationZ = primaryFloatRot
+                        scaleX = primaryFloatScale
+                        scaleY = primaryFloatScale
+                    }
+                }
+        ) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val outerR = size.minDimension * 0.38f
+            val innerR = outerR * lobeRatio
+            val frontPath = generateOrganicStarPath(
+                cx = cx,
+                cy = cy,
+                outerRadius = outerR,
+                innerRadius = innerR,
+                points = 5,
+                rotationOffset = (-PI / 2.0).toFloat()
+            )
+            drawPath(
+                path = frontPath,
+                brush = Brush.radialGradient(
+                    0.0f to pCore,
+                    0.58f to pMid,
+                    1.0f to pEdge.copy(alpha = 0.92f),
+                    center = Offset(size.width * 0.47f, size.height * 0.55f),
+                    radius = outerR * 1.18f
+                )
+            )
+        }
+    }
+}
+
+private fun generateOrganicStarPath(
+    cx: Float,
+    cy: Float,
+    outerRadius: Float,
+    innerRadius: Float,
+    points: Int = 5,
+    rotationOffset: Float = (-PI / 2.0).toFloat()
+): Path {
+    val totalSteps = 180
+    val path = Path()
+    for (i in 0..totalSteps) {
+        val theta = (i.toFloat() / totalSteps) * (2f * PI.toFloat())
+        val wave = cos(points * theta)
+        val r = innerRadius + (outerRadius - innerRadius) * (0.5f + 0.5f * wave)
+        val angle = theta + rotationOffset
+        val x = cx + r * cos(angle)
+        val y = cy + r * sin(angle)
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
+@Composable
+private fun TactilePillRatingSlider(
+    steps: List<StarRatingStep>,
+    selectedIndex: Int,
+    enabled: Boolean,
+    onDraggingChange: (Boolean) -> Unit,
+    onStepSelected: (Int) -> Unit
+) {
+    val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberCoroutineScope()
+
+    val animatedProgress = remember { Animatable(selectedIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedIndex) {
+        if (!dragging) {
+            animatedProgress.animateTo(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = 0.62f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    val activeStep = steps[animatedProgress.value.roundToInt().coerceIn(0, steps.lastIndex)]
+    val sliderStartColor by animateColorAsState(
+        targetValue = activeStep.sliderStart,
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
+        label = "sliderStart"
+    )
+    val sliderEndColor by animateColorAsState(
+        targetValue = activeStep.sliderEnd,
+        animationSpec = tween(350, easing = FastOutSlowInEasing),
+        label = "sliderEnd"
+    )
+
+    val thumbScale by animateFloatAsState(
+        targetValue = if (dragging) 1.08f else 1f,
+        animationSpec = tween(150),
+        label = "thumbScale"
+    )
+
+    // 48dp minimum touch wrapper surrounding the 34dp visual pill track for accessibility
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("rate_tactile_slider")
+    ) {
+        val trackWidthPx = with(density) { maxWidth.toPx() }
+        val trackHeight = 34.dp
+        val paddingPx = with(density) { 3.dp.toPx() }
+        val thumbSize = 28.dp
+        val thumbRadiusPx = with(density) { (thumbSize / 2).toPx() }
+        val usableTravel = (trackWidthPx - (paddingPx * 2f) - (thumbRadiusPx * 2f)).coerceAtLeast(1f)
+
+        val currentProgress = animatedProgress.value.coerceIn(0f, steps.lastIndex.toFloat())
+        val ratio = currentProgress / steps.lastIndex.toFloat()
+        val thumbCenterPx = paddingPx + thumbRadiusPx + (ratio * usableTravel)
+        val fillWidthPx = (thumbCenterPx + thumbRadiusPx - paddingPx).coerceAtLeast(thumbRadiusPx * 2f)
+        val fillWidthDp = with(density) { fillWidthPx.toDp() }
+        val thumbOffsetX = with(density) { (thumbCenterPx - thumbRadiusPx).roundToInt() }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .clip(CircleShape)
+                .background(TrackBg)
+                .pointerInput(enabled, trackWidthPx, usableTravel, isRtl) {
+                    if (!enabled) return@pointerInput
                     detectTapGestures { offset ->
-                        val logicalX = if (isRtl) widthPx - offset.x else offset.x
-                        val t = ((logicalX - arcLeft) / arcWidth).coerceIn(0f, 1f)
-                        val targetIdx = (t * (emotions.size - 1)).roundToInt()
-                        onIndexChanged(targetIdx)
+                        val logicalX = if (isRtl) trackWidthPx - offset.x else offset.x
+                        val rel = ((logicalX - paddingPx - thumbRadiusPx) / usableTravel).coerceIn(0f, 1f)
+                        val targetIdx = (rel * steps.lastIndex).roundToInt().coerceIn(0, steps.lastIndex)
+                        onStepSelected(targetIdx)
                         scope.launch {
                             animatedProgress.animateTo(
                                 targetValue = targetIdx.toFloat(),
                                 animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessLow
+                                    dampingRatio = 0.62f,
+                                    stiffness = Spring.StiffnessMediumLow
                                 )
                             )
                         }
                     }
                 }
-                .pointerInput(arcLeft, arcRight, isRtl, widthPx) {
+                .pointerInput(enabled, trackWidthPx, usableTravel, isRtl) {
+                    if (!enabled) return@pointerInput
                     detectDragGestures(
-                        onDragStart = {
-                            isDragging = true
+                        onDragStart = { offset ->
+                            dragging = true
+                            onDraggingChange(true)
+                            val logicalX = if (isRtl) trackWidthPx - offset.x else offset.x
+                            val rel = ((logicalX - paddingPx - thumbRadiusPx) / usableTravel).coerceIn(0f, 1f)
+                            val raw = rel * steps.lastIndex
+                            scope.launch { animatedProgress.snapTo(raw) }
+                            onStepSelected(raw.roundToInt().coerceIn(0, steps.lastIndex))
                         },
                         onDragEnd = {
-                            isDragging = false
-                            val targetIdx = animatedProgress.value.roundToInt().coerceIn(0, emotions.size - 1)
-                            onIndexChanged(targetIdx)
+                            dragging = false
+                            onDraggingChange(false)
+                            val targetIdx = animatedProgress.value.roundToInt().coerceIn(0, steps.lastIndex)
+                            onStepSelected(targetIdx)
                             scope.launch {
                                 animatedProgress.animateTo(
                                     targetValue = targetIdx.toFloat(),
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessLow
+                                        dampingRatio = 0.62f,
+                                        stiffness = Spring.StiffnessMediumLow
                                     )
                                 )
                             }
                         },
                         onDragCancel = {
-                            isDragging = false
-                            val targetIdx = animatedProgress.value.roundToInt().coerceIn(0, emotions.size - 1)
+                            dragging = false
+                            onDraggingChange(false)
+                            val targetIdx = animatedProgress.value.roundToInt().coerceIn(0, steps.lastIndex)
                             scope.launch {
                                 animatedProgress.animateTo(targetIdx.toFloat())
                             }
                         },
                         onDrag = { change, _ ->
                             change.consume()
-                            val logicalX = if (isRtl) widthPx - change.position.x else change.position.x
-                            val t = ((logicalX - arcLeft) / arcWidth).coerceIn(0f, 1f)
-                            val rawProgress = t * (emotions.size - 1)
-                            scope.launch {
-                                animatedProgress.snapTo(rawProgress)
-                            }
-                            val targetIdx = rawProgress.roundToInt().coerceIn(0, emotions.size - 1)
-                            onIndexChanged(targetIdx)
+                            val logicalX = if (isRtl) trackWidthPx - change.position.x else change.position.x
+                            val rel = ((logicalX - paddingPx - thumbRadiusPx) / usableTravel).coerceIn(0f, 1f)
+                            val raw = rel * steps.lastIndex
+                            scope.launch { animatedProgress.snapTo(raw) }
+                            onStepSelected(raw.roundToInt().coerceIn(0, steps.lastIndex))
                         }
                     )
                 }
         ) {
-            // Draw background curved arc and station dots
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val path = Path()
-                val steps = 60
-                for (s in 0..steps) {
-                    val t = s.toFloat() / steps
-                    val pt = getArcPoint(t)
-                    val drawX = if (isRtl) widthPx - pt.x else pt.x
-                    if (s == 0) path.moveTo(drawX, pt.y) else path.lineTo(drawX, pt.y)
-                }
-
-                // Thick soft purple arc background
-                drawPath(
-                    path = path,
-                    color = Color(0xFFE0E7FE),
-                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                )
-
-                // Station nodes on the curve
-                for (i in emotions.indices) {
-                    val t = i.toFloat() / (emotions.size - 1)
-                    val pt = getArcPoint(t)
-                    val drawX = if (isRtl) widthPx - pt.x else pt.x
-                    val isSelected = i == selectedIndex
-                    
-                    // Outer dot
-                    drawCircle(
-                        color = if (isSelected) Color(0xFF6366F1) else Color(0xFFCBD5E1),
-                        radius = if (isSelected) 6.dp.toPx() else 4.dp.toPx(),
-                        center = Offset(drawX, pt.y)
-                    )
-                    // Inner white dot
-                    drawCircle(
-                        color = Color.White,
-                        radius = if (isSelected) 3.dp.toPx() else 2.dp.toPx(),
-                        center = Offset(drawX, pt.y)
-                    )
-                }
-            }
-
-            // Emotion station preview pills above each node
-            for (i in emotions.indices) {
-                val t = i.toFloat() / (emotions.size - 1)
-                val pt = getArcPoint(t)
-                val isSelected = i == selectedIndex
-
-                val nodeXOffset = with(density) { (pt.x).toDp() - 28.dp }
-                val nodeYOffset = with(density) { (pt.y).toDp() - 56.dp }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .offset(x = nodeXOffset, y = nodeYOffset)
-                        .width(56.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onIndexChanged(i)
-                        }
-                ) {
-                    // Small emoji with slight bounce when selected
-                    Text(
-                        text = emotions[i].emoji,
-                        fontSize = if (isSelected) 26.sp else 18.sp
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${emotions[i].level}",
-                        fontSize = if (isSelected) 12.sp else 11.sp,
-                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                        color = if (isSelected) NavyDark else TextLight
-                    )
-                }
-            }
-
-            // The Indicator Knob with Upward Pointer (matching screenshot)
-            val currentT = (animatedProgress.value / (emotions.size - 1)).coerceIn(0f, 1f)
-            val thumbPt = getArcPoint(currentT)
-            val thumbXOffset = with(density) { thumbPt.x.toDp() - 14.dp }
-            val thumbYOffset = with(density) { thumbPt.y.toDp() - 14.dp }
-
+            // Active Gradient Pill Fill with subtle inner glossy top highlight
             Box(
                 modifier = Modifier
-                    .offset(x = thumbXOffset, y = thumbYOffset)
-                    .size(28.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                // Upward Pointer (inverted triangle matching screenshot)
-                Canvas(
-                    modifier = Modifier
-                        .size(10.dp, 8.dp)
-                        .offset(y = (-15).dp)
-                ) {
-                    val pointerPath = Path().apply {
-                        moveTo(0f, size.height)
-                        lineTo(size.width, size.height)
-                        lineTo(size.width / 2f, 0f)
-                        close()
-                    }
-                    drawPath(
-                        path = pointerPath,
-                        color = Color(0xFF6366F1)
+                    .align(Alignment.CenterStart)
+                    .padding(start = 3.dp)
+                    .widthIn(min = 28.dp)
+                    .size(width = fillWidthDp, height = 28.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(sliderStartColor, sliderEndColor)
+                        )
                     )
-                }
-
-                // Glowing Thumb Circle
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .shadow(4.dp, CircleShape, spotColor = Color(0xFF6366F1))
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .height(6.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF6366F1))
-                        .border(3.dp, Color.White, CircleShape)
+                        .background(Color.White.copy(alpha = 0.25f))
+                        .align(Alignment.TopCenter)
+                )
+            }
+
+            // 6 Discrete Track Step Dots
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cy = size.height / 2f
+                val dotRadius = 1.75.dp.toPx()
+                for (i in steps.indices) {
+                    val stepRatio = i.toFloat() / steps.lastIndex.toFloat()
+                    val dotX = paddingPx + thumbRadiusPx + (stepRatio * usableTravel)
+                    val drawX = if (isRtl) size.width - dotX else dotX
+                    val dotColor = when {
+                        i < currentProgress - 0.15f -> Color.Black.copy(alpha = 0.18f)
+                        i > currentProgress + 0.15f -> Color(0xFFD5D4D2)
+                        else -> Color.Transparent
+                    }
+                    if (dotColor != Color.Transparent) {
+                        drawCircle(
+                            color = dotColor,
+                            radius = dotRadius,
+                            center = Offset(drawX, cy)
+                        )
+                    }
+                }
+            }
+
+            // Circular White Thumb with inner dot
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset { IntOffset(thumbOffsetX, 0) }
+                    .size(thumbSize)
+                    .graphicsLayer {
+                        scaleX = thumbScale
+                        scaleY = thumbScale
+                    }
+                    .shadow(6.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.18f))
+                    .clip(CircleShape)
+                    .background(Color.White)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(3.5.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFD6D4D0))
                 )
             }
         }
@@ -604,16 +971,24 @@ private fun openPlayStore(context: Context) {
     val packageName = context.packageName
     try {
         val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NO_HISTORY or
+                    Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+                    Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                    Intent.FLAG_ACTIVITY_NEW_TASK
+            )
         }
         context.startActivity(marketIntent)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         try {
-            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName")).apply {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
+            ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(webIntent)
-        } catch (ex: Exception) {
+        } catch (_: Exception) {
             ToastUtil.show(context, context.getString(R.string.could_not_open_playstore), Toast.LENGTH_SHORT)
         }
     }

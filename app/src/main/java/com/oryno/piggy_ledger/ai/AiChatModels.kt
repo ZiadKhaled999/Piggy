@@ -12,7 +12,22 @@ data class SovereignAiResponse(
     @SerialName("thinking_process") val thinkingProcess: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("current_archetype") val currentArchetype: String = "",
     @SerialName("archetype_rationale") val archetypeRationale: String = "",
-    @SerialName("ui_blocks") val uiBlocks: List<UiBlock> = emptyList()
+    @SerialName("ui_blocks") val uiBlocks: List<UiBlock> = emptyList(),
+    @SerialName("completed_steps") val completedSteps: List<String> = emptyList()
+)
+
+sealed interface AssistantStatus {
+    data object Idle : AssistantStatus
+    data object Thinking : AssistantStatus
+    data class RunningTool(val label: String) : AssistantStatus
+    data object Streaming : AssistantStatus
+}
+
+data class ChatUiState(
+    val status: AssistantStatus = AssistantStatus.Idle,
+    val streamingText: String = "",
+    val completedSteps: List<String> = emptyList(),
+    val activeConversationId: String = ""
 )
 
 @Serializable

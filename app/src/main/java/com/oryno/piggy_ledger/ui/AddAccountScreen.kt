@@ -2,6 +2,8 @@ package com.oryno.piggy_ledger.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -37,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
@@ -94,6 +98,10 @@ fun AddAccountScreen(
     var selectedIconName by remember { mutableStateOf("AccountBalance") }
     var userCustomizedColor by remember { mutableStateOf(false) }
 
+    // Alert Tracking Channel
+    var trackingChannel by remember { mutableStateOf(AccountTrackingChannel.SMS) }
+    var showNotificationAccessPrompt by remember { mutableStateOf(false) }
+
     // Automation: Linked App Notifications & Custom Keywords
     var linkedNotificationPackage by remember { mutableStateOf<String?>(null) }
     var linkedNotificationAppLabel by remember { mutableStateOf<String?>(null) }
@@ -105,12 +113,18 @@ fun AddAccountScreen(
 
     val accounts by viewModel.allAccounts.collectAsState()
 
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        // SMS permission updated
+    }
+
     LaunchedEffect(type, provider, name, currentStep) {
         if (type == AccountType.CASH) {
             linkedNotificationPackage = null
             linkedNotificationAppLabel = null
             isAutoSuggestedApp = false
-        } else if (currentStep == 4 || provider.isNotBlank()) {
+        } else if (currentStep == 5 || currentStep == 2 || provider.isNotBlank()) {
             val loaded = withContext(Dispatchers.IO) {
                 loadInstalledApps(context, provider.ifBlank { name })
             }
@@ -127,13 +141,19 @@ fun AddAccountScreen(
         }
     }
 
+    val isCash = type == AccountType.CASH
+
+    val navigateBack: () -> Unit = {
+        when {
+            currentStep == 3 && isCash -> currentStep = 0
+            currentStep > 0 -> currentStep--
+            else -> onBack()
+        }
+    }
+
     // Handle back stack navigation
     BackHandler {
-        if (currentStep > 0) {
-            currentStep--
-        } else {
-            onBack()
-        }
+        navigateBack()
     }
 
     Scaffold(
@@ -149,12 +169,22 @@ fun AddAccountScreen(
                             fontSize = 19.sp
                         )
                         Text(
-                            text = when (currentStep) {
-                                0 -> "Step 1 of 5: Account Type"
-                                1 -> "Step 2 of 5: Provider & Brand"
-                                2 -> "Step 3 of 5: Details & Theme"
-                                3 -> "Step 4 of 5: Currency & Balance"
-                                else -> "Step 5 of 5: Automation & Save"
+                            text = if (isCash) {
+                                when (currentStep) {
+                                    0 -> stringResource(R.string.account_step_type_cash)
+                                    3 -> stringResource(R.string.account_step_details_cash)
+                                    4 -> stringResource(R.string.account_step_balance_cash)
+                                    else -> stringResource(R.string.account_step_save_cash)
+                                }
+                            } else {
+                                when (currentStep) {
+                                    0 -> stringResource(R.string.account_step_1_of_6)
+                                    1 -> stringResource(R.string.account_step_2_of_6)
+                                    2 -> stringResource(R.string.account_step_3_of_6)
+                                    3 -> stringResource(R.string.account_step_4_of_6)
+                                    4 -> stringResource(R.string.account_step_5_of_6)
+                                    else -> stringResource(R.string.account_step_6_of_6)
+                                }
                             },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -163,12 +193,7 @@ fun AddAccountScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            if (currentStep > 0) currentStep--
-                            else onBack()
-                        }
-                    ) {
+                    IconButton(onClick = navigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
@@ -185,9 +210,20 @@ fun AddAccountScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            val progressFraction = if (isCash) {
+                when (currentStep) {
+                    0 -> 0.25f
+                    3 -> 0.50f
+                    4 -> 0.75f
+                    else -> 1.0f
+                }
+            } else {
+                ((currentStep + 1) / 6f)
+            }
+
             // STEP PROGRESS INDICATOR
             LinearProgressIndicator(
-                progress = { ((currentStep + 1) / 5f) },
+                progress = { progressFraction },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(4.dp),
@@ -225,6 +261,11 @@ fun AddAccountScreen(
                             linkedNotificationPackage = null
                             linkedNotificationAppLabel = null
                             isAutoSuggestedApp = false
+                            if (selected == AccountType.CASH) {
+                                trackingChannel = AccountTrackingChannel.NONE
+                            } else {
+                                trackingChannel = AccountTrackingChannel.SMS
+                            }
                             if (!userCustomizedColor) {
                                 selectedColorHex = when (selected) {
                                     AccountType.BANK -> "#1E3A8A"
@@ -247,7 +288,7 @@ fun AddAccountScreen(
                         },
                         onNext = {
                             if (type == AccountType.CASH) {
-                                currentStep = 2 // Skip provider slide for physical cash
+                                currentStep = 3 // Skip provider and alert channel slides for physical cash
                             } else {
                                 currentStep = 1
                             }
@@ -278,7 +319,47 @@ fun AddAccountScreen(
                         }
                     )
 
-                    2 -> Slide2NameAndCustomization(
+                    2 -> SlideMessageChannel(
+                        accountType = type,
+                        provider = provider.ifBlank { name },
+                        logoUrl = logoUrl,
+                        selectedChannel = trackingChannel,
+                        onChannelSelected = { selected ->
+                            trackingChannel = selected
+                            if (selected == AccountTrackingChannel.SMS) {
+                                userManuallyPickedApp = true
+                                linkedNotificationPackage = null
+                                linkedNotificationAppLabel = null
+                                isAutoSuggestedApp = false
+                                if (!PermissionUtils.hasSmsPermission(context)) {
+                                    smsPermissionLauncher.launch(
+                                        arrayOf(
+                                            android.Manifest.permission.RECEIVE_SMS,
+                                            android.Manifest.permission.READ_SMS
+                                        )
+                                    )
+                                }
+                            } else if (selected == AccountTrackingChannel.NOTIFICATION) {
+                                if (!isListenerAccessGranted(context)) {
+                                    showNotificationAccessPrompt = true
+                                } else {
+                                    showAppPickerSheet = true
+                                }
+                            }
+                        },
+                        linkedPackage = linkedNotificationPackage,
+                        linkedAppLabel = linkedNotificationAppLabel,
+                        onOpenAppPicker = {
+                            if (!isListenerAccessGranted(context)) {
+                                showNotificationAccessPrompt = true
+                            } else {
+                                showAppPickerSheet = true
+                            }
+                        },
+                        onNext = { currentStep = 3 }
+                    )
+
+                    3 -> Slide2NameAndCustomization(
                         name = name,
                         onNameChange = { name = it },
                         accountLabel = accountLabel,
@@ -293,10 +374,10 @@ fun AddAccountScreen(
                         provider = provider,
                         accountType = type,
                         logoUrl = logoUrl,
-                        onNext = { currentStep = 3 }
+                        onNext = { currentStep = 4 }
                     )
 
-                    3 -> Slide3CurrencyAndBalance(
+                    4 -> Slide3CurrencyAndBalance(
                         currency = currency,
                         onCurrencySelected = { currency = it },
                         accountType = type,
@@ -308,10 +389,10 @@ fun AddAccountScreen(
                         onAvailableCreditChange = { availableCredit = it },
                         paymentDueDay = paymentDueDay,
                         onPaymentDueDayChange = { paymentDueDay = it },
-                        onNext = { currentStep = 4 }
+                        onNext = { currentStep = 5 }
                     )
 
-                    4 -> Slide4AutomationAndReview(
+                    5 -> Slide4AutomationAndReview(
                         name = name,
                         accountLabel = accountLabel,
                         accountType = type,
@@ -330,6 +411,7 @@ fun AddAccountScreen(
                         onInstaPayFeeChange = { instaPayFee = it },
                         excludeFromAll = excludeFromAll,
                         onExcludeFromAllChange = { excludeFromAll = it },
+                        trackingChannel = trackingChannel,
                         linkedNotificationPackage = linkedNotificationPackage,
                         linkedNotificationAppLabel = linkedNotificationAppLabel,
                         isAutoSuggestedApp = isAutoSuggestedApp,
@@ -368,6 +450,12 @@ fun AddAccountScreen(
                                     .map { it.trim() }
                                     .filter { it.isNotEmpty() }
 
+                                val finalLinkedPackage = if (type != AccountType.CASH && trackingChannel == AccountTrackingChannel.NOTIFICATION) {
+                                    linkedNotificationPackage
+                                } else {
+                                    null
+                                }
+
                                 viewModel.addAccount(
                                     account = Account(
                                         name = name.trim(),
@@ -387,7 +475,7 @@ fun AddAccountScreen(
                                         insta_pay_fee = instaPayFee,
                                         label = accountLabel.takeIf { it.isNotBlank() }
                                     ),
-                                    linkedNotificationPackage = if (type != AccountType.CASH) linkedNotificationPackage else null,
+                                    linkedNotificationPackage = finalLinkedPackage,
                                     customKeywords = parsedKeywords
                                 )
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(
@@ -408,6 +496,17 @@ fun AddAccountScreen(
                 }
             }
         }
+    }
+
+    if (showNotificationAccessPrompt) {
+        NotificationAccessPromptBottomSheet(
+            providerName = provider.ifBlank { name }.ifBlank { "your provider" },
+            onAccessGranted = {
+                showNotificationAccessPrompt = false
+                showAppPickerSheet = true
+            },
+            onDismiss = { showNotificationAccessPrompt = false }
+        )
     }
 
     if (showAppPickerSheet) {
@@ -634,193 +733,224 @@ fun Slide1ProviderSelection(
         (it.name.contains(searchQuery, ignoreCase = true) || it.domain.contains(searchQuery, ignoreCase = true) || it.region.contains(searchQuery, ignoreCase = true))
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = if (accountType == AccountType.WALLET) "SELECT WALLET PROVIDER" else "SELECT BANK / ISSUER",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF94A3B8),
-            letterSpacing = 1.2.sp
-        )
-        Text(
-            text = "Official logos are verified online and cached automatically",
-            fontSize = 13.sp,
-            color = TextLight,
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactWidth = maxWidth < 360.dp
+        val horizontalPadding = if (isCompactWidth) 14.dp else 20.dp
 
-        // Search Bar
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text(if (accountType == AccountType.WALLET) "Search e-wallet..." else "Search bank (e.g. CIB, NBE, Misr)...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF94A3B8)) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedBorderColor = PinkPrimary,
-                unfocusedBorderColor = Color(0xFFE2E8F0)
-            ),
-            singleLine = true
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Region Filter
-        Text(text = "Region", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-            items(regionOptions) { region ->
-                FilterChip(
-                    selected = selectedRegion == region,
-                    onClick = { selectedRegion = region },
-                    label = { Text(region, fontSize = 12.sp) }
-                )
-            }
-        }
-
-        // Category Filter
-        Text(text = "Type", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-            items(categoryOptions) { cat ->
-                FilterChip(
-                    selected = selectedCategory == cat,
-                    onClick = { selectedCategory = cat },
-                    label = { Text(cat, fontSize = 12.sp) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Providers List
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = horizontalPadding, vertical = 8.dp)
         ) {
-            items(filteredList) { prov ->
-                val localRes = getProviderDrawableRes(prov.name)
-                val logoUrl = if (localRes != null) null else buildLogoDevUrl(prov.domain)
-                val isSelected = selectedProvider == prov.name
-
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onProviderSelected(prov.name, prov.defaultColorHex, logoUrl) },
-                    color = Color.White,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) PinkPrimary else Color(0xFFE2E8F0)
-                    ),
-                    shadowElevation = if (isSelected) 2.dp else 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BrandLogo(
-                            provider = prov.name,
-                            accountType = accountType,
-                            iconColorHex = prov.defaultColorHex,
-                            logoUrl = logoUrl,
-                            modifier = Modifier.size(44.dp)
-                        )
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = prov.name,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = NavyDark
-                            )
-                            Text(
-                                text = prov.domain,
-                                fontSize = 12.sp,
-                                color = Color(0xFF94A3B8)
+            // Compact Modern Search Bar at the very top
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(
+                        text = if (accountType == AccountType.WALLET) "Search e-wallet..." else "Search bank (CIB, NBE, Misr)...",
+                        fontSize = if (isCompactWidth) 12.sp else 13.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear",
+                                tint = Color(0xFF94A3B8),
+                                modifier = Modifier.size(16.dp)
                             )
                         }
-
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = if (isSelected) PinkPrimary else Color(0xFFCBD5E1)
-                        )
                     }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("provider_search_input"),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = PinkPrimary,
+                    unfocusedBorderColor = Color(0xFFE2E8F0)
+                ),
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = if (isCompactWidth) 12.5.sp else 13.5.sp)
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Combined Single-Row Filter Chips (Region & Type)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(regionOptions) { region ->
+                    val isSel = selectedRegion == region
+                    FilterChip(
+                        selected = isSel,
+                        onClick = { selectedRegion = region },
+                        label = { Text(region, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                        modifier = Modifier.height(32.dp)
+                    )
+                }
+                items(categoryOptions.filter { it != "All" }) { cat ->
+                    val isSel = selectedCategory == cat
+                    FilterChip(
+                        selected = isSel,
+                        onClick = { selectedCategory = if (isSel) "All" else cat },
+                        label = { Text(cat, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
+                        modifier = Modifier.height(32.dp)
+                    )
                 }
             }
 
-            // Custom Provider / Other
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = "Can't find your institution?",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NavyDark
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Providers List takes maximum screen space
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(filteredList) { prov ->
+                    val localRes = getProviderDrawableRes(prov.name)
+                    val logoUrl = if (localRes != null) null else buildLogoDevUrl(prov.domain)
+                    val isSelected = selectedProvider == prov.name
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onProviderSelected(prov.name, prov.defaultColorHex, logoUrl) }
+                            .testTag("provider_item_${prov.name.take(10)}"),
+                        color = Color.White,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) PinkPrimary else Color(0xFFE2E8F0)
+                        ),
+                        shadowElevation = if (isSelected) 1.dp else 0.dp
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedTextField(
-                                value = customInput,
-                                onValueChange = { customInput = it },
-                                placeholder = { Text(stringResource(R.string.enter_custom_provider_name)) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PinkPrimary,
-                                    unfocusedBorderColor = Color(0xFFCBD5E1)
-                                )
+                            BrandLogo(
+                                provider = prov.name,
+                                accountType = accountType,
+                                iconColorHex = prov.defaultColorHex,
+                                logoUrl = logoUrl,
+                                modifier = Modifier.size(38.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Button(
-                                onClick = { onSkipOrCustom(customInput.trim()) },
-                                enabled = customInput.isNotBlank(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = prov.name,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (isCompactWidth) 13.5.sp else 14.5.sp,
+                                    color = NavyDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = prov.domain,
+                                    fontSize = if (isCompactWidth) 11.sp else 11.5.sp,
+                                    color = Color(0xFF94A3B8),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = if (isSelected) PinkPrimary else Color(0xFFCBD5E1),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Custom Provider / Other
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "Can't find your institution?",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NavyDark
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(stringResource(R.string.use_btn), fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    value = customInput,
+                                    onValueChange = { customInput = it },
+                                    placeholder = { Text(stringResource(R.string.enter_custom_provider_name), fontSize = 12.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PinkPrimary,
+                                        unfocusedBorderColor = Color(0xFFCBD5E1)
+                                    ),
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.5.sp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = { onSkipOrCustom(customInput.trim()) },
+                                    enabled = customInput.isNotBlank(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Text(stringResource(R.string.use_btn), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
                             }
                         }
                     }
                 }
+
+                // Skip button inside scrollable list
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { onSkipOrCustom("") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                    ) {
+                        Text(stringResource(R.string.skip_enter_custom_details), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = NavyDark)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Skip to next button
-        OutlinedButton(
-            onClick = { onSkipOrCustom("") },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-        ) {
-            Text(stringResource(R.string.skip_enter_custom_details), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NavyDark)
         }
     }
 }
@@ -843,214 +973,322 @@ fun Slide2NameAndCustomization(
     logoUrl: String?,
     onNext: () -> Unit
 ) {
-    val paletteColors = listOf(
+    var showColorPickerSheet by remember { mutableStateOf(false) }
+
+    val quickPresets = listOf(
         "#1E3A8A" to "Navy",
         "#3B82F6" to "Blue",
         "#8B5CF6" to "Purple",
-        "#0D9488" to "Teal",
         "#10B981" to "Emerald",
-        "#F59E0B" to "Amber",
         "#EA580C" to "Orange",
         "#E11D48" to "Rose",
-        "#EC4899" to "Pink",
-        "#0F172A" to "Slate",
-        "#4A154B" to "Plum",
-        "#005B41" to "Forest"
+        "#0F172A" to "Slate"
     )
 
-    val iconOptions = listOf(
-        "AccountBalance" to Icons.Default.AccountBalance,
-        "CreditCard" to Icons.Default.CreditCard,
-        "Payments" to Icons.Default.Payments,
-        "AccountBalanceWallet" to Icons.Default.AccountBalanceWallet,
-        "Savings" to Icons.Default.Savings,
-        "Star" to Icons.Default.Star,
-        "TrendingUp" to Icons.Default.TrendingUp,
-        "Home" to Icons.Default.Home
-    )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactWidth = maxWidth < 360.dp
+        val isCompactHeight = maxHeight < 640.dp
+        val horizontalPadding = if (isCompactWidth) 16.dp else 24.dp
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 12.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "NAME & CUSTOMIZATION",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF94A3B8),
-            letterSpacing = 1.2.sp
-        )
-        Text(
-            text = "Give your account a recognizable title & styling",
-            fontSize = 13.sp,
-            color = TextLight,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-        )
-
-        // Live Mini Card Preview
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp)),
-            color = try { Color(android.graphics.Color.parseColor(selectedColorHex)) } catch (e: Exception) { NavyDark },
-            shape = RoundedCornerShape(20.dp),
-            shadowElevation = 3.dp
+                .fillMaxSize()
+                .padding(horizontal = horizontalPadding, vertical = if (isCompactHeight) 8.dp else 12.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
+            Text(
+                text = "NAME & CUSTOMIZATION",
+                fontSize = if (isCompactWidth) 11.sp else 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF94A3B8),
+                letterSpacing = 1.2.sp
+            )
+            Text(
+                text = "Give your account a recognizable title & styling",
+                fontSize = if (isCompactWidth) 12.sp else 13.sp,
+                color = TextLight,
+                modifier = Modifier.padding(top = 2.dp, bottom = if (isCompactHeight) 10.dp else 16.dp),
+                textAlign = TextAlign.Center
+            )
+
+            // Live Card Preview (Interactive - Tap to change color)
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { showColorPickerSheet = true }
+                    .testTag("details_live_preview_card"),
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = 4.dp
             ) {
-                BrandLogo(
-                    provider = provider.ifBlank { name },
-                    accountType = accountType,
-                    iconColorHex = selectedColorHex,
-                    logoUrl = logoUrl,
-                    modifier = Modifier.size(46.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(getAccountGradient(selectedColorHex))
+                        .padding(if (isCompactWidth) 14.dp else 18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BrandLogo(
+                            provider = provider.ifBlank { name },
+                            accountType = accountType,
+                            iconColorHex = selectedColorHex,
+                            logoUrl = logoUrl,
+                            modifier = Modifier.size(if (isCompactWidth) 40.dp else 46.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = name.ifBlank { "Account Name" },
+                                fontSize = if (isCompactWidth) 16.sp else 18.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (accountLabel.isNotBlank()) {
+                                Text(
+                                    text = accountLabel,
+                                    fontSize = if (isCompactWidth) 11.5.sp else 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Subtle Tap to change indicator
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Palette,
+                                    contentDescription = "Change color",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 12.dp else 18.dp))
+
+            // Account Name Field
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    stringResource(R.string.account_name_required),
+                    fontSize = if (isCompactWidth) 12.sp else 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NavyDark
                 )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = onNameChange,
+                    placeholder = { Text(stringResource(R.string.account_name_hint), fontSize = if (isCompactWidth) 12.sp else 13.sp) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_name_input"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White,
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = Color(0xFFE2E8F0)
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = if (isCompactWidth) 13.sp else 14.sp)
+                )
+            }
 
-                Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 14.dp))
 
-                Column {
+            // Label / Nickname Field
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    stringResource(R.string.account_label_optional),
+                    fontSize = if (isCompactWidth) 12.sp else 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NavyDark
+                )
+                OutlinedTextField(
+                    value = accountLabel,
+                    onValueChange = onAccountLabelChange,
+                    placeholder = { Text(stringResource(R.string.account_label_hint), fontSize = if (isCompactWidth) 12.sp else 13.sp) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_label_input"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White,
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = Color(0xFFE2E8F0)
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = if (isCompactWidth) 13.sp else 14.sp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 14.dp else 18.dp))
+
+            // Brand Color Section with Quick Swatches + Custom Color Picker Button
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = name.ifBlank { "Account Name" },
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White
+                        stringResource(R.string.brand_color_label),
+                        fontSize = if (isCompactWidth) 12.sp else 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NavyDark
                     )
-                    if (accountLabel.isNotBlank()) {
+                    TextButton(
+                        onClick = { showColorPickerSheet = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("open_color_picker_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = null,
+                            tint = PinkPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = accountLabel,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.8f)
+                            text = "Color Picker",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PinkPrimary
                         )
                     }
                 }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
+                // Swatches Row + "Custom +" Button
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(quickPresets) { (hex, _) ->
+                        val color = parseHexColor(hex)
+                        val isSelected = selectedColorHex.equals(hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(if (isCompactWidth) 34.dp else 38.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .clickable { onColorSelected(hex) }
+                                .border(
+                                    width = if (isSelected) 3.dp else 1.dp,
+                                    color = if (isSelected) PinkPrimary else Color(0xFFCBD5E1),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
 
-        // Account Name Field
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(stringResource(R.string.account_name_required), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-            OutlinedTextField(
-                value = name,
-                onValueChange = onNameChange,
-                placeholder = { Text(stringResource(R.string.account_name_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    focusedBorderColor = PinkPrimary,
-                    unfocusedBorderColor = Color(0xFFE2E8F0)
-                )
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Label / Nickname Field
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(stringResource(R.string.account_label_optional), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-            OutlinedTextField(
-                value = accountLabel,
-                onValueChange = onAccountLabelChange,
-                placeholder = { Text(stringResource(R.string.account_label_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    focusedBorderColor = PinkPrimary,
-                    unfocusedBorderColor = Color(0xFFE2E8F0)
-                )
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Color Palette Picker
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(stringResource(R.string.brand_color_label), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                paletteColors.take(6).forEach { (hex, _) ->
-                    val color = Color(android.graphics.Color.parseColor(hex))
-                    val isSelected = selectedColorHex.equals(hex, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .clickable { onColorSelected(hex) }
-                            .border(if (isSelected) 3.dp else 0.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    // Custom Color Button in Row
+                    item {
+                        Surface(
+                            modifier = Modifier
+                                .height(if (isCompactWidth) 34.dp else 38.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { showColorPickerSheet = true }
+                                .testTag("custom_color_picker_chip"),
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFFF1F5F9),
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.sweepGradient(
+                                                listOf(
+                                                    Color.Red, Color.Yellow, Color.Green,
+                                                    Color.Cyan, Color.Blue, Color.Magenta, Color.Red
+                                                )
+                                            )
+                                        )
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Custom",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NavyDark
+                                )
+                            }
                         }
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 20.dp else 28.dp))
+
+            Button(
+                onClick = onNext,
+                enabled = name.isNotBlank(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isCompactHeight) 48.dp else 54.dp)
+                    .testTag("details_next_button"),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
             ) {
-                paletteColors.drop(6).forEach { (hex, _) ->
-                    val color = Color(android.graphics.Color.parseColor(hex))
-                    val isSelected = selectedColorHex.equals(hex, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .clickable { onColorSelected(hex) }
-                            .border(if (isSelected) 3.dp else 0.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
+                Text(
+                    stringResource(R.string.next_balance_currency),
+                    fontSize = if (isCompactWidth) 14.5.sp else 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White)
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(28.dp))
-
-        Button(
-            onClick = onNext,
-            enabled = name.isNotBlank(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-        ) {
-            Text(stringResource(R.string.next_balance_currency), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-        }
+    if (showColorPickerSheet) {
+        CardColorPickerBottomSheet(
+            account = null,
+            initialHexColor = selectedColorHex,
+            onDismiss = { showColorPickerSheet = false },
+            onSelectColor = { pickedHex ->
+                onColorSelected(pickedHex)
+                showColorPickerSheet = false
+            }
+        )
     }
 }
 
@@ -1416,6 +1654,7 @@ fun Slide4AutomationAndReview(
     onCustomKeywordsChange: (String) -> Unit,
     onOpenAppPicker: () -> Unit,
     onClearLinkedApp: () -> Unit,
+    trackingChannel: AccountTrackingChannel = AccountTrackingChannel.SMS,
     onCreateAccount: () -> Unit
 ) {
     val currencySym = getCurrencySymbol(currency)
@@ -1589,11 +1828,102 @@ fun Slide4AutomationAndReview(
                 }
 
                 if (accountType != AccountType.CASH) {
-                    NotificationAutomationSection(
-                        providerOrName = provider.ifBlank { name },
-                        customKeywords = customKeywordsInput,
-                        onCustomKeywordsChange = onCustomKeywordsChange
-                    )
+                    if (trackingChannel == AccountTrackingChannel.SMS) {
+                        // Custom SMS Sender Alert Keywords
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.custom_alert_keywords_label),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NavyDark
+                            )
+                            OutlinedTextField(
+                                value = customKeywordsInput,
+                                onValueChange = onCustomKeywordsChange,
+                                placeholder = {
+                                    val hintExample = provider.takeIf { it.isNotBlank() } ?: name.takeIf { it.isNotBlank() } ?: "CIB"
+                                    Text(stringResource(R.string.custom_alert_keywords_hint, hintExample))
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Tag,
+                                        contentDescription = null,
+                                        tint = TextLight,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("custom_keywords_input"),
+                                shape = RoundedCornerShape(12.dp),
+                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
+                            )
+                            Text(
+                                text = stringResource(R.string.custom_alert_keywords_desc),
+                                fontSize = 11.sp,
+                                color = TextLight
+                            )
+                        }
+                    } else {
+                        // Push Notifications: Linked app indicator & permission/keywords section
+                        if (!linkedNotificationPackage.isNullOrBlank()) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenAppPicker() }
+                                    .testTag("review_linked_app_card"),
+                                color = Color(0xFFF8FAFC),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AppPackageIcon(
+                                        packageName = linkedNotificationPackage,
+                                        contentDescription = linkedNotificationAppLabel,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.channel_notification_linked_app),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextLight
+                                        )
+                                        Text(
+                                            text = linkedNotificationAppLabel ?: linkedNotificationPackage,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NavyDark
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = onOpenAppPicker,
+                                        colors = ButtonDefaults.textButtonColors(contentColor = PinkPrimary)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.channel_notification_change_app),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        NotificationAutomationSection(
+                            providerOrName = provider.ifBlank { name },
+                            customKeywords = customKeywordsInput,
+                            onCustomKeywordsChange = onCustomKeywordsChange
+                        )
+                    }
 
                     HorizontalDivider(color = Color(0xFFF1F5F9))
                 }

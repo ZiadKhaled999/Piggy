@@ -212,7 +212,7 @@ fun WealthCommoditiesScreen(
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = "${String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue)} ${stringResource(R.string.currency_egp)}",
+                                text = String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue),
                                 fontSize = 28.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = NavyDark

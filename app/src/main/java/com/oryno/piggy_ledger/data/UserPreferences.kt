@@ -358,7 +358,13 @@ class UserPreferences(private val context: Context) {
         com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
     }
 
-    suspend fun saveAuthProfile(email: String = "", name: String = "", photoUrl: String = "", phone: String = "", birthDate: String = "") {
+    suspend fun saveAuthProfile(
+        email: String = "",
+        name: String = "",
+        photoUrl: String = "",
+        phone: String? = null,
+        birthDate: String? = null
+    ) {
         if (name.isNotBlank()) {
             saveLegacyUserNameSync(name)
         }
@@ -366,8 +372,12 @@ class UserPreferences(private val context: Context) {
             if (email.isNotBlank()) prefs[AUTH_USER_EMAIL] = email
             if (name.isNotBlank()) prefs[AUTH_USER_NAME] = name
             if (photoUrl.isNotBlank()) prefs[AUTH_USER_PHOTO_URL] = photoUrl
-            prefs[AUTH_USER_PHONE] = phone
-            prefs[AUTH_USER_BIRTH_DATE] = birthDate
+            if (phone != null) {
+                if (phone.isNotBlank()) prefs[AUTH_USER_PHONE] = phone else prefs.remove(AUTH_USER_PHONE)
+            }
+            if (birthDate != null) {
+                if (birthDate.isNotBlank()) prefs[AUTH_USER_BIRTH_DATE] = birthDate else prefs.remove(AUTH_USER_BIRTH_DATE)
+            }
         }
         syncPreferencesToDb()
         com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)

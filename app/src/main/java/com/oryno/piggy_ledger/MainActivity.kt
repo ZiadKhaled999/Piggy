@@ -212,6 +212,11 @@ class MainActivity : AppCompatActivity() {
     } catch (e: Exception) {
         android.util.Log.e("MainActivity", "Heatmap widget update failed", e)
     }
+    try {
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(this)
+    } catch (e: Exception) {
+        android.util.Log.e("MainActivity", "Financial rings widget update failed", e)
+    }
     
 
     val database = PiggyLedgerDatabase.getInstance(applicationContext)

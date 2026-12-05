@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -92,25 +91,6 @@ data class OnboardingPageData(
 @Composable
 fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?) -> Unit) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val screenWidth = configuration.screenWidthDp
-    val screenHeight = configuration.screenHeightDp
-    val scaleFactor = (screenWidth / 360f).coerceIn(0.75f, 1.2f)
-    val isSmallScreen = screenWidth < 380 || screenHeight < 720
-    
-    val titleFontSize = (24 * scaleFactor).coerceIn(18f, 26f).sp
-    val subtitleFontSize = (13.5f * scaleFactor).coerceIn(11.5f, 14.5f).sp
-    val cardTitleFontSize = (14.5f * scaleFactor).coerceIn(12f, 15f).sp
-    val cardDescFontSize = (11.5f * scaleFactor).coerceIn(10f, 12.5f).sp
-    val emojiBoxSize = (42 * scaleFactor).coerceIn(34f, 46f).dp
-    val emojiFontSize = (20 * scaleFactor).coerceIn(16f, 22f).sp
-    val buttonFontSize = (16 * scaleFactor).coerceIn(14f, 17f).sp
-    val backButtonFontSize = (14 * scaleFactor).coerceIn(12f, 15f).sp
-    val horizontalPadding = (16 * scaleFactor).coerceIn(12f, 20f).dp
-    val titleLineHeight = (30 * scaleFactor).coerceIn(22f, 32f).sp
-    val subtitleLineHeight = (18 * scaleFactor).coerceIn(15f, 20f).sp
-    val cardDescLineHeight = (14 * scaleFactor).coerceIn(12f, 16f).sp
-    val sectionSpacing = (14 * scaleFactor).coerceIn(8f, 16f).dp
 
     var currentPage by remember { mutableIntStateOf(0) }
     var selectedIntent by remember { mutableIntStateOf(-1) }
@@ -336,54 +316,91 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
         )
     )
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(if (currentPage in listOf(7, 11, 13)) Color(0xFFFFFAEE) else Color.White)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(
-                horizontal = if (currentPage in 8..10 || currentPage == 14) 4.dp else if (currentPage in listOf(7, 11, 13)) 0.dp else horizontalPadding,
-                vertical = if (currentPage in 8..10 || currentPage in listOf(7, 11, 13)) 0.dp else (if (isSmallScreen) 12.dp else 16.dp)
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .testTag("onboarding_screen")
     ) {
-        // Upper Content with Crossfade Page Transition
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            Crossfade(
-                targetState = currentPage,
-                label = "onboarding_page_fade"
-            ) { pageIndex ->
-                if (pageIndex == 3) {
-                    // SMS / MESSAGES PERMISSION SLIDE - Phone Mockup matching reference design
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 4.dp else 12.dp))
+        val widthScale = (maxWidth / 380.dp).coerceIn(0.75f, 1.15f)
+        val heightScale = (maxHeight / 760.dp).coerceIn(0.68f, 1.10f)
+        val scaleFactor = minOf(widthScale, heightScale)
+        val isSmallScreen = maxWidth < 380.dp || maxHeight < 720.dp
+        val isVeryCompact = maxWidth < 335.dp || maxHeight < 580.dp
 
-                        // Phone Frame with Messages Interface
-                        Box(
+        val titleFontSize = (24f * scaleFactor).coerceIn(17.5f, 26f).sp
+        val subtitleFontSize = (13.8f * scaleFactor).coerceIn(11f, 14.5f).sp
+        val cardTitleFontSize = (14.5f * scaleFactor).coerceIn(12f, 15.5f).sp
+        val cardDescFontSize = (11.5f * scaleFactor).coerceIn(10f, 12.5f).sp
+        val emojiBoxSize = (42f * scaleFactor).coerceIn(32f, 46f).dp
+        val emojiFontSize = (20f * scaleFactor).coerceIn(15f, 22f).sp
+        val horizontalPadding = when {
+            isVeryCompact -> 12.dp
+            isSmallScreen -> 14.dp
+            else -> 20.dp
+        }
+        val titleLineHeight = (30f * scaleFactor).coerceIn(22f, 32f).sp
+        val subtitleLineHeight = (18.5f * scaleFactor).coerceIn(15f, 20f).sp
+        val cardDescLineHeight = (15f * scaleFactor).coerceIn(12.5f, 16.5f).sp
+        val sectionSpacing = when {
+            isVeryCompact -> 8.dp
+            isSmallScreen -> 11.dp
+            else -> 16.dp
+        }
+        val containerMaxWidth = maxWidth
+        val containerMaxHeight = maxHeight
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 560.dp)
+                .align(Alignment.Center)
+                .padding(
+                    horizontal = if (currentPage in 8..10 || currentPage == 14) 4.dp else if (currentPage in listOf(7, 11, 13)) 0.dp else horizontalPadding,
+                    vertical = if (currentPage in 8..10 || currentPage in listOf(7, 11, 13)) 0.dp else (if (isVeryCompact) 6.dp else if (isSmallScreen) 10.dp else 16.dp)
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Upper Content with Crossfade Page Transition
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Crossfade(
+                    targetState = currentPage,
+                    label = "onboarding_page_fade"
+                ) { pageIndex ->
+                    if (pageIndex == 3) {
+                        // SMS / MESSAGES PERMISSION SLIDE
+                        val smsPhoneWidth = (containerMaxWidth * 0.72f).coerceIn(200.dp, 280.dp)
+                        val smsPhoneHeight = (containerMaxHeight * 0.30f).coerceIn(165.dp, 265.dp)
+                        Column(
                             modifier = Modifier
-                                .width(if (isSmallScreen) 230.dp else 280.dp)
-                                .height(if (isSmallScreen) 215.dp else 275.dp)
-                                .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
-                                .background(Color.White)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = Color(0xFFE2E8F0),
-                                    shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
-                                ),
-                            contentAlignment = Alignment.TopCenter
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
+                            Spacer(modifier = Modifier.height(if (isVeryCompact) 2.dp else if (isSmallScreen) 4.dp else 12.dp))
+
+                            // Phone Frame with Messages Interface
+                            Box(
+                                modifier = Modifier
+                                    .width(smsPhoneWidth)
+                                    .height(smsPhoneHeight)
+                                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 16.dp, bottomEnd = 16.dp))
+                                    .background(Color.White)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = Color(0xFFE2E8F0),
+                                        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+                                    ),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -481,70 +498,76 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 10.dp else 20.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 8.dp else if (isSmallScreen) 12.dp else 20.dp))
 
                         // Main Title
                         Text(
                             text = stringResource(R.string.onboarding_sms_title),
-                            fontSize = if (isSmallScreen) 18.sp else titleFontSize,
+                            fontSize = titleFontSize,
                             fontWeight = FontWeight.ExtraBold,
                             color = NavyDark,
                             textAlign = TextAlign.Center,
-                            lineHeight = if (isSmallScreen) 23.sp else titleLineHeight,
-                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 8.dp else 12.dp)
+                            lineHeight = titleLineHeight,
+                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 6.dp else 12.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 6.dp else 10.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 4.dp else if (isSmallScreen) 6.dp else 10.dp))
 
                         // Subtitle
                         Text(
                             text = stringResource(R.string.onboarding_sms_subtitle),
-                            fontSize = if (isSmallScreen) 11.5.sp else subtitleFontSize,
+                            fontSize = subtitleFontSize,
                             color = TextLight,
                             textAlign = TextAlign.Center,
-                            lineHeight = if (isSmallScreen) 16.sp else subtitleLineHeight,
-                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 12.dp else 24.dp)
+                            lineHeight = subtitleLineHeight,
+                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 10.dp else 20.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 10.dp else 20.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 10.dp else if (isSmallScreen) 12.dp else 20.dp))
 
                         // Enable SMS Button
                         Button(
                             onClick = { requestSmsPermissions() },
                             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
                             modifier = Modifier
-                                .fillMaxWidth(if (isSmallScreen) 0.92f else 0.85f)
-                                .height(if (isSmallScreen) 46.dp else 52.dp)
+                                .fillMaxWidth(if (isSmallScreen) 0.94f else 0.85f)
+                                .height(if (isSmallScreen) 48.dp else 52.dp)
                                 .testTag("grant_sms_permission_button"),
                             shape = RoundedCornerShape(26.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_sms_btn),
                                 color = Color.White,
-                                fontSize = if (isSmallScreen) 13.5.sp else 15.5.sp,
+                                fontSize = (15f * scaleFactor).coerceIn(13f, 15.5f).sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         TextButton(
                             onClick = {
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_sms_denied), Toast.LENGTH_SHORT)
                                 currentPage++
                             },
-                            modifier = Modifier.testTag("skip_sms_permission_button")
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("skip_sms_permission_button")
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_sms_skip),
                                 color = TextLight,
-                                fontSize = if (isSmallScreen) 13.sp else 14.5.sp,
+                                fontSize = (14f * scaleFactor).coerceIn(12f, 14.5f).sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                 } else if (pageIndex == 4) {
                     // NOTIFICATION PERMISSION SLIDE - Larger realistic phone mockup + overlapping card
+                    val notifMockHeight = (containerMaxHeight * 0.29f).coerceIn(160.dp, 260.dp)
+                    val notifPhoneWidth = (containerMaxWidth * 0.56f).coerceIn(165.dp, 240.dp)
+                    val notifCardWidth = (containerMaxWidth * 0.78f).coerceIn(220.dp, 300.dp)
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -552,21 +575,21 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 4.dp else 12.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 2.dp else if (isSmallScreen) 4.dp else 12.dp))
 
                         // Outer Container that holds Phone Shell + Overlapping Notification Card
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (isSmallScreen) 205.dp else 265.dp),
+                                .height(notifMockHeight),
                             contentAlignment = Alignment.Center
                         ) {
-                            // 1. Phone Frame Shell (Sleek Phone Silhouette)
+                            // 1. Phone Frame Shell
                             Box(
                                 modifier = Modifier
-                                    .width(if (isSmallScreen) 190.dp else 240.dp)
+                                    .width(notifPhoneWidth)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
+                                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 16.dp, bottomEnd = 16.dp))
                                     .background(
                                         Brush.verticalGradient(
                                             colors = listOf(
@@ -579,7 +602,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                     .border(
                                         width = 1.5.dp,
                                         color = Color(0xFFE2E8F0),
-                                        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                                        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
                                     ),
                                 contentAlignment = Alignment.TopCenter
                             ) {
@@ -589,21 +612,19 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                         .padding(top = if (isSmallScreen) 6.dp else 10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    // Phone speaker notch
                                     Box(
                                         modifier = Modifier
-                                            .width(if (isSmallScreen) 32.dp else 40.dp)
+                                            .width(if (isSmallScreen) 30.dp else 40.dp)
                                             .height(3.5.dp)
                                             .clip(CircleShape)
                                             .background(Color(0xFFCBD5E1).copy(alpha = 0.6f))
                                     )
 
-                                    Spacer(modifier = Modifier.height(if (isSmallScreen) 8.dp else 16.dp))
+                                    Spacer(modifier = Modifier.height(if (isVeryCompact) 4.dp else if (isSmallScreen) 8.dp else 16.dp))
 
-                                    // Giant Lockscreen Clock Display ("9:41")
                                     Text(
                                         text = "9:41",
-                                        fontSize = if (isSmallScreen) 46.sp else 62.sp,
+                                        fontSize = (58f * scaleFactor).coerceIn(36f, 62f).sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF0F172A),
                                         letterSpacing = (-1.5).sp
@@ -611,12 +632,12 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                 }
                             }
 
-                            // 2. Floating Notification Card (Overlaps phone shell and extends wider horizontally!)
+                            // 2. Floating Notification Card
                             Card(
                                 modifier = Modifier
-                                    .width(if (isSmallScreen) 250.dp else 300.dp)
+                                    .width(notifCardWidth)
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = if (isSmallScreen) 10.dp else 18.dp),
+                                    .padding(bottom = if (isVeryCompact) 6.dp else if (isSmallScreen) 10.dp else 18.dp),
                                 shape = RoundedCornerShape(if (isSmallScreen) 16.dp else 20.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color.White),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
@@ -684,64 +705,66 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 10.dp else 20.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 8.dp else if (isSmallScreen) 12.dp else 20.dp))
 
-                        // Main Title (No Emojis)
+                        // Main Title
                         Text(
                             text = stringResource(R.string.onboarding_notif_title),
-                            fontSize = if (isSmallScreen) 18.sp else titleFontSize,
+                            fontSize = titleFontSize,
                             fontWeight = FontWeight.ExtraBold,
                             color = NavyDark,
                             textAlign = TextAlign.Center,
-                            lineHeight = if (isSmallScreen) 23.sp else titleLineHeight,
-                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 8.dp else 12.dp)
+                            lineHeight = titleLineHeight,
+                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 6.dp else 12.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 6.dp else 10.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 4.dp else if (isSmallScreen) 6.dp else 10.dp))
 
                         // Subtitle
                         Text(
                             text = stringResource(R.string.onboarding_notif_subtitle),
-                            fontSize = if (isSmallScreen) 11.5.sp else subtitleFontSize,
+                            fontSize = subtitleFontSize,
                             color = TextLight,
                             textAlign = TextAlign.Center,
-                            lineHeight = if (isSmallScreen) 16.sp else subtitleLineHeight,
-                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 12.dp else 24.dp)
+                            lineHeight = subtitleLineHeight,
+                            modifier = Modifier.padding(horizontal = if (isSmallScreen) 10.dp else 20.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 10.dp else 20.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 10.dp else if (isSmallScreen) 12.dp else 20.dp))
 
                         // Enable Notifications Button
                         Button(
                             onClick = { requestNotificationPermissions() },
                             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
                             modifier = Modifier
-                                .fillMaxWidth(if (isSmallScreen) 0.92f else 0.85f)
-                                .height(if (isSmallScreen) 46.dp else 52.dp)
+                                .fillMaxWidth(if (isSmallScreen) 0.94f else 0.85f)
+                                .height(if (isSmallScreen) 48.dp else 52.dp)
                                 .testTag("grant_notif_permission_button"),
                             shape = RoundedCornerShape(26.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_notif_btn),
                                 color = Color.White,
-                                fontSize = if (isSmallScreen) 13.5.sp else 15.5.sp,
+                                fontSize = (15f * scaleFactor).coerceIn(13f, 15.5f).sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         TextButton(
                             onClick = {
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_notif_denied), Toast.LENGTH_SHORT)
                                 currentPage++
                             },
-                            modifier = Modifier.testTag("skip_notif_permission_button")
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("skip_notif_permission_button")
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_notif_skip),
                                 color = TextLight,
-                                fontSize = if (isSmallScreen) 13.sp else 14.5.sp,
+                                fontSize = (14f * scaleFactor).coerceIn(12f, 14.5f).sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -790,13 +813,14 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth(if (isSmallScreen) 1f else 0.96f)
-                                    .padding(vertical = if (isSmallScreen) 6.dp else 8.dp)
+                                    .padding(vertical = if (isVeryCompact) 4.dp else if (isSmallScreen) 6.dp else 8.dp)
+                                    .clip(RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp))
                                     .clickable { selectedIntent = index }
                                     .testTag("intent_card_$index"),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp),
                                 color = if (isSelected) Color(0xFFFFF1F2) else Color(0xFFF8FAFC),
                                 border = androidx.compose.foundation.BorderStroke(
-                                    width = if (isSelected) 3.dp else 1.5.dp,
+                                    width = if (isSelected) 2.5.dp else 1.5.dp,
                                     color = if (isSelected) PinkPrimary else Color(0xFFCBD5E1)
                                 ),
                                 shadowElevation = if (isSelected) 3.dp else 0.dp
@@ -804,7 +828,10 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = if (isSmallScreen) 12.dp else 16.dp, vertical = if (isSmallScreen) 10.dp else 14.dp),
+                                        .padding(
+                                            horizontal = if (isVeryCompact) 10.dp else if (isSmallScreen) 12.dp else 16.dp,
+                                            vertical = if (isVeryCompact) 8.dp else if (isSmallScreen) 10.dp else 14.dp
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
@@ -903,13 +930,14 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth(if (isSmallScreen) 1f else 0.96f)
-                                    .padding(vertical = if (isSmallScreen) 6.dp else 8.dp)
+                                    .padding(vertical = if (isVeryCompact) 4.dp else if (isSmallScreen) 6.dp else 8.dp)
+                                    .clip(RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp))
                                     .clickable { selectedIntensity = index }
                                     .testTag("intensity_card_$index"),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp),
                                 color = if (isSelected) Color(0xFFFFF1F2) else Color(0xFFF8FAFC),
                                 border = androidx.compose.foundation.BorderStroke(
-                                    width = if (isSelected) 3.dp else 1.5.dp,
+                                    width = if (isSelected) 2.5.dp else 1.5.dp,
                                     color = if (isSelected) PinkPrimary else Color(0xFFCBD5E1)
                                 ),
                                 shadowElevation = if (isSelected) 3.dp else 0.dp
@@ -917,7 +945,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(if (isSmallScreen) 12.dp else 16.dp)
+                                        .padding(if (isVeryCompact) 10.dp else if (isSmallScreen) 12.dp else 16.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1032,10 +1060,10 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                start = 12.dp,
-                                end = 12.dp,
-                                top = 6.dp,
-                                bottom = if (isSmallScreen) 14.dp else 20.dp
+                                start = if (isVeryCompact) 8.dp else 12.dp,
+                                end = if (isVeryCompact) 8.dp else 12.dp,
+                                top = if (isVeryCompact) 2.dp else 6.dp,
+                                bottom = if (isVeryCompact) 8.dp else if (isSmallScreen) 12.dp else 20.dp
                             ),
                         verticalArrangement = Arrangement.SpaceBetween,
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -1044,26 +1072,33 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFF1F5F9))
                                     .clickable { currentPage-- },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = stringResource(R.string.back_btn),
-                                    tint = NavyDark,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isVeryCompact) 34.dp else 40.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFF1F5F9)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                        contentDescription = stringResource(R.string.back_btn),
+                                        tint = NavyDark,
+                                        modifier = Modifier.size(if (isVeryCompact) 20.dp else 24.dp)
+                                    )
+                                }
                             }
 
-                            Spacer(modifier = Modifier.width(16.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
 
                             Row(
                                 modifier = Modifier
@@ -1095,69 +1130,73 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Top
                         ) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(if (isVeryCompact) 4.dp else 8.dp))
 
                             // Header Title
                             Text(
                                 text = stringResource(R.string.onboarding_relatable_header),
                                 color = NavyDark,
-                                fontSize = if (isSmallScreen) 20.sp else 24.sp,
+                                fontSize = (23f * scaleFactor).coerceIn(17.5f, 24f).sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center,
-                                lineHeight = titleLineHeight,
+                                lineHeight = (29f * scaleFactor).coerceIn(22f, 30f).sp,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(if (isVeryCompact) 8.dp else 12.dp))
 
-                            // Relatable Statement Sentence (Outside the Image Card)
+                            // Relatable Statement Sentence
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 4.dp),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp),
                                 color = Color(0xFFF8FAFC),
                                 border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFE2E8F0))
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        .padding(
+                                            horizontal = if (isVeryCompact) 12.dp else 16.dp,
+                                            vertical = if (isVeryCompact) 10.dp else 14.dp
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = "“",
                                         color = PinkPrimary,
-                                        fontSize = if (isSmallScreen) 28.sp else 34.sp,
+                                        fontSize = (32f * scaleFactor).coerceIn(22f, 34f).sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(end = 6.dp)
                                     )
                                     Text(
                                         text = relatableText,
                                         color = NavyDark,
-                                        fontSize = if (isSmallScreen) 14.sp else 15.sp,
+                                        fontSize = (15f * scaleFactor).coerceIn(12.5f, 15.5f).sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        lineHeight = subtitleLineHeight,
+                                        lineHeight = (20f * scaleFactor).coerceIn(16.5f, 21f).sp,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(if (isVeryCompact) 10.dp else 16.dp))
 
+                            val relatableImageHeight = (containerMaxHeight * 0.22f).coerceIn(110.dp, 190.dp)
                             // Card containing ONLY the Illustration Image
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(24.dp))
+                                    .clip(RoundedCornerShape(if (isVeryCompact) 18.dp else 24.dp))
                                     .background(cardBgColor)
-                                    .padding(if (isSmallScreen) 12.dp else 16.dp)
+                                    .padding(if (isVeryCompact) 10.dp else if (isSmallScreen) 12.dp else 16.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(if (isSmallScreen) 150.dp else 190.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .height(relatableImageHeight)
+                                        .clip(RoundedCornerShape(if (isVeryCompact) 12.dp else 16.dp))
                                         .background(Color.White.copy(alpha = 0.15f)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1174,11 +1213,12 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         }
 
                         // Absolute Bottom: Choice Buttons ("No" and "Yes") Full-Width
+                        val relatableBtnHeight = if (isVeryCompact) 48.dp else if (isSmallScreen) 50.dp else 54.dp
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 4.dp, top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(bottom = 2.dp, top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (isVeryCompact) 8.dp else 12.dp)
                         ) {
                             Button(
                                 onClick = {
@@ -1191,7 +1231,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp),
+                                    .height(relatableBtnHeight),
                                 shape = RoundedCornerShape(27.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = cardBgColor,
@@ -1201,7 +1241,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             ) {
                                 Text(
                                     text = stringResource(R.string.no_label),
-                                    fontSize = 17.sp,
+                                    fontSize = (16.5f * scaleFactor).coerceIn(14f, 17f).sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
@@ -1218,7 +1258,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp),
+                                    .height(relatableBtnHeight),
                                 shape = RoundedCornerShape(27.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = cardBgColor,
@@ -1228,7 +1268,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             ) {
                                 Text(
                                     text = stringResource(R.string.yes_label),
-                                    fontSize = 17.sp,
+                                    fontSize = (16.5f * scaleFactor).coerceIn(14f, 17f).sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
@@ -1255,7 +1295,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 10.dp else 20.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 4.dp else if (isSmallScreen) 10.dp else 20.dp))
 
                         Text(
                             text = stringResource(R.string.onboarding_streak_title),
@@ -1264,10 +1304,10 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             color = NavyDark,
                             textAlign = TextAlign.Center,
                             lineHeight = titleLineHeight,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier.padding(horizontal = if (isVeryCompact) 8.dp else 16.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 8.dp else 12.dp))
 
                         Text(
                             text = stringResource(R.string.onboarding_streak_subtitle),
@@ -1275,39 +1315,27 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             color = TextLight,
                             textAlign = TextAlign.Center,
                             lineHeight = subtitleLineHeight,
-                            modifier = Modifier.padding(horizontal = 24.dp)
+                            modifier = Modifier.padding(horizontal = if (isVeryCompact) 12.dp else 24.dp)
                         )
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 36.dp else 52.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 18.dp else if (isSmallScreen) 32.dp else 48.dp))
 
                         // HABIT Streak Visual Container
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth(if (isSmallScreen) 0.95f else 0.90f)
-                                .padding(horizontal = 8.dp),
+                                .fillMaxWidth(if (isSmallScreen) 0.98f else 0.90f)
+                                .padding(horizontal = if (isVeryCompact) 4.dp else 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             val habitLetters = stringResource(R.string.onboarding_habit_letters).split(",")
                             val days = stringResource(R.string.onboarding_streak_days).split(",")
-                            val completedSteps = if (habitLetters.size <= 4) 3 else 3
+                            val completedSteps = 3
+                            val countFactor = if (habitLetters.size <= 4) 1f else 0.86f
 
-                            val letterFontSize = if (isSmallScreen) {
-                                if (habitLetters.size <= 4) 42.sp else 36.sp
-                            } else {
-                                if (habitLetters.size <= 4) 50.sp else 44.sp
-                            }
-
-                            val circleSize = if (isSmallScreen) {
-                                if (habitLetters.size <= 4) 52.dp else 46.dp
-                            } else {
-                                if (habitLetters.size <= 4) 62.dp else 54.dp
-                            }
-
-                            val checkIconSize = if (isSmallScreen) {
-                                if (habitLetters.size <= 4) 28.dp else 24.dp
-                            } else {
-                                if (habitLetters.size <= 4) 34.dp else 28.dp
-                            }
+                            val letterFontSize = (48f * scaleFactor * countFactor).coerceIn(26f, 50f).sp
+                            val circleSize = (60f * scaleFactor * countFactor).coerceIn(36f, 62f).dp
+                            val checkIconSize = (32f * scaleFactor * countFactor).coerceIn(18f, 34f).dp
+                            val dayFontSize = (12f * scaleFactor).coerceIn(9.5f, 12.5f).sp
 
                             // Letters Row (H A B I T or ع ا د ة)
                             Row(
@@ -1410,10 +1438,12 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
 
                                         Text(
                                             text = day,
-                                            fontSize = if (isSmallScreen) 11.sp else 12.sp,
+                                            fontSize = dayFontSize,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isCompleted) NavyDark else Color(0xFF94A3B8),
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -1482,14 +1512,15 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(roadmapScrollState)
-                            .padding(horizontal = if (isSmallScreen) 4.dp else 8.dp),
+                            .padding(horizontal = if (isVeryCompact) 4.dp else if (isSmallScreen) 6.dp else 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 12.dp else 24.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 6.dp else if (isSmallScreen) 12.dp else 24.dp))
 
                         Text(
                             text = stringResource(R.string.onboarding_personalize_roadmap_title),
-                            fontSize = if (isSmallScreen) 20.sp else 26.sp,
+                            fontSize = (25f * scaleFactor).coerceIn(18f, 26f).sp,
+                            lineHeight = (31f * scaleFactor).coerceIn(23f, 32f).sp,
                             fontWeight = FontWeight.Bold,
                             color = NavyDark,
                             textAlign = TextAlign.Center
@@ -1499,18 +1530,18 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
 
                         Text(
                             text = stringResource(R.string.onboarding_personalize_roadmap_subtitle),
-                            fontSize = if (isSmallScreen) 11.sp else 14.sp,
+                            fontSize = (13.5f * scaleFactor).coerceIn(11f, 14f).sp,
                             fontWeight = FontWeight.Normal,
                             color = TextLight,
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 20.dp else 28.dp))
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 12.dp else if (isSmallScreen) 18.dp else 28.dp))
 
                         // Responsive Full Width Steps Container
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(if (isSmallScreen) 12.dp else 16.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (isVeryCompact) 8.dp else if (isSmallScreen) 10.dp else 16.dp)
                         ) {
                             stepTitles.forEachIndexed { index, title ->
                                 val isFinished = index < currentStep || (index == 3 && isCompleted)
@@ -1518,7 +1549,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
 
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(if (isVeryCompact) 14.dp else 18.dp),
                                     color = if (isActive) Color(0xFFFFF5F8) else if (isFinished) Color(0xFFFAFAFC) else Color.White,
                                     border = androidx.compose.foundation.BorderStroke(
                                         width = if (isActive) 1.5.dp else 1.dp,
@@ -1530,8 +1561,8 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(
-                                                horizontal = if (isSmallScreen) 14.dp else 18.dp,
-                                                vertical = if (isSmallScreen) 12.dp else 16.dp
+                                                horizontal = if (isVeryCompact) 12.dp else if (isSmallScreen) 14.dp else 18.dp,
+                                                vertical = if (isVeryCompact) 10.dp else if (isSmallScreen) 12.dp else 16.dp
                                             )
                                     ) {
                                         Row(
@@ -1541,7 +1572,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                         ) {
                                             Text(
                                                 text = title,
-                                                fontSize = if (isSmallScreen) 12.sp else 15.sp,
+                                                fontSize = (14.5f * scaleFactor).coerceIn(11.5f, 15f).sp,
                                                 fontWeight = if (isActive || isFinished) FontWeight.Bold else FontWeight.Medium,
                                                 color = if (isActive || isFinished) NavyDark else Color(0xFF64748B),
                                                 modifier = Modifier.weight(1f)
@@ -1583,7 +1614,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                             }
                                         }
 
-                                        Spacer(modifier = Modifier.height(if (isActive) 12.dp else 8.dp))
+                                        Spacer(modifier = Modifier.height(if (isActive) (if (isVeryCompact) 8.dp else 12.dp) else 6.dp))
 
                                         // Animated Smooth Transition between Big Progress Card and Sleek Completed Line
                                         AnimatedVisibility(
@@ -1594,7 +1625,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(if (isSmallScreen) 52.dp else 60.dp)
+                                                    .height((58f * scaleFactor).coerceIn(40f, 60f).dp)
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .background(Color(0xFFFCE4EC))
                                             ) {
@@ -1607,12 +1638,12 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                                 )
                                                 Text(
                                                     text = "${(stepProgress * 100).toInt()}%",
-                                                    fontSize = if (isSmallScreen) 22.sp else 26.sp,
+                                                    fontSize = (24f * scaleFactor).coerceIn(17f, 26f).sp,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = Color.White,
                                                     modifier = Modifier
                                                         .align(Alignment.CenterStart)
-                                                        .padding(start = 18.dp)
+                                                        .padding(start = 16.dp)
                                                 )
                                             }
                                         }
@@ -1703,14 +1734,18 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         anim2.animateTo(1f, animationSpec = tween(durationMillis = 800))
                     }
 
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 4.dp else 8.dp))
+
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.TopCenter)
-                                .padding(top = 0.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Top
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 text = stringResource(R.string.onboarding_supercharge_title),
@@ -1720,143 +1755,152 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                 textAlign = TextAlign.Center,
                                 lineHeight = titleLineHeight
                             )
-                            
-                            Spacer(modifier = Modifier.height(12.dp))
-                            
+
+                            Spacer(modifier = Modifier.height(if (isVeryCompact) 6.dp else 10.dp))
+
                             Text(
                                 text = stringResource(R.string.onboarding_supercharge_subtitle),
                                 fontSize = subtitleFontSize,
                                 color = TextLight,
                                 textAlign = TextAlign.Center,
                                 lineHeight = subtitleLineHeight,
-                                modifier = Modifier.padding(horizontal = 32.dp)
+                                modifier = Modifier.padding(horizontal = if (isVeryCompact) 10.dp else 20.dp)
                             )
                         }
-                        
-                        // Comparison visualization
-                        Box(
+
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 14.dp else 20.dp))
+
+                        // Comparison visualization (never overlaps title/subtitle)
+                        val soloHeight = (containerMaxHeight * 0.044f).coerceIn(22.dp, 38.dp)
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (isSmallScreen) 260.dp else 380.dp)
-                                .padding(horizontal = horizontalPadding)
-                                .align(Alignment.Center),
-                            contentAlignment = Alignment.BottomCenter
+                                .padding(horizontal = horizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(if (isSmallScreen) 12.dp else 28.dp),
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(if (isSmallScreen) 12.dp else 32.dp),
-                                verticalAlignment = Alignment.Bottom
+                            // Solo Card
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.4f)
+                                    .graphicsLayer {
+                                        translationY = 40.dp.toPx() * (1f - anim1.value)
+                                        alpha = anim1.value
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                // Solo Card (Smaller)
-                                val soloHeight = if (isSmallScreen) 28.dp else 38.dp
-                                Column(
+                                Surface(
                                     modifier = Modifier
-                                        .weight(0.4f)
-                                        .graphicsLayer {
-                                            translationY = 40.dp.toPx() * (1f - anim1.value)
-                                            alpha = anim1.value
-                                        },
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                        .fillMaxWidth()
+                                        .height(soloHeight * anim1.value),
+                                    shape = RoundedCornerShape(if (isSmallScreen) 8.dp else 12.dp),
+                                    color = Color(0xFF0F172A),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)),
+                                    shadowElevation = 2.dp
                                 ) {
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(soloHeight * anim1.value),
-                                        shape = RoundedCornerShape(if (isSmallScreen) 8.dp else 12.dp),
-                                        color = Color(0xFF0F172A),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)),
-                                        shadowElevation = 2.dp
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text("x1", fontWeight = FontWeight.Bold, color = Color.White, fontSize = if (isSmallScreen) 12.sp else 14.sp)
-                                        }
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            "x1",
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            fontSize = (13.5f * scaleFactor).coerceIn(11f, 14f).sp
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.onboarding_supercharge_solo),
-                                        fontSize = if (isSmallScreen) 12.sp else 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = TextLight
-                                    )
                                 }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.onboarding_supercharge_solo),
+                                    fontSize = (13.5f * scaleFactor).coerceIn(11f, 14f).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = TextLight,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                                // With Piggy Card (7x taller)
-                                Column(
+                            // With Piggy Card (7x taller)
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.6f)
+                                    .graphicsLayer {
+                                        translationY = 40.dp.toPx() * (1f - anim2.value)
+                                        alpha = anim2.value
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Surface(
                                     modifier = Modifier
-                                        .weight(0.6f)
-                                        .graphicsLayer {
-                                            translationY = 40.dp.toPx() * (1f - anim2.value)
-                                            alpha = anim2.value
-                                        },
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                        .fillMaxWidth()
+                                        .height((soloHeight * 7) * anim2.value),
+                                    shape = RoundedCornerShape(if (isSmallScreen) 12.dp else 16.dp),
+                                    color = Color.White,
+                                    border = androidx.compose.foundation.BorderStroke(2.dp, PinkPrimary),
+                                    shadowElevation = 8.dp
                                 ) {
-                                    Surface(
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height((soloHeight * 7) * anim2.value),
-                                        shape = RoundedCornerShape(if (isSmallScreen) 12.dp else 16.dp),
-                                        color = Color.White,
-                                        border = androidx.compose.foundation.BorderStroke(2.dp, PinkPrimary),
-                                        shadowElevation = 8.dp
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(PinkPrimary, Color(0xFFF43F5E))
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        colors = listOf(PinkPrimary, Color(0xFFF43F5E))
-                                                    )
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(
-                                                    text = "x7",
-                                                    fontSize = if (isSmallScreen) 34.sp else 54.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = Color.White
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.onboarding_supercharge_faster),
-                                                    fontSize = if (isSmallScreen) 12.sp else 18.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White.copy(alpha = 0.9f),
-                                                    letterSpacing = if (isSmallScreen) 1.sp else 2.sp
-                                                )
-                                            }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = "x7",
+                                                fontSize = (50f * scaleFactor).coerceIn(28f, 54f).sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.onboarding_supercharge_faster),
+                                                fontSize = (16f * scaleFactor).coerceIn(10.5f, 18f).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White.copy(alpha = 0.9f),
+                                                letterSpacing = if (isSmallScreen) 1.sp else 2.sp
+                                            )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.onboarding_supercharge_with_piggy, stringResource(R.string.piggy_ledger_brand)),
-                                        fontSize = if (isSmallScreen) 14.sp else 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PinkPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Visible
-                                    )
                                 }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        R.string.onboarding_supercharge_with_piggy,
+                                        stringResource(R.string.piggy_ledger_brand)
+                                    ),
+                                    fontSize = (15f * scaleFactor).coerceIn(11.5f, 16f).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PinkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 6.dp else 12.dp))
                     }
                 } else {
                     val page = pages[pageIndex]
+                    val heroImageSize = minOf(containerMaxWidth * 0.58f, containerMaxHeight * 0.34f)
+                        .coerceIn(120.dp, 250.dp)
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Image(
                             painter = painterResource(id = page.imageRes),
                             contentDescription = null,
-                            modifier = Modifier
-                                .fillMaxWidth(0.75f)
-                                .aspectRatio(1f),
+                            modifier = Modifier.size(heroImageSize),
                             contentScale = ContentScale.Fit
                         )
-                        
-                        Spacer(modifier = Modifier.height(30.dp))
-                        
+
+                        Spacer(modifier = Modifier.height((26f * scaleFactor).coerceIn(12f, 30f).dp))
+
                         Text(
                             text = page.title,
                             fontSize = titleFontSize,
@@ -1865,58 +1909,54 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                             textAlign = TextAlign.Center,
                             lineHeight = titleLineHeight
                         )
-                        
-                        Spacer(modifier = Modifier.height(if (isSmallScreen) 10.dp else 14.dp))
-                        
+
+                        Spacer(modifier = Modifier.height(if (isVeryCompact) 6.dp else if (isSmallScreen) 10.dp else 14.dp))
+
                         Text(
                             text = page.subtitle,
                             fontSize = subtitleFontSize,
                             color = TextLight,
                             textAlign = TextAlign.Center,
                             lineHeight = subtitleLineHeight,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            modifier = Modifier.padding(horizontal = if (isVeryCompact) 6.dp else 12.dp)
                         )
-
-
-
-
                     }
                 }
             }
         }
-        
+
         // Lower Content: Indicators & Buttons
         val showBottomControls = currentPage !in 8..10 && currentPage !in listOf(7, 11, 13) && (currentPage != 14 || isPlanFinished)
         if (showBottomControls) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = if (isSmallScreen) 68.dp else 84.dp)
-                    .padding(bottom = if (isSmallScreen) 12.dp else 24.dp),
+                    .heightIn(min = if (isVeryCompact) 58.dp else if (isSmallScreen) 66.dp else 80.dp)
+                    .padding(bottom = if (isVeryCompact) 6.dp else if (isSmallScreen) 10.dp else 20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Back Button (Optional/Visible when not on first page)
                 if (currentPage > 0) {
                     TextButton(
                         onClick = { currentPage-- },
                         modifier = Modifier
                             .align(Alignment.CenterStart)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("onboarding_back_button"),
                         colors = ButtonDefaults.textButtonColors(contentColor = TextLight)
                     ) {
                         Text(
                             text = stringResource(R.string.back_btn),
                             fontWeight = FontWeight.Bold,
-                            fontSize = if (isSmallScreen) 13.5.sp else 15.sp
+                            fontSize = (14.5f * scaleFactor).coerceIn(12.5f, 15f).sp
                         )
                     }
                 }
 
-                // Custom Progress Button - always responsive
                 ProgressNextButton(
                     currentPage = currentPage,
                     totalPages = pages.size,
                     isSmallScreen = isSmallScreen,
+                    isVeryCompact = isVeryCompact,
                     enabled = true,
                     onNext = {
                         if (currentPage < pages.size - 1) {
@@ -1930,9 +1970,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         } else {
                             onComplete(selectedIntent, selectedIntensity, selectedSavingMode, relatesToLoans, relatesToAccounts, relatesToEmergency)
                         }
-                    }
+                    },
+                    modifier = Modifier.testTag("onboarding_next_button")
                 )
             }
+        }
         }
     }
 }
@@ -1942,6 +1984,7 @@ fun ProgressNextButton(
     currentPage: Int,
     totalPages: Int,
     isSmallScreen: Boolean,
+    isVeryCompact: Boolean = false,
     enabled: Boolean = true,
     onNext: () -> Unit,
     modifier: Modifier = Modifier
@@ -1952,25 +1995,29 @@ fun ProgressNextButton(
         animationSpec = tween(durationMillis = 700),
         label = "progress_anim"
     )
-    
+
     val buttonColor = if (!enabled) Color(0xFFCBD5E1) else if (currentPage == totalPages - 1) PinkPrimary else NavyDark
-    
+    val outerSize = if (isVeryCompact) 58.dp else if (isSmallScreen) 66.dp else 82.dp
+    val ringSize = if (isVeryCompact) 48.dp else if (isSmallScreen) 54.dp else 70.dp
+    val innerSize = if (isVeryCompact) 38.dp else if (isSmallScreen) 44.dp else 54.dp
+    val iconSize = if (isVeryCompact) 20.dp else if (isSmallScreen) 22.dp else 28.dp
+
     Box(
         modifier = modifier
-            .size(if (isSmallScreen) 68.dp else 84.dp)
+            .size(outerSize)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onNext),
         contentAlignment = Alignment.Center
     ) {
         // Progress Ring with segments
-        Canvas(modifier = Modifier.size(if (isSmallScreen) 56.dp else 72.dp)) {
+        Canvas(modifier = Modifier.size(ringSize)) {
             val strokeWidth = (if (isSmallScreen) 3.dp else 4.dp).toPx()
             val gap = 8f // Gap between segments in degrees
             val segmentMaxSweep = (360f / totalPages) - gap
-            
+
             for (i in 0 until totalPages) {
                 val startAngle = -90f + (i * (360f / totalPages)) + (gap / 2)
-                
+
                 // Background segment
                 drawArc(
                     color = Color(0xFFE2E8F0),
@@ -1979,10 +2026,10 @@ fun ProgressNextButton(
                     useCenter = false,
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
- 
+
                 // Smoothly fill segments based on animated progress
                 val segmentProgress = ((animatedProgress * totalPages) - i).coerceIn(0f, 1f)
-                
+
                 if (segmentProgress > 0f) {
                     drawArc(
                         color = PinkPrimary,
@@ -1994,10 +2041,10 @@ fun ProgressNextButton(
                 }
             }
         }
-        
+
         // Inner Button
         Surface(
-            modifier = Modifier.size(if (isSmallScreen) 44.dp else 54.dp),
+            modifier = Modifier.size(innerSize),
             shape = RoundedCornerShape(if (isSmallScreen) 14.dp else 20.dp),
             color = buttonColor,
             shadowElevation = 4.dp
@@ -2007,7 +2054,7 @@ fun ProgressNextButton(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "Next",
                     tint = Color.White,
-                    modifier = Modifier.size(if (isSmallScreen) 22.dp else 28.dp)
+                    modifier = Modifier.size(iconSize)
                 )
             }
         }

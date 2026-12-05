@@ -233,252 +233,276 @@ fun PermissionHealthBottomSheet(
         },
         modifier = Modifier.testTag("permission_health_bottom_sheet")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp)
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth()
         ) {
-            // Top Bar: Mascot Image at top + Close Button on Top Right (always accessible)
-            Box(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                // Centered Piggy Mascot Image
-                Image(
-                    painter = painterResource(id = R.drawable.img_piggy_hello),
-                    contentDescription = "Piggy Mascot",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .align(Alignment.Center)
-                )
+            val isCompactWidth = maxWidth < 360.dp
+            val isCompactHeight = maxHeight < 640.dp
 
-                // Close Button is always available so user is never trapped
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .align(Alignment.TopEnd)
-                        .testTag("permission_sheet_close_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = TextDark,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            val horizontalPadding = if (isCompactWidth) 16.dp else 24.dp
+            val bottomPadding = if (isCompactHeight) 16.dp else 28.dp
+            val mascotSize = if (isCompactHeight) 56.dp else if (isCompactWidth) 64.dp else 76.dp
+            val topSpacer = if (isCompactHeight) 8.dp else 14.dp
+            val titleSize = if (isCompactWidth) 17.sp else 20.sp
+            val subtitleSize = if (isCompactWidth) 11.5.sp else 13.sp
+            val subtitleLineHeight = if (isCompactWidth) 16.sp else 19.sp
+            val midSpacer = if (isCompactHeight) 12.dp else 20.dp
+            val buttonHeight = if (isCompactHeight) 44.dp else 50.dp
+            val buttonTextSize = if (isCompactWidth) 14.sp else 15.sp
+            val rowSpacing = if (isCompactHeight) 2.dp else 4.dp
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Title & Subtitle (Clean & Minimal)
-            Text(
-                text = stringResource(R.string.permissions_sheet_title),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = NavyDark
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.permissions_sheet_subtitle),
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = TextLight,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Minimalist List of Permission Toggle Rows
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding)
+                    .padding(bottom = bottomPadding)
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 1. SMS (Critical)
-                PermissionToggleRow(
-                    icon = Icons.Default.Sms,
-                    title = stringResource(R.string.permissions_sms_title),
-                    subtitle = stringResource(R.string.permissions_sms_desc),
-                    isChecked = hasSms,
-                    isRequired = true,
-                    onToggle = { enable ->
-                        if (enable) {
-                            smsLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.RECEIVE_SMS,
-                                    Manifest.permission.READ_SMS
-                                )
-                            )
-                        } else {
-                            PermissionUtils.openAppSettings(context)
-                        }
-                    }
-                )
-
-                HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-                // 2. Notifications (Critical)
-                PermissionToggleRow(
-                    icon = Icons.Default.Notifications,
-                    title = stringResource(R.string.permissions_notif_title),
-                    subtitle = stringResource(R.string.permissions_notif_desc),
-                    isChecked = hasNotification,
-                    isRequired = true,
-                    onToggle = { enable ->
-                        if (enable) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                PermissionUtils.openNotificationSettings(context)
-                            }
-                        } else {
-                            PermissionUtils.openNotificationSettings(context)
-                        }
-                    }
-                )
-
-                HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-                // 2b. App Notification Access (Optional)
-                PermissionToggleRow(
-                    icon = Icons.Default.NotificationsActive,
-                    title = stringResource(R.string.permissions_notif_listener_title),
-                    subtitle = stringResource(R.string.permissions_notif_listener_desc),
-                    isChecked = hasNotificationAccess,
-                    isRequired = false,
-                    onToggle = {
-                        openNotificationAccessSettings(context)
-                    }
-                )
-
-                HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-                // 3. Contacts (Optional)
-                PermissionToggleRow(
-                    icon = Icons.Default.Contacts,
-                    title = stringResource(R.string.permissions_contacts_title),
-                    subtitle = stringResource(R.string.permissions_contacts_desc),
-                    isChecked = hasContacts,
-                    isRequired = false,
-                    onToggle = { enable ->
-                        if (enable) {
-                            contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
-                        } else {
-                            PermissionUtils.openAppSettings(context)
-                        }
-                    }
-                )
-
-                HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-
-                // 4. Microphone (Optional)
-                PermissionToggleRow(
-                    icon = Icons.Default.Mic,
-                    title = stringResource(R.string.permissions_mic_title),
-                    subtitle = stringResource(R.string.permissions_mic_desc),
-                    isChecked = hasMic,
-                    isRequired = false,
-                    onToggle = { enable ->
-                        if (enable) {
-                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        } else {
-                            PermissionUtils.openAppSettings(context)
-                        }
-                    }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Primary Bottom Action Button
-            if (isCriticalGranted) {
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("permission_continue_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PinkPrimary,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(14.dp)
+                // Top Bar: Mascot Image at top + Close Button on Top Right (always accessible)
+                Box(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    // Centered Piggy Mascot Image
+                    Image(
+                        painter = painterResource(id = R.drawable.img_piggy_hello),
+                        contentDescription = "Piggy Mascot",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(mascotSize)
+                            .clip(CircleShape)
+                            .align(Alignment.Center)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.permissions_continue_btn),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
+
+                    // Close Button is always available so user is never trapped
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(if (isCompactWidth) 32.dp else 36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF1F5F9))
+                            .align(Alignment.TopEnd)
+                            .testTag("permission_sheet_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = TextDark,
+                            modifier = Modifier.size(if (isCompactWidth) 16.dp else 18.dp)
+                        )
+                    }
                 }
-            } else {
-                Button(
-                    onClick = {
-                        if (!hasSms) {
-                            smsLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.RECEIVE_SMS,
-                                    Manifest.permission.READ_SMS
+
+                Spacer(modifier = Modifier.height(topSpacer))
+
+                // Title & Subtitle (Clean & Minimal)
+                Text(
+                    text = stringResource(R.string.permissions_sheet_title),
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.Bold,
+                    color = NavyDark
+                )
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 4.dp else 6.dp))
+                Text(
+                    text = stringResource(R.string.permissions_sheet_subtitle),
+                    fontSize = subtitleSize,
+                    lineHeight = subtitleLineHeight,
+                    color = TextLight,
+                    modifier = Modifier.padding(horizontal = if (isCompactWidth) 4.dp else 8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(midSpacer))
+
+                // Minimalist List of Permission Toggle Rows
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(rowSpacing)
+                ) {
+                    // 1. SMS (Critical)
+                    PermissionToggleRow(
+                        icon = Icons.Default.Sms,
+                        title = stringResource(R.string.permissions_sms_title),
+                        subtitle = stringResource(R.string.permissions_sms_desc),
+                        isChecked = hasSms,
+                        isRequired = true,
+                        isCompactWidth = isCompactWidth,
+                        onToggle = { enable ->
+                            if (enable) {
+                                smsLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.RECEIVE_SMS,
+                                        Manifest.permission.READ_SMS
+                                    )
                                 )
-                            )
-                        } else if (!hasNotification) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                PermissionUtils.openAppSettings(context)
+                            }
+                        }
+                    )
+
+                    HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+
+                    // 2. Notifications (Critical)
+                    PermissionToggleRow(
+                        icon = Icons.Default.Notifications,
+                        title = stringResource(R.string.permissions_notif_title),
+                        subtitle = stringResource(R.string.permissions_notif_desc),
+                        isChecked = hasNotification,
+                        isRequired = true,
+                        isCompactWidth = isCompactWidth,
+                        onToggle = { enable ->
+                            if (enable) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    PermissionUtils.openNotificationSettings(context)
+                                }
                             } else {
                                 PermissionUtils.openNotificationSettings(context)
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("permission_grant_missing_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PinkPrimary,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Security,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.permissions_grant_all_critical),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+
+                    HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+
+                    // 2b. App Notification Access (Optional)
+                    PermissionToggleRow(
+                        icon = Icons.Default.NotificationsActive,
+                        title = stringResource(R.string.permissions_notif_listener_title),
+                        subtitle = stringResource(R.string.permissions_notif_listener_desc),
+                        isChecked = hasNotificationAccess,
+                        isRequired = false,
+                        isCompactWidth = isCompactWidth,
+                        onToggle = {
+                            openNotificationAccessSettings(context)
+                        }
+                    )
+
+                    HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+
+                    // 3. Contacts (Optional)
+                    PermissionToggleRow(
+                        icon = Icons.Default.Contacts,
+                        title = stringResource(R.string.permissions_contacts_title),
+                        subtitle = stringResource(R.string.permissions_contacts_desc),
+                        isChecked = hasContacts,
+                        isRequired = false,
+                        isCompactWidth = isCompactWidth,
+                        onToggle = { enable ->
+                            if (enable) {
+                                contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            } else {
+                                PermissionUtils.openAppSettings(context)
+                            }
+                        }
+                    )
+
+                    HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+
+                    // 4. Microphone (Optional)
+                    PermissionToggleRow(
+                        icon = Icons.Default.Mic,
+                        title = stringResource(R.string.permissions_mic_title),
+                        subtitle = stringResource(R.string.permissions_mic_desc),
+                        isChecked = hasMic,
+                        isRequired = false,
+                        isCompactWidth = isCompactWidth,
+                        onToggle = { enable ->
+                            if (enable) {
+                                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                PermissionUtils.openAppSettings(context)
+                            }
+                        }
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 16.dp else 24.dp))
 
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .testTag("permission_sheet_maybe_later_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_sms_skip),
-                        color = TextLight,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    )
+                // Primary Bottom Action Button
+                if (isCriticalGranted) {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(buttonHeight)
+                            .testTag("permission_continue_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PinkPrimary,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.permissions_continue_btn),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = buttonTextSize
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            if (!hasSms) {
+                                smsLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.RECEIVE_SMS,
+                                        Manifest.permission.READ_SMS
+                                    )
+                                )
+                            } else if (!hasNotification) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    PermissionUtils.openNotificationSettings(context)
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(buttonHeight)
+                            .testTag("permission_grant_missing_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PinkPrimary,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.permissions_grant_all_critical),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = buttonTextSize
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 10.dp))
+
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isCompactHeight) 38.dp else 44.dp)
+                            .testTag("permission_sheet_maybe_later_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_sms_skip),
+                            color = TextLight,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (isCompactWidth) 12.5.sp else 14.sp
+                        )
+                    }
                 }
             }
         }
@@ -492,18 +516,27 @@ fun PermissionToggleRow(
     subtitle: String,
     isChecked: Boolean,
     isRequired: Boolean,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    isCompactWidth: Boolean = false
 ) {
+    val iconBoxSize = if (isCompactWidth) 34.dp else 40.dp
+    val iconSize = if (isCompactWidth) 17.dp else 20.dp
+    val titleSize = if (isCompactWidth) 13.5.sp else 14.5.sp
+    val subtitleSize = if (isCompactWidth) 11.sp else 12.sp
+    val subtitleLineHeight = if (isCompactWidth) 14.sp else 16.sp
+    val rowVerticalPadding = if (isCompactWidth) 8.dp else 12.dp
+    val iconSpacing = if (isCompactWidth) 10.dp else 14.dp
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(vertical = rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Icon Circle
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(iconBoxSize)
                 .clip(CircleShape)
                 .background(
                     if (isChecked) Color(0xFFF0FDF4)
@@ -518,11 +551,11 @@ fun PermissionToggleRow(
                 tint = if (isChecked) Color(0xFF16A34A)
                 else if (isRequired) PinkPrimary
                 else Color(0xFF64748B),
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(iconSize)
             )
         }
 
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(iconSpacing))
 
         // Title and Subtitle
         Column(
@@ -533,7 +566,7 @@ fun PermissionToggleRow(
             ) {
                 Text(
                     text = title,
-                    fontSize = 14.5.sp,
+                    fontSize = titleSize,
                     fontWeight = FontWeight.SemiBold,
                     color = TextDark
                 )
@@ -545,10 +578,10 @@ fun PermissionToggleRow(
                     ) {
                         Text(
                             text = stringResource(R.string.permissions_required_badge),
-                            fontSize = 10.sp,
+                            fontSize = if (isCompactWidth) 9.sp else 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = PinkPrimary,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
                 }
@@ -556,13 +589,13 @@ fun PermissionToggleRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                fontSize = subtitleSize,
+                lineHeight = subtitleLineHeight,
                 color = TextLight
             )
         }
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
         // Clean Material 3 Switch Toggle
         Switch(

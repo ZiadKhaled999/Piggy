@@ -64,202 +64,230 @@ fun PwcInsightSlide(
         progressAnim.animateTo(0.52f, animationSpec = tween(durationMillis = 800))
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(EditorialCreamBg)
-            .padding(
-                top = if (isSmallScreen) 10.dp else 16.dp,
-                bottom = if (isSmallScreen) 14.dp else 22.dp
-            ),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top Bar: Back button + Official PwC Logo on left, INSIGHT tag on right
-        Row(
+        val widthScale = (maxWidth / 380.dp).coerceIn(0.75f, 1.12f)
+        val heightScale = (maxHeight / 740.dp).coerceIn(0.68f, 1.08f)
+        val scale = minOf(widthScale, heightScale)
+        val compact = isSmallScreen || maxWidth < 360.dp || maxHeight < 680.dp
+        val veryCompact = maxHeight < 580.dp || maxWidth < 330.dp
+
+        val hPad = if (veryCompact) 16.dp else if (compact) 20.dp else 24.dp
+        val titleSize = (35f * scale).coerceIn(21f, 36f).sp
+        val titleLine = (42f * scale).coerceIn(26f, 43f).sp
+        val bodySize = (17.5f * scale).coerceIn(13f, 18f).sp
+        val bodyLine = (25f * scale).coerceIn(18f, 26f).sp
+        val statSize = (32f * scale).coerceIn(22f, 34f).sp
+        val statLabelSize = (12.5f * scale).coerceIn(10f, 13f).sp
+        val btnHeight = when {
+            veryCompact -> 48.dp
+            compact -> 50.dp
+            else -> 56.dp
+        }
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .widthIn(max = 560.dp)
+                .align(Alignment.Center)
+                .padding(
+                    top = if (veryCompact) 6.dp else if (compact) 10.dp else 16.dp,
+                    bottom = if (veryCompact) 10.dp else if (compact) 14.dp else 22.dp
+                ),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Top Bar: Back button + Official PwC Logo on left, INSIGHT tag on right
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (veryCompact) 10.dp else 16.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("onboarding_pwc_back_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.back_btn),
-                        tint = NavyDark,
-                        modifier = Modifier.size(26.dp)
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("onboarding_pwc_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.back_btn),
+                            tint = NavyDark,
+                            modifier = Modifier.size(if (veryCompact) 22.dp else 26.dp)
+                        )
+                    }
+
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_logo_pwc),
+                        contentDescription = "PwC Official Logo",
+                        modifier = Modifier.height((30f * scale).coerceIn(20f, 32f).dp),
+                        contentScale = ContentScale.Fit
                     )
                 }
 
-                // Official PwC Logo Vector
-                Image(
-                    painter = painterResource(id = R.drawable.ic_logo_pwc),
-                    contentDescription = "PwC Official Logo",
-                    modifier = Modifier.height(if (isSmallScreen) 26.dp else 32.dp),
-                    contentScale = ContentScale.Fit
+                Text(
+                    text = insightTag,
+                    fontSize = (14.5f * scale).coerceIn(11.5f, 15f).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = NavyDark,
+                    letterSpacing = 1.5.sp,
+                    modifier = Modifier.padding(end = 6.dp)
                 )
             }
 
-            // Right Tag: "INSIGHT"
-            Text(
-                text = insightTag,
-                fontSize = if (isSmallScreen) 13.sp else 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = NavyDark,
-                letterSpacing = 1.5.sp
-            )
-        }
-
-        // Scrollable Editorial Content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 14.dp else 24.dp))
-
-            // Main Title
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(style = SpanStyle(color = EditorialAmberHighlight)) {
-                        append(highlightText)
-                    }
-                    withStyle(style = SpanStyle(color = NavyDark)) {
-                        append(restText)
-                    }
-                },
-                fontSize = if (isSmallScreen) 29.sp else 36.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = if (isSmallScreen) 35.sp else 43.sp,
-                textAlign = TextAlign.Start,
+            // Scrollable Editorial Content
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            )
-
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 14.dp else 20.dp))
-
-            // Body Paragraph
-            Text(
-                text = bodyText,
-                fontSize = if (isSmallScreen) 15.sp else 18.sp,
-                fontWeight = FontWeight.Normal,
-                color = NavyDark.copy(alpha = 0.90f),
-                lineHeight = if (isSmallScreen) 22.sp else 26.sp,
-                textAlign = TextAlign.Start,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            )
-
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 24.dp else 36.dp))
-
-            // Sleek Editorial 52% Metric Banner
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = Color.White.copy(alpha = 0.70f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.Start
             ) {
-                Column(
+                Spacer(modifier = Modifier.height(if (veryCompact) 6.dp else if (compact) 12.dp else 22.dp))
+
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(style = SpanStyle(color = EditorialAmberHighlight)) {
+                            append(highlightText)
+                        }
+                        withStyle(style = SpanStyle(color = NavyDark)) {
+                            append(restText)
+                        }
+                    },
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = titleLine,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                        .padding(horizontal = hPad)
+                )
+
+                Spacer(modifier = Modifier.height(if (veryCompact) 8.dp else if (compact) 12.dp else 18.dp))
+
+                Text(
+                    text = bodyText,
+                    fontSize = bodySize,
+                    fontWeight = FontWeight.Normal,
+                    color = NavyDark.copy(alpha = 0.90f),
+                    lineHeight = bodyLine,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPad)
+                )
+
+                Spacer(modifier = Modifier.height(if (veryCompact) 14.dp else if (compact) 20.dp else 32.dp))
+
+                // Sleek Editorial 52% Metric Banner
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPad),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.70f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "52%",
-                            fontSize = if (isSmallScreen) 28.sp else 34.sp,
-                            fontWeight = FontWeight.Black,
-                            color = EditorialAmberHighlight
-                        )
-
-                        Text(
-                            text = stringResource(R.string.onboarding_pwc_stat_label),
-                            fontSize = if (isSmallScreen) 11.sp else 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SlateDark
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Color(0xFFE2E8F0))
+                            .padding(
+                                horizontal = if (veryCompact) 14.dp else 18.dp,
+                                vertical = if (veryCompact) 10.dp else 14.dp
+                            )
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "52%",
+                                fontSize = statSize,
+                                fontWeight = FontWeight.Black,
+                                color = EditorialAmberHighlight
+                            )
+
+                            Text(
+                                text = stringResource(R.string.onboarding_pwc_stat_label),
+                                fontSize = statLabelSize,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SlateDark,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(progressAnim.value)
-                                .fillMaxHeight()
+                                .fillMaxWidth()
+                                .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(EditorialAmberHighlight, Color(0xFFEA580C))
+                                .background(Color(0xFFE2E8F0))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressAnim.value)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(EditorialAmberHighlight, Color(0xFFEA580C))
+                                        )
                                     )
-                                )
-                        )
+                            )
+                        }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(if (veryCompact) 12.dp else 18.dp))
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-
-        // Footer & Continue Button (Matches CNBC card exactly)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = if (isSmallScreen) 2.dp else 4.dp)
-        ) {
-            Text(
-                text = sourceText,
-                fontSize = if (isSmallScreen) 12.sp else 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextLight,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            Button(
-                onClick = onContinue,
+            // Footer & Continue Button
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isSmallScreen) 50.dp else 56.dp)
-                    .testTag("onboarding_pwc_continue_button"),
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = NavyDark,
-                    contentColor = Color.White
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                    .padding(horizontal = hPad, vertical = if (veryCompact) 2.dp else 4.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.continue_btn),
-                    fontSize = if (isSmallScreen) 15.sp else 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    text = sourceText,
+                    fontSize = (13f * scale).coerceIn(11f, 13.5f).sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextLight,
+                    modifier = Modifier.padding(bottom = if (veryCompact) 8.dp else 12.dp)
                 )
+
+                Button(
+                    onClick = onContinue,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(btnHeight)
+                        .testTag("onboarding_pwc_continue_button"),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NavyDark,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.continue_btn),
+                        fontSize = (16.5f * scale).coerceIn(14f, 17f).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
@@ -280,202 +308,229 @@ fun GallupInsightSlide(
     val sourceText = stringResource(R.string.onboarding_gallup_source)
     val insightTag = stringResource(R.string.onboarding_insight_tag)
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(EditorialCreamBg)
-            .padding(
-                top = if (isSmallScreen) 10.dp else 16.dp,
-                bottom = if (isSmallScreen) 14.dp else 22.dp
-            ),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top Bar: Back button + Official Gallup Logo on left, INSIGHT tag on right
-        Row(
+        val widthScale = (maxWidth / 380.dp).coerceIn(0.75f, 1.12f)
+        val heightScale = (maxHeight / 740.dp).coerceIn(0.68f, 1.08f)
+        val scale = minOf(widthScale, heightScale)
+        val compact = isSmallScreen || maxWidth < 360.dp || maxHeight < 680.dp
+        val veryCompact = maxHeight < 580.dp || maxWidth < 330.dp
+
+        val hPad = if (veryCompact) 16.dp else if (compact) 20.dp else 24.dp
+        val titleSize = (35f * scale).coerceIn(21f, 36f).sp
+        val titleLine = (42f * scale).coerceIn(26f, 43f).sp
+        val bodySize = (17.5f * scale).coerceIn(13f, 18f).sp
+        val bodyLine = (25f * scale).coerceIn(18f, 26f).sp
+        val statSize = (32f * scale).coerceIn(22f, 34f).sp
+        val statLabelSize = (12.5f * scale).coerceIn(10f, 13f).sp
+        val btnHeight = when {
+            veryCompact -> 48.dp
+            compact -> 50.dp
+            else -> 56.dp
+        }
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .widthIn(max = 560.dp)
+                .align(Alignment.Center)
+                .padding(
+                    top = if (veryCompact) 6.dp else if (compact) 10.dp else 16.dp,
+                    bottom = if (veryCompact) 10.dp else if (compact) 14.dp else 22.dp
+                ),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Top Bar: Back button + Official Gallup Logo on left, INSIGHT tag on right
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (veryCompact) 10.dp else 16.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("onboarding_gallup_back_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.back_btn),
-                        tint = NavyDark,
-                        modifier = Modifier.size(26.dp)
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("onboarding_gallup_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.back_btn),
+                            tint = NavyDark,
+                            modifier = Modifier.size(if (veryCompact) 22.dp else 26.dp)
+                        )
+                    }
+
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_logo_gallup),
+                        contentDescription = "Gallup Official Logo",
+                        modifier = Modifier.height((21f * scale).coerceIn(15f, 22f).dp),
+                        contentScale = ContentScale.Fit
                     )
                 }
 
-                // Official Gallup Logo Image (Pin-sharp transparent PNG in Piggy NavyDark)
-                Image(
-                    painter = painterResource(id = R.drawable.ic_logo_gallup),
-                    contentDescription = "Gallup Official Logo",
-                    modifier = Modifier.height(if (isSmallScreen) 18.dp else 22.dp),
-                    contentScale = ContentScale.Fit
+                Text(
+                    text = insightTag,
+                    fontSize = (14.5f * scale).coerceIn(11.5f, 15f).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = NavyDark,
+                    letterSpacing = 1.5.sp,
+                    modifier = Modifier.padding(end = 6.dp)
                 )
             }
 
-            // Right Tag: "INSIGHT"
-            Text(
-                text = insightTag,
-                fontSize = if (isSmallScreen) 13.sp else 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = NavyDark,
-                letterSpacing = 1.5.sp
-            )
-        }
-
-        // Scrollable Editorial Content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 14.dp else 24.dp))
-
-            // Main Title
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(style = SpanStyle(color = EditorialAmberHighlight)) {
-                        append(highlightText)
-                    }
-                    withStyle(style = SpanStyle(color = NavyDark)) {
-                        append(restText)
-                    }
-                },
-                fontSize = if (isSmallScreen) 29.sp else 36.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = if (isSmallScreen) 35.sp else 43.sp,
-                textAlign = TextAlign.Start,
+            // Scrollable Editorial Content
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            )
-
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 14.dp else 20.dp))
-
-            // Body Paragraph
-            Text(
-                text = bodyText,
-                fontSize = if (isSmallScreen) 15.sp else 18.sp,
-                fontWeight = FontWeight.Normal,
-                color = NavyDark.copy(alpha = 0.90f),
-                lineHeight = if (isSmallScreen) 22.sp else 26.sp,
-                textAlign = TextAlign.Start,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            )
-
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 24.dp else 36.dp))
-
-            // Sleek Editorial 41% Metric Banner
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = Color.White.copy(alpha = 0.70f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.Start
             ) {
-                Column(
+                Spacer(modifier = Modifier.height(if (veryCompact) 6.dp else if (compact) 12.dp else 22.dp))
+
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(style = SpanStyle(color = EditorialAmberHighlight)) {
+                            append(highlightText)
+                        }
+                        withStyle(style = SpanStyle(color = NavyDark)) {
+                            append(restText)
+                        }
+                    },
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = titleLine,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                        .padding(horizontal = hPad)
+                )
+
+                Spacer(modifier = Modifier.height(if (veryCompact) 8.dp else if (compact) 12.dp else 18.dp))
+
+                Text(
+                    text = bodyText,
+                    fontSize = bodySize,
+                    fontWeight = FontWeight.Normal,
+                    color = NavyDark.copy(alpha = 0.90f),
+                    lineHeight = bodyLine,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPad)
+                )
+
+                Spacer(modifier = Modifier.height(if (veryCompact) 14.dp else if (compact) 20.dp else 32.dp))
+
+                // Sleek Editorial 41% Metric Banner
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPad),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.70f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "41%",
-                            fontSize = if (isSmallScreen) 28.sp else 34.sp,
-                            fontWeight = FontWeight.Black,
-                            color = EditorialAmberHighlight
-                        )
-
-                        Text(
-                            text = stringResource(R.string.onboarding_gallup_stat_label),
-                            fontSize = if (isSmallScreen) 11.sp else 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = SlateDark
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // 10-step discrete dot indicators
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        for (i in 1..10) {
-                            val isStressed = i <= 4
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(
-                                        if (isStressed) EditorialAmberHighlight else Color(0xFFE2E8F0)
-                                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (veryCompact) 14.dp else 18.dp,
+                                vertical = if (veryCompact) 10.dp else 14.dp
                             )
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "41%",
+                                fontSize = statSize,
+                                fontWeight = FontWeight.Black,
+                                color = EditorialAmberHighlight
+                            )
+
+                            Text(
+                                text = stringResource(R.string.onboarding_gallup_stat_label),
+                                fontSize = statLabelSize,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SlateDark,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(if (veryCompact) 4.dp else 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (i in 1..10) {
+                                val isStressed = i <= 4
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(
+                                            if (isStressed) EditorialAmberHighlight else Color(0xFFE2E8F0)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(if (veryCompact) 12.dp else 18.dp))
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-
-        // Footer & Continue Button (Matches CNBC card exactly)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = if (isSmallScreen) 2.dp else 4.dp)
-        ) {
-            Text(
-                text = sourceText,
-                fontSize = if (isSmallScreen) 12.sp else 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextLight,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            Button(
-                onClick = onContinue,
+            // Footer & Continue Button
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isSmallScreen) 50.dp else 56.dp)
-                    .testTag("onboarding_gallup_continue_button"),
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = NavyDark,
-                    contentColor = Color.White
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                    .padding(horizontal = hPad, vertical = if (veryCompact) 2.dp else 4.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.continue_btn),
-                    fontSize = if (isSmallScreen) 15.sp else 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    text = sourceText,
+                    fontSize = (13f * scale).coerceIn(11f, 13.5f).sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextLight,
+                    modifier = Modifier.padding(bottom = if (veryCompact) 8.dp else 12.dp)
                 )
+
+                Button(
+                    onClick = onContinue,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(btnHeight)
+                        .testTag("onboarding_gallup_continue_button"),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NavyDark,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.continue_btn),
+                        fontSize = (16.5f * scale).coerceIn(14f, 17f).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }

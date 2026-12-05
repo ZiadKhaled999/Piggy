@@ -1207,151 +1207,73 @@ private fun LoanSummaryCardsSection(
     appCurrency: String,
     isPrivacyMode: Boolean
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isNarrow = maxWidth < 340.dp
-        val currencySymbol = getCurrencySymbol(appCurrency)
-
-        if (isNarrow) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painter = painterResource(id = R.drawable.ic_nav_loans), contentDescription = null, tint = PinkAccent, modifier = Modifier.size(10.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(stringResource(R.string.owed_to_me), fontSize = 8.sp, fontWeight = FontWeight.Black, color = PinkAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.0f", owedToMe)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NavyDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painter = painterResource(id = R.drawable.ic_nav_loans), contentDescription = null, tint = BlackAccent, modifier = Modifier.size(10.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(stringResource(R.string.i_owe), fontSize = 8.sp, fontWeight = FontWeight.Black, color = BlackAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.0f", iOwe)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NavyDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(stringResource(R.string.net_ledger), fontSize = 9.sp, fontWeight = FontWeight.Black, color = TextLight)
-                        Text(
-                            text = if (isPrivacyMode) "$currencySymbol••••••" else (if (netLedger >= 0) "+$currencySymbol${String.format("%.0f", netLedger)}" else "-$currencySymbol${String.format("%.0f", -netLedger)}"),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (netLedger >= 0) PinkAccent else BlackAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        } else {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFF1F5F9),
-                shape = RoundedCornerShape(28.dp),
+    val currencySymbol = getCurrencySymbol(appCurrency)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color(0xFFF1F5F9),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Card(
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(20.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painter = painterResource(id = R.drawable.ic_nav_loans), contentDescription = null, tint = PinkAccent, modifier = Modifier.size(10.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(stringResource(R.string.owed_to_me), fontSize = 8.sp, fontWeight = FontWeight.Black, color = PinkAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.0f", owedToMe)}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = NavyDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painter = painterResource(id = R.drawable.ic_nav_loans), contentDescription = null, tint = PinkAccent, modifier = Modifier.size(9.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(stringResource(R.string.owed_to_me), fontSize = 7.5.sp, fontWeight = FontWeight.Black, color = PinkAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.0f", owedToMe)}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NavyDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
 
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painter = painterResource(id = R.drawable.ic_nav_loans), contentDescription = null, tint = BlackAccent, modifier = Modifier.size(10.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(stringResource(R.string.i_owe), fontSize = 8.sp, fontWeight = FontWeight.Black, color = BlackAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.0f", iOwe)}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = NavyDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+            Card(
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(20.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painter = painterResource(id = R.drawable.ic_nav_loans), contentDescription = null, tint = BlackAccent, modifier = Modifier.size(9.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(stringResource(R.string.i_owe), fontSize = 7.5.sp, fontWeight = FontWeight.Black, color = BlackAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.0f", iOwe)}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NavyDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
 
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                            Text(stringResource(R.string.net_ledger), fontSize = 8.sp, fontWeight = FontWeight.Black, color = TextLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = if (isPrivacyMode) "$currencySymbol••••••" else (if (netLedger >= 0) "+$currencySymbol${String.format("%.0f", netLedger)}" else "-$currencySymbol${String.format("%.0f", -netLedger)}"),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (netLedger >= 0) PinkAccent else BlackAccent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+            Card(
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(20.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
+                    Text(stringResource(R.string.net_ledger), fontSize = 7.5.sp, fontWeight = FontWeight.Black, color = TextLight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (isPrivacyMode) "$currencySymbol••••••" else (if (netLedger >= 0) "+$currencySymbol${String.format("%.0f", netLedger)}" else "-$currencySymbol${String.format("%.0f", -netLedger)}"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (netLedger >= 0) PinkAccent else BlackAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

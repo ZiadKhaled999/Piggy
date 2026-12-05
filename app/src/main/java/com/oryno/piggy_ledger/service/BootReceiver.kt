@@ -39,6 +39,7 @@ class BootReceiver : BroadcastReceiver() {
                     com.oryno.piggy_ledger.widget.HeatmapWidgetWorker.schedulePeriodic(context)
                     com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
                 }
+                com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
             } catch (e: Exception) {
                 Log.e("BootReceiver", "Failed to refresh HeatmapWidget", e)
             }

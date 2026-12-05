@@ -260,7 +260,8 @@ fun SettingsScreen(
                 ) Modifier.padding(horizontal = 24.dp) else Modifier
             )
     ) {
-        if (settingsMode != SettingsMode.PROFILE && 
+        if (settingsMode != SettingsMode.PRO &&
+            settingsMode != SettingsMode.PROFILE && 
             settingsMode != SettingsMode.BACKUP && 
             settingsMode != SettingsMode.FEEDBACK &&
             settingsMode != SettingsMode.RATING &&
@@ -285,14 +286,7 @@ fun SettingsScreen(
                 
                 SettingsMainContent(
                     onModeChange = { targetMode ->
-                        if (targetMode == SettingsMode.PRO && !viewModel.isPremium.value) {
-                            viewModel.openPaywall(
-                                startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.PIGGY_AI,
-                                reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.EXPLORE
-                            )
-                        } else {
-                            navigateTo(targetMode)
-                        }
+                        navigateTo(targetMode)
                     },
                     onNavigateToPendingTransactions = onNavigateToPendingTransactions,
                     onSignOutClick = onSignOutClick
@@ -518,14 +512,6 @@ fun DetailSettingsView(
 
     if (mode == SettingsMode.NOTIFICATION_PARSING) {
         NotificationParserSettingsView(viewModel = viewModel, onBack = onBack)
-        return
-    }
-
-    if (mode == SettingsMode.PRO) {
-        PiggyLedgerProView(
-            viewModel = viewModel,
-            onClose = onBack
-        )
         return
     }
 
@@ -926,9 +912,10 @@ fun SettingsLanguageOption(
 @Composable
 fun PiggyLedgerProView(
     viewModel: PiggyLedgerViewModel,
+    onNavigateToAppLogos: () -> Unit = {},
+    onNavigateToBackup: () -> Unit = {},
     onClose: (() -> Unit)? = null
 ) {
-    val context = LocalContext.current
     val isPremiumState by viewModel.isPremium.collectAsStateWithLifecycle()
     var isPro by remember { mutableStateOf<Boolean?>(null) }
     var customerInfo by remember { mutableStateOf<com.revenuecat.purchases.CustomerInfo?>(null) }
@@ -970,116 +957,14 @@ fun PiggyLedgerProView(
             CircularProgressIndicator(modifier = Modifier.size(40.dp), color = PinkPrimary)
         }
     } else if (isPro == true) {
-        val configuration = LocalConfiguration.current
-        val isCompact = configuration.screenWidthDp < 360
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (onClose != null) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_icon),
-                            tint = NavyDark
-                        )
-                    }
-                }
-            }
-            // 1. Top Hero Image (Clean, No Card/Border)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isCompact) 180.dp else 220.dp)
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.piggy_pro),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 2. Pro Title & Description (Clean, No Card/Border)
-            Text(
-                text = stringResource(R.string.pro_title),
-                fontSize = if (isCompact) 22.sp else 26.sp,
-                fontWeight = FontWeight.Black,
-                color = Color(0xFF0F172A),
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = stringResource(R.string.pro_desc),
-                fontSize = if (isCompact) 13.sp else 15.sp,
-                color = Color(0xFF64748B),
-                textAlign = TextAlign.Center,
-                lineHeight = if (isCompact) 18.sp else 22.sp,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // 3. Features List (Clean, borderless list rows)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                val features = listOf(
-                    stringResource(R.string.pro_feature_ai),
-                    stringResource(R.string.pro_feature_1),
-                    stringResource(R.string.pro_feature_2),
-                    stringResource(R.string.pro_feature_3),
-                    stringResource(R.string.pro_feature_4),
-                    stringResource(R.string.pro_feature_5)
-                )
-
-                features.forEach { feature ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .background(PinkPrimary.copy(alpha = 0.12f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = PinkPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Text(
-                            text = feature,
-                            fontSize = if (isCompact) 14.sp else 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1E293B),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-        }
+        PiggyProMembershipScreen(
+            viewModel = viewModel,
+            customerInfo = customerInfo,
+            onNavigateToAppLogos = onNavigateToAppLogos,
+            onNavigateToBackup = onNavigateToBackup,
+            onCustomerInfoUpdated = { customerInfo = it },
+            onClose = onClose
+        )
     } else {
         PiggyLedgerPaywall(
             viewModel = viewModel,
@@ -1300,6 +1185,8 @@ fun PiggyLedgerPaywall(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally

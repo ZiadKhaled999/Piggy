@@ -76,7 +76,7 @@ fun AppLogosScreen(
         onApplyIcon = { iconKey ->
             if (!isPremium) {
                 viewModel.openPaywall(
-                    startFeatureId = PaywallFeatureIds.PIGGY_AI,
+                    startFeatureId = PaywallFeatureIds.PRO_THEMES,
                     reason = PaywallReason.GATED_TAP
                 )
             } else {
@@ -109,9 +109,11 @@ fun AppLogosContent(
             .background(Color.White)
             .testTag("app_logos_screen")
     ) {
-        val isCompactWidth = maxWidth < 360.dp
-        val isCompactHeight = maxHeight < 640.dp
-        val isWideScreen = maxWidth >= 600.dp
+        val screenWidth = this@BoxWithConstraints.maxWidth
+        val screenHeight = this@BoxWithConstraints.maxHeight
+        val isCompactWidth = screenWidth < 360.dp
+        val isCompactHeight = screenHeight < 640.dp
+        val isWideScreen = screenWidth >= 600.dp
 
         PinkLightStromalBackground(modifier = Modifier.fillMaxSize())
 
@@ -205,27 +207,32 @@ fun AppLogosContent(
 
                 Spacer(modifier = Modifier.height(if (isCompactHeight) 18.dp else 26.dp))
 
-                // Bold Uppercase Headline
-                val titleSize = when {
-                    isCompactWidth -> 26.sp
-                    isWideScreen -> 36.sp
-                    else -> 31.sp
+                // Bold Full-Width Single-Line Headline
+                val initialTitleSize = when {
+                    isCompactWidth -> 24.sp
+                    isWideScreen -> 34.sp
+                    else -> 28.sp
                 }
-                val titleLineHeight = when {
-                    isCompactWidth -> 31.sp
-                    isWideScreen -> 42.sp
-                    else -> 36.sp
-                }
+                val titleText = stringResource(R.string.app_logos_page_title)
+                var fittedTitleSize by remember(titleText, screenWidth) { mutableStateOf(initialTitleSize) }
                 Text(
-                    text = stringResource(R.string.app_logos_page_title),
+                    text = titleText,
                     color = Color(0xFF0F172A),
-                    fontSize = titleSize,
-                    lineHeight = titleLineHeight,
+                    fontSize = fittedTitleSize,
+                    lineHeight = (fittedTitleSize.value * 1.15f).sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.5).sp,
+                    letterSpacing = (-0.4).sp,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result ->
+                        if (result.didOverflowWidth && fittedTitleSize.value > 16f) {
+                            fittedTitleSize = (fittedTitleSize.value - 1.5f).sp
+                        }
+                    },
                     modifier = Modifier
-                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
                         .testTag("app_logos_title")
                 )
 
@@ -246,67 +253,72 @@ fun AppLogosContent(
 
                 Spacer(modifier = Modifier.height(if (isCompactHeight) 22.dp else 32.dp))
 
-                // 4 App Logo Selection Options (Pure images without names, all marked PRO)
-                val itemSize = if (isCompactWidth) 66.dp else 74.dp
-                Row(
+                // App Logo Selection Options in a 2-row grid (pure images without names)
+                val itemSize = if (isCompactWidth) 64.dp else 74.dp
+                val spacing = if (isCompactWidth) 12.dp else 16.dp
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("app_logos_options_row"),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(spacing)
                 ) {
-                    AppIconHelper.AVAILABLE_ICONS.forEachIndexed { index, option ->
-                        if (index > 0) {
-                            Spacer(modifier = Modifier.width(if (isCompactWidth) 10.dp else 14.dp))
-                        }
-                        val isSelected = selectedKey == option.key
-
-                        Box(
-                            modifier = Modifier
-                                .size(itemSize)
-                                .shadow(
-                                    elevation = if (isSelected) 8.dp else 2.dp,
-                                    shape = RoundedCornerShape(20.dp),
-                                    spotColor = if (isSelected) Color(0xFFF43F5E).copy(alpha = 0.4f) else Color.Black.copy(alpha = 0.08f)
-                                )
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.White)
-                                .border(
-                                    width = if (isSelected) 3.dp else 1.5.dp,
-                                    color = if (isSelected) Color(0xFFF43F5E) else Color(0xFFE2E8F0),
-                                    shape = RoundedCornerShape(20.dp)
-                                )
-                                .clickable { selectedKey = option.key }
-                                .testTag("app_logo_option_${option.key}"),
-                            contentAlignment = Alignment.Center
+                    AppIconHelper.AVAILABLE_ICONS.chunked(3).forEach { rowIcons ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(spacing),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Image(
-                                painter = painterResource(id = option.drawableRes),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(if (isSelected) 4.dp else 5.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                                contentScale = ContentScale.Crop
-                            )
+                            rowIcons.forEach { option ->
+                                val isSelected = selectedKey == option.key
 
-                            // Top-right check badge on active selection
-                            if (isSelected) {
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFF43F5E)),
+                                        .size(itemSize)
+                                        .shadow(
+                                            elevation = if (isSelected) 8.dp else 2.dp,
+                                            shape = RoundedCornerShape(20.dp),
+                                            spotColor = if (isSelected) Color(0xFFF43F5E).copy(alpha = 0.4f) else Color.Black.copy(alpha = 0.08f)
+                                        )
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.White)
+                                        .border(
+                                            width = if (isSelected) 3.dp else 1.5.dp,
+                                            color = if (isSelected) Color(0xFFF43F5E) else Color(0xFFE2E8F0),
+                                            shape = RoundedCornerShape(20.dp)
+                                        )
+                                        .clickable { selectedKey = option.key }
+                                        .testTag("app_logo_option_${option.key}"),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
+                                    Image(
+                                        painter = painterResource(id = option.drawableRes),
                                         contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(if (isSelected) 4.dp else 5.dp)
+                                            .clip(RoundedCornerShape(16.dp)),
+                                        contentScale = ContentScale.Crop
                                     )
+
+                                    // Top-right check badge on active selection
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFF43F5E)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

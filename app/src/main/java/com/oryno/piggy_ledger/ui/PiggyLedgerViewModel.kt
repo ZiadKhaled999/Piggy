@@ -452,6 +452,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -594,8 +595,8 @@ class PiggyLedgerViewModel(
         email: String = "",
         name: String = "",
         photoUrl: String = "",
-        phone: String = "",
-        birthDate: String = ""
+        phone: String? = null,
+        birthDate: String? = null
     ) {
         viewModelScope.launch {
             userPreferences.saveAuthProfile(
@@ -930,6 +931,7 @@ class PiggyLedgerViewModel(
                 com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
 
                 // Fetch and save logo once online in background
                 viewModelScope.launch {
@@ -947,6 +949,7 @@ class PiggyLedgerViewModel(
                 com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
             }
         }
     }
@@ -1115,6 +1118,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
             val account = repository.getAccountById(accountId)
             if (account != null) {
                 val newBalance = account.current_balance + amount
@@ -1135,6 +1139,7 @@ class PiggyLedgerViewModel(
     fun setAppCurrency(currencyCode: String) {
         viewModelScope.launch {
             userPreferences.saveAppCurrency(currencyCode)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1283,6 +1288,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1307,6 +1313,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1326,6 +1333,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1370,6 +1378,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1384,6 +1393,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1415,6 +1425,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
     
@@ -1445,6 +1456,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1459,6 +1471,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1478,6 +1491,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1543,6 +1557,7 @@ class PiggyLedgerViewModel(
             _isPrivacyModeEnabled.value = true
             viewModelScope.launch {
                 userPreferences.savePrivacyModeEnabled(true)
+                com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
             }
         } else {
             BiometricHelper.authenticateToUnhide(
@@ -1551,6 +1566,7 @@ class PiggyLedgerViewModel(
                     _isPrivacyModeEnabled.value = false
                     viewModelScope.launch {
                         userPreferences.savePrivacyModeEnabled(false)
+                        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
                     }
                 },
                 onError = { err ->

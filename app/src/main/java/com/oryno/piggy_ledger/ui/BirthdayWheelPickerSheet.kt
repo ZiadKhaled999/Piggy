@@ -263,7 +263,7 @@ internal fun BirthdayWheelPickerSheet(
 }
 
 @Composable
-private fun <T> DateWheelColumn(
+internal fun <T> DateWheelColumn(
     items: List<T>,
     selectedItem: T,
     onItemSelected: (T) -> Unit,

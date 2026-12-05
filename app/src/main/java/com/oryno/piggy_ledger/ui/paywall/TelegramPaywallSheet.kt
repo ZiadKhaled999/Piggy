@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Savings
@@ -233,6 +234,12 @@ fun TelegramPaywallSheetContent(
         pageCount = { slides.size }
     )
 
+    LaunchedEffect(startIndex) {
+        if (pagerState.currentPage != startIndex) {
+            pagerState.scrollToPage(startIndex)
+        }
+    }
+
     LaunchedEffect(trigger.startFeatureId, trigger.reason) {
         onShown(trigger.startFeatureId, trigger.reason)
     }
@@ -310,59 +317,11 @@ fun TelegramPaywallSheetContent(
                     .testTag("paywall_pager")
             ) { pageIndex ->
                 val slide = slides[pageIndex]
-                val iconRes = PaywallCatalog.getDemoIconRes(slide.demoType)
-                val hugeTitleRes = PaywallCatalog.getHugeTitleRes(slide.demoType)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Clean image without gradient background, scaled up for real
-                    Box(
-                        modifier = Modifier
-                            .size(130.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(iconRes),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .scale(1.35f)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Huge H2/H3 Title
-                    Text(
-                        text = stringResource(hugeTitleRes),
-                        color = primaryTextColor,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 30.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Bolder Subtitle
-                    Text(
-                        text = stringResource(slide.subtitleRes),
-                        color = secondaryTextColor,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 20.sp
-                    )
-                }
+                PaywallSlideBody(
+                    slide = slide,
+                    primaryTextColor = primaryTextColor,
+                    secondaryTextColor = secondaryTextColor
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -437,6 +396,178 @@ fun TelegramPaywallSheetContent(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PaywallSingleSlideDemoSheet(
+    slide: PaywallSlideSpec,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val isDark = isSystemInDarkTheme()
+    val sheetSurfaceColor = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF)
+    val primaryTextColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val secondaryTextColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    val dismissSheet: () -> Unit = {
+        scope.launch {
+            try {
+                sheetState.hide()
+            } catch (_: Exception) {
+            }
+            onDismiss()
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color.Transparent,
+        scrimColor = Color.Black.copy(alpha = 0.56f),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0) },
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true)
+    ) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                .background(sheetSurfaceColor)
+                .testTag("paywall_single_demo_sheet_container")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 28.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = dismissSheet,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
+                            .testTag("paywall_single_demo_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = primaryTextColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                PaywallSlideBody(
+                    slide = slide,
+                    primaryTextColor = primaryTextColor,
+                    secondaryTextColor = secondaryTextColor,
+                    showUnlockedBadge = true
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaywallSlideBody(
+    slide: PaywallSlideSpec,
+    primaryTextColor: Color,
+    secondaryTextColor: Color,
+    showUnlockedBadge: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val iconRes = PaywallCatalog.getDemoIconRes(slide.demoType)
+    val hugeTitleRes = PaywallCatalog.getHugeTitleRes(slide.demoType)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(130.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(iconRes),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.35f)
+            )
+        }
+
+        if (showUnlockedBadge) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFFFF1F2)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Verified,
+                        contentDescription = null,
+                        tint = Color(0xFFF43F5E),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.pro_yours_perk_active_badge),
+                        color = Color(0xFFBE185D),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(if (showUnlockedBadge) 12.dp else 20.dp))
+
+        Text(
+            text = stringResource(hugeTitleRes),
+            color = primaryTextColor,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Black,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 30.sp
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = stringResource(slide.subtitleRes),
+            color = secondaryTextColor,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 20.sp
+        )
     }
 }
 

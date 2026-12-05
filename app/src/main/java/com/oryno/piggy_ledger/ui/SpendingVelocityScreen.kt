@@ -1,0 +1,741 @@
+package com.oryno.piggy_ledger.ui
+
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Comment
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
+import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityMatrixData
+import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityShareHelper
+import com.oryno.piggy_ledger.ui.analytics.buildSpendingVelocityMatrixData
+import com.oryno.piggy_ledger.ui.analytics.computeLitRows
+import java.util.Locale
+import kotlin.math.min
+import kotlin.math.pow
+
+@Composable
+fun SpendingVelocityScreen(
+    viewModel: PiggyLedgerViewModel,
+    periodMode: InsightsPeriodMode,
+    periodOffset: Int,
+    accountId: String?,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val userAccounts by viewModel.userAccounts.collectAsState()
+    val allTransactionsRaw by viewModel.allAccountTransactions.collectAsState()
+    val isPrivacyMode by viewModel.isPrivacyModeEnabled.collectAsState()
+    val appCurrency by viewModel.appCurrency.collectAsState()
+
+    val validAccountIds = remember(userAccounts) { userAccounts.map { it.id }.toSet() }
+    val selectedAccount = remember(userAccounts, accountId) {
+        userAccounts.find { it.id == accountId }
+    }
+    val currencySymbol = remember(selectedAccount, appCurrency) {
+        getCurrencySymbol(selectedAccount?.currency ?: appCurrency)
+    }
+
+    val scopedExpenses = remember(allTransactionsRaw, validAccountIds, accountId) {
+        allTransactionsRaw.filter { tx ->
+            !tx.is_deleted &&
+                tx.amount < 0 &&
+                validAccountIds.contains(tx.account_id) &&
+                (accountId == null || tx.account_id == accountId)
+        }
+    }
+
+    val matrixData = remember(scopedExpenses, periodMode, periodOffset) {
+        buildSpendingVelocityMatrixData(
+            expenses = scopedExpenses,
+            mode = periodMode,
+            offset = periodOffset,
+            locale = Locale.getDefault()
+        )
+    }
+
+    var showShareModal by remember { mutableStateOf(false) }
+    var shareBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    BackHandler { onBack() }
+
+    SpendingVelocityContent(
+        data = matrixData,
+        currencySymbol = currencySymbol,
+        isPrivacyMode = isPrivacyMode,
+        onBack = onBack,
+        onShareClick = {
+            shareBitmap = SpendingVelocityShareHelper.createVelocityCardBitmap(
+                context = context,
+                data = matrixData,
+                currencySymbol = currencySymbol,
+                isPrivacyMode = isPrivacyMode
+            )
+            showShareModal = true
+        }
+    )
+
+    if (showShareModal && shareBitmap != null) {
+        SpendingVelocityShareModal(
+            bitmap = shareBitmap!!,
+            onDismiss = { showShareModal = false },
+            onShareMessages = {
+                SpendingVelocityShareHelper.shareToMessages(context, shareBitmap!!)
+            },
+            onSaveImage = {
+                val saved = SpendingVelocityShareHelper.saveImageToGallery(context, shareBitmap!!)
+                Toast.makeText(
+                    context,
+                    context.getString(
+                        if (saved) R.string.velocity_saved_to_gallery else R.string.streak_failed_save_image
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onShareMore = {
+                SpendingVelocityShareHelper.shareNativeImage(context, shareBitmap!!)
+            }
+        )
+    }
+}
+
+@Composable
+fun SpendingVelocityContent(
+    data: SpendingVelocityMatrixData,
+    currencySymbol: String,
+    isPrivacyMode: Boolean,
+    onBack: () -> Unit,
+    onShareClick: () -> Unit
+) {
+    val headlineStr = if (isPrivacyMode) {
+        "••••"
+    } else if (data.headlineAmount >= 100.0 || data.headlineAmount == 0.0 || data.headlineAmount % 1.0 == 0.0) {
+        String.format(Locale.getDefault(), "%,.0f", data.headlineAmount)
+    } else {
+        String.format(Locale.getDefault(), "%,.2f", data.headlineAmount)
+    }
+
+    val subtitleLabel = if (data.isCurrentOngoingPeriod) {
+        when (data.periodMode) {
+            InsightsPeriodMode.WEEKLY -> stringResource(R.string.velocity_spent_this_week)
+            InsightsPeriodMode.MONTHLY -> stringResource(R.string.velocity_spent_this_month)
+            InsightsPeriodMode.YEARLY -> stringResource(R.string.velocity_spent_this_year)
+        }
+    } else {
+        data.periodRangeLabel
+    }
+
+    val footerText = when {
+        data.benchmarkFullTotal <= 0.0 -> stringResource(R.string.velocity_spending_neutral)
+        data.activeTotalSoFar <= data.benchmarkTotalAtCutoff -> stringResource(R.string.velocity_spending_less)
+        else -> stringResource(R.string.velocity_spending_more)
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF161618))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("spending_velocity_screen")
+    ) {
+        val isCompactW = maxWidth < 360.dp
+        val isCompactH = maxHeight < 660.dp
+        val widthScale = when {
+            maxWidth < 330.dp -> 0.76f
+            maxWidth < 360.dp -> 0.85f
+            maxWidth < 395.dp -> 0.93f
+            else -> 1f
+        }
+        val lengthScale = when {
+            headlineStr.length >= 9 -> 0.72f
+            headlineStr.length >= 7 -> 0.84f
+            else -> 1f
+        }
+        val metricScale = widthScale * lengthScale
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (isCompactW) 8.dp else 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Top bar with Back and Share action buttons
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = Color(0xFF232326),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(if (isCompactW) 38.dp else 42.dp)
+                        .testTag("velocity_back_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_icon),
+                            tint = Color(0xFFE4E4E7),
+                            modifier = Modifier.size(if (isCompactW) 18.dp else 20.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onShareClick,
+                    shape = CircleShape,
+                    color = Color(0xFF232326),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(if (isCompactW) 38.dp else 42.dp)
+                        .testTag("velocity_share_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = stringResource(R.string.velocity_share_button),
+                            tint = Color(0xFFE4E4E7),
+                            modifier = Modifier.size(if (isCompactW) 17.dp else 19.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (isCompactH) 8.dp else 14.dp))
+
+            // Top Hero Display Metric: Selected period cumulative spend + period subtitle
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = Color(0xFFD4D4D8),
+                            fontSize = (36f * metricScale).sp,
+                            fontWeight = FontWeight.Normal
+                        )
+                    ) {
+                        append(currencySymbol)
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = Color(0xFFFAFAFA),
+                            fontSize = (58f * metricScale).sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    ) {
+                        append(headlineStr)
+                    }
+                },
+                letterSpacing = (-1.5).sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .testTag("velocity_headline_amount")
+            )
+
+            Text(
+                text = subtitleLabel,
+                color = Color(0xFF9CA3AF),
+                fontSize = (20f * widthScale).sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .testTag("velocity_headline_subtitle")
+            )
+
+            Spacer(modifier = Modifier.height(if (isCompactH) 10.dp else 16.dp))
+
+            // Cumulative Pixel-Matrix Chart Canvas filling main viewport
+            PixelMatrixCumulativeChart(
+                data = data,
+                currencySymbol = currencySymbol,
+                isPrivacyMode = isPrivacyMode,
+                fontScale = widthScale,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("velocity_pixel_matrix_canvas")
+            )
+
+            Spacer(modifier = Modifier.height(if (isCompactH) 8.dp else 12.dp))
+
+            // Bottom Comparison Insight Caption ("You're spending less...")
+            Text(
+                text = footerText,
+                color = Color(0xFFA1A1AA),
+                fontSize = (18f * widthScale).sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(bottom = if (isCompactH) 10.dp else 16.dp, start = 8.dp, end = 8.dp)
+                    .testTag("velocity_footer_caption")
+            )
+        }
+    }
+}
+
+@Composable
+private fun PixelMatrixCumulativeChart(
+    data: SpendingVelocityMatrixData,
+    currencySymbol: String,
+    isPrivacyMode: Boolean,
+    fontScale: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    val textMeasurer = rememberTextMeasurer()
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        val cols = data.columnsCount.coerceAtLeast(1)
+        val labelHeadroom = (36f * fontScale).dp.toPx()
+        val chartH = (h - labelHeadroom).coerceAtLeast(1f)
+
+        // Compute cell size by width first with crisp spacing so squares stay distinct and well-separated,
+        // and adapt rowsCount so the pixel matrix fills the available height cleanly like the reference photo.
+        val rawSlotW = w / cols.toFloat()
+        val gap = (rawSlotW * 0.15f).coerceIn(1.5.dp.toPx(), 2.8.dp.toPx())
+        val rowsByHeight = ((chartH + gap) / ((rawSlotW - gap).coerceAtLeast(1f) + gap)).toInt().coerceIn(18, 34)
+        val rows = min(data.rowsCount.coerceAtLeast(18), rowsByHeight).coerceAtLeast(14)
+
+        val cellSize = min(
+            (w - gap * (cols - 1)) / cols.toFloat(),
+            (chartH - gap * (rows - 1)) / rows.toFloat()
+        ).coerceAtLeast(1f)
+        val actualGridW = cols * cellSize + (cols - 1) * gap
+        val originLeft = (w - actualGridW) / 2f
+        val originBottom = h
+        val cornerR = (cellSize * 0.08f).coerceAtLeast(0.8.dp.toPx())
+
+        // Vertical orange intensity gradient: subtly merges at row 0 and brightens toward the top
+        val bottomRustFade = Color(0xFF220E08)
+        val lowerRust = Color(0xFF6B230B)
+        val midOrange = Color(0xFFC84511)
+        val topBright = Color(0xFFFF6B2C)
+        val peakHighlight = Color(0xFFFF451C)
+
+        // Vertical inactive benchmark gradient: invisible near row 0, gradually stepping up in luminance toward top
+        val benchBottomFade = Color(0xFF19191B)
+        val benchTopShade = Color(0xFF323237)
+
+        val hasBenchmark = data.benchmarkFullTotal > 0.0
+        val benchRowsList = IntArray(cols) { col ->
+            computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+        }
+        val activeRowsList = IntArray(cols) { col ->
+            if (col <= data.activeCutoffIndex) {
+                computeLitRows(data.activeCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+            } else 0
+        }
+
+        // 1. Draw ONLY unlit benchmark cells strictly under the benchmark contour (empty areas remain 100% invisible)
+        if (hasBenchmark) {
+            for (col in 0 until cols) {
+                val cellX = originLeft + col * (cellSize + gap)
+                val benchR = benchRowsList[col]
+                val activeR = activeRowsList[col]
+                if (benchR <= activeR) continue
+
+                for (r in activeR until benchR) {
+                    val cellBottom = originBottom - r * (cellSize + gap)
+                    val cellTop = cellBottom - cellSize
+                    val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
+                    val stepShade = lerp(benchBottomFade, benchTopShade, t.pow(0.85f))
+                    drawRoundRect(
+                        color = stepShade,
+                        topLeft = Offset(cellX, cellTop),
+                        size = Size(cellSize, cellSize),
+                        cornerRadius = CornerRadius(cornerR, cornerR)
+                    )
+                }
+            }
+
+            // Subtle stepped benchmark contour along the benchmark skyline
+            val contourPath = Path()
+            for (col in 0 until cols) {
+                val cellX = originLeft + col * (cellSize + gap)
+                val benchY = originBottom - benchRowsList[col] * (cellSize + gap)
+                if (col == 0) {
+                    contourPath.moveTo(cellX, benchY)
+                } else {
+                    contourPath.lineTo(cellX, benchY)
+                }
+                contourPath.lineTo(cellX + cellSize + gap, benchY)
+            }
+            drawPath(
+                path = contourPath,
+                color = Color(0xFF3E3E44).copy(alpha = 0.65f),
+                style = Stroke(width = 0.9.dp.toPx())
+            )
+        }
+
+        // 2. Lit cumulative columns (bottom-up vertical rust -> bright orange gradient + peak glow)
+        var peakCenter: Offset? = null
+        val cutoff = data.activeCutoffIndex.coerceIn(0, cols - 1)
+        for (col in 0..cutoff) {
+            val cellX = originLeft + col * (cellSize + gap)
+            val litR = activeRowsList[col]
+            for (r in 0 until litR) {
+                val cellBottom = originBottom - r * (cellSize + gap)
+                val cellTop = cellBottom - cellSize
+                val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
+                val cellColor = when {
+                    t < 0.28f -> lerp(bottomRustFade, lowerRust, t / 0.28f)
+                    t < 0.68f -> lerp(lowerRust, midOrange, (t - 0.28f) / 0.40f)
+                    else -> lerp(midOrange, topBright, (t - 0.68f) / 0.32f)
+                }
+
+                val isPeakTopCell = col == cutoff && r == litR - 1
+                if (isPeakTopCell) {
+                    val center = Offset(cellX + cellSize / 2f, cellTop + cellSize / 2f)
+                    peakCenter = center
+                    val glowRadius = cellSize * 2.2f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xA6FF4500), Color.Transparent),
+                            center = center,
+                            radius = glowRadius
+                        ),
+                        center = center,
+                        radius = glowRadius
+                    )
+                    drawRoundRect(
+                        color = peakHighlight,
+                        topLeft = Offset(cellX, cellTop),
+                        size = Size(cellSize, cellSize),
+                        cornerRadius = CornerRadius(cornerR, cornerR)
+                    )
+                } else {
+                    drawRoundRect(
+                        color = cellColor,
+                        topLeft = Offset(cellX, cellTop),
+                        size = Size(cellSize, cellSize),
+                        cornerRadius = CornerRadius(cornerR, cornerR)
+                    )
+                }
+            }
+        }
+
+        // 3. Floating Benchmark ("Apr: $9,567") and Active ("May: $9,256") labels
+        if (hasBenchmark) {
+            val benchTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.benchmarkFullTotal)}"
+            val benchText = "${data.benchmarkLabelPrefix}: $benchTotalStr"
+            val measuredBench = textMeasurer.measure(
+                text = benchText,
+                style = TextStyle(
+                    color = Color(0xFF71717A),
+                    fontSize = (12.5f * fontScale).sp,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+            val maxBenchCol = benchRowsList.indices.maxByOrNull { benchRowsList[it] } ?: (cols - 1)
+            val benchTopY = (originBottom - benchRowsList[maxBenchCol] * (cellSize + gap) - measuredBench.size.height - 6.dp.toPx())
+                .coerceAtLeast(0f)
+            val benchX = (originLeft + actualGridW - measuredBench.size.width).coerceAtLeast(0f)
+            drawText(
+                textLayoutResult = measuredBench,
+                topLeft = Offset(benchX, benchTopY)
+            )
+        }
+
+        val activeTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.activeTotalSoFar)}"
+        val activeText = "${data.activeLabelPrefix}: $activeTotalStr"
+        val measuredActive = textMeasurer.measure(
+            text = activeText,
+            style = TextStyle(
+                color = Color(0xFFD4D4D8),
+                fontSize = (13f * fontScale).sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        )
+        val rawPeakX = peakCenter?.x ?: (originLeft + cutoff * (cellSize + gap) + cellSize / 2f)
+        val activeX = (rawPeakX - measuredActive.size.width / 2f)
+            .coerceIn(originLeft, (originLeft + actualGridW - measuredActive.size.width).coerceAtLeast(originLeft))
+        val rawPeakTopY = (peakCenter?.y ?: originBottom) - cellSize / 2f - measuredActive.size.height - 8.dp.toPx()
+        val activeY = rawPeakTopY.coerceAtLeast(2.dp.toPx())
+        drawText(
+            textLayoutResult = measuredActive,
+            topLeft = Offset(activeX, activeY)
+        )
+    }
+}
+
+@Composable
+fun SpendingVelocityShareModal(
+    bitmap: Bitmap,
+    onDismiss: () -> Unit,
+    onShareMessages: () -> Unit,
+    onSaveImage: () -> Unit,
+    onShareMore: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("velocity_share_modal"),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top area: centered rendered preview card matching Streak share modal
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val targetRatio = 1080f / 1350f
+                    val maxCardW = maxWidth * 0.86f
+                    val maxCardH = maxHeight * 0.96f
+                    val cardW = if (maxCardW / targetRatio <= maxCardH) maxCardW else maxCardH * targetRatio
+                    val cardH = cardW / targetRatio
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color(0xFF161618),
+                        shadowElevation = 16.dp,
+                        modifier = Modifier.size(width = cardW, height = cardH)
+                    ) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = stringResource(R.string.velocity_share_preview),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(24.dp))
+                                .testTag("velocity_share_preview_image")
+                        )
+                    }
+                }
+
+                // Bottom White Share Sheet Card matching Streak sharing modal
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                    color = Color.White
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp, vertical = 20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.velocity_share_modal_title),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(36.dp)
+                                    .background(Color(0xFFF1F5F9), CircleShape)
+                                    .testTag("velocity_share_close_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.close),
+                                    tint = Color(0xFF334155),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(24.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceAround,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Messages
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF22C55E))
+                                        .clickable(onClick = onShareMessages)
+                                        .testTag("velocity_share_messages_btn"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Comment,
+                                        contentDescription = stringResource(R.string.streak_share_messages),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.streak_share_messages),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF475569)
+                                )
+                            }
+
+                            // Save Image
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFF1F5F9))
+                                        .clickable(onClick = onSaveImage)
+                                        .testTag("velocity_share_save_btn"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDownward,
+                                        contentDescription = stringResource(R.string.streak_share_save_image),
+                                        tint = Color(0xFF0F172A),
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.streak_share_save_image),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF475569)
+                                )
+                            }
+
+                            // More
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFF1F5F9))
+                                        .clickable(onClick = onShareMore)
+                                        .testTag("velocity_share_more_btn"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreHoriz,
+                                        contentDescription = stringResource(R.string.streak_share_more),
+                                        tint = Color(0xFF0F172A),
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.streak_share_more),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF475569)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

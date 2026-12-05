@@ -142,7 +142,12 @@ internal fun extractClerkEmail(user: User?): String {
 internal fun extractClerkPhone(user: User?): String {
     if (user == null) return ""
     val metaPhone = try {
-        user.unsafeMetadata?.get("phone")?.jsonPrimitive?.contentOrNull
+        user.publicMetadata?.get("phone")?.jsonPrimitive?.contentOrNull
+            ?: user.publicMetadata?.get("phoneNumber")?.jsonPrimitive?.contentOrNull
+            ?: user.publicMetadata?.get("phone_number")?.jsonPrimitive?.contentOrNull
+            ?: user.unsafeMetadata?.get("phone")?.jsonPrimitive?.contentOrNull
+            ?: user.unsafeMetadata?.get("phoneNumber")?.jsonPrimitive?.contentOrNull
+            ?: user.unsafeMetadata?.get("phone_number")?.jsonPrimitive?.contentOrNull
     } catch (_: Exception) {
         null
     }
@@ -155,8 +160,12 @@ internal fun extractClerkPhone(user: User?): String {
 internal fun extractClerkBirthDate(user: User?): String {
     if (user == null) return ""
     return try {
-        val raw = user.unsafeMetadata?.get("birthDate")?.jsonPrimitive?.contentOrNull
+        val raw = user.publicMetadata?.get("birthDate")?.jsonPrimitive?.contentOrNull
+            ?: user.publicMetadata?.get("birthday")?.jsonPrimitive?.contentOrNull
+            ?: user.publicMetadata?.get("birth_date")?.jsonPrimitive?.contentOrNull
+            ?: user.unsafeMetadata?.get("birthDate")?.jsonPrimitive?.contentOrNull
             ?: user.unsafeMetadata?.get("birthday")?.jsonPrimitive?.contentOrNull
+            ?: user.unsafeMetadata?.get("birth_date")?.jsonPrimitive?.contentOrNull
         raw ?: ""
     } catch (_: Exception) {
         ""
@@ -201,76 +210,55 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
 
     LaunchedEffect(userName, userPhone, userBirth, userEmail) {
         if (!isSaving && editingField == null) {
-            if (nameInput.isBlank() && userName.isNotBlank()) nameInput = userName
-            if (birthInput.isBlank() && userBirth.isNotBlank()) birthInput = userBirth
-            if (phoneInput.isBlank() && userPhone.isNotBlank()) phoneInput = userPhone
-            if (emailInput.isBlank() && userEmail.isNotBlank()) emailInput = userEmail
+            if (userName.isNotBlank()) nameInput = userName
+            if (userBirth.isNotBlank()) birthInput = userBirth
+            if (userPhone.isNotBlank()) phoneInput = userPhone
+            if (userEmail.isNotBlank()) emailInput = userEmail
         }
     }
 
-    // Sync latest profile fields from Clerk when reloaded cleanly
-    LaunchedEffect(Unit) {
-        val clerkReloaded = withContext(Dispatchers.IO) {
-            try {
-                val activeUser = Clerk.userFlow.value ?: Clerk.user
-                if (activeUser != null) {
-                    activeUser.reload() is ClerkResult.Success
-                } else {
-                    false
-                }
-            } catch (e: Exception) {
-                Log.w("ProfileSettingsView", "Clerk reload skipped/failed: ${e.message}")
-                false
+    // Reactively observe clerkUser updates from Clerk.userFlow to populate and persist phone and birth date
+    LaunchedEffect(clerkUser) {
+        val user = clerkUser ?: return@LaunchedEffect
+        val clerkName = extractClerkFullName(user)
+        val clerkEmail = extractClerkEmail(user)
+        val clerkPhone = extractClerkPhone(user)
+        val clerkBirth = extractClerkBirthDate(user)
+
+        if (!isSaving) {
+            if (clerkPhone.isNotBlank() && (phoneInput.isBlank() || editingField != ProfileEditableField.PHONE)) {
+                phoneInput = clerkPhone
+            }
+            if (clerkBirth.isNotBlank()) {
+                birthInput = clerkBirth
+            }
+            if (clerkName.isNotBlank() && (nameInput.isBlank() || editingField != ProfileEditableField.NAME)) {
+                nameInput = clerkName
+            }
+            if (clerkEmail.isNotBlank()) {
+                emailInput = clerkEmail
+            }
+            if (clerkPhone.isNotBlank() || clerkBirth.isNotBlank() || clerkName.isNotBlank() || clerkEmail.isNotBlank()) {
+                viewModel.updateAuthProfile(
+                    email = if (clerkEmail.isNotBlank()) clerkEmail else emailInput,
+                    name = if (clerkName.isNotBlank()) clerkName else nameInput,
+                    photoUrl = user.imageUrl.ifBlank { userPhoto },
+                    phone = if (clerkPhone.isNotBlank()) clerkPhone else phoneInput,
+                    birthDate = if (clerkBirth.isNotBlank()) clerkBirth else birthInput
+                )
             }
         }
-        val refreshedUser = Clerk.userFlow.value ?: Clerk.user ?: clerkUser
-        val latestLocalName = viewModel.authUserName.value
-        val latestLocalEmail = viewModel.authUserEmail.value
-        val latestLocalPhone = viewModel.authUserPhone.value
-        val latestLocalBirth = viewModel.authUserBirthDate.value
-        val latestLocalPhoto = viewModel.authUserPhotoUrl.value
+    }
 
-        if (refreshedUser != null && !isInitializedFromClerk) {
-            val clerkName = extractClerkFullName(refreshedUser)
-            val resolvedName = if (clerkReloaded && clerkName.isNotBlank()) {
-                clerkName
-            } else {
-                latestLocalName.ifBlank { clerkName }
+    // Trigger Clerk reload on screen launch to ensure fresh metadata from cloud
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try {
+                val activeUser = Clerk.userFlow.value ?: Clerk.user
+                activeUser?.reload()
+            } catch (e: Exception) {
+                Log.w("ProfileSettingsView", "Clerk reload skipped/failed: ${e.message}")
             }
-            val resolvedEmail = extractClerkEmail(refreshedUser).ifBlank { latestLocalEmail }
-            val clerkPhone = extractClerkPhone(refreshedUser)
-            val resolvedPhone = if (clerkReloaded && clerkPhone.isNotBlank()) {
-                clerkPhone
-            } else {
-                latestLocalPhone.ifBlank { clerkPhone }
-            }
-            val clerkBirth = extractClerkBirthDate(refreshedUser)
-            val resolvedBirth = if (clerkReloaded && clerkBirth.isNotBlank()) {
-                clerkBirth
-            } else {
-                latestLocalBirth.ifBlank { clerkBirth }
-            }
-            val resolvedPhoto = refreshedUser.imageUrl.ifBlank { latestLocalPhoto }
-
-            nameInput = resolvedName
-            emailInput = resolvedEmail
-            phoneInput = resolvedPhone
-            birthInput = resolvedBirth
-            isInitializedFromClerk = true
-
-            viewModel.updateAuthProfile(
-                email = resolvedEmail,
-                name = resolvedName,
-                photoUrl = resolvedPhoto,
-                phone = resolvedPhone,
-                birthDate = resolvedBirth
-            )
-        } else if (!isInitializedFromClerk) {
-            if (nameInput.isBlank()) nameInput = latestLocalName
-            if (emailInput.isBlank()) emailInput = latestLocalEmail
-            if (phoneInput.isBlank()) phoneInput = latestLocalPhone
-            if (birthInput.isBlank()) birthInput = latestLocalBirth
-            isInitializedFromClerk = true
         }
     }
 
@@ -827,7 +815,9 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
                                             put(key, value)
                                         }
                                         put("phone", JsonPrimitive(trimmedPhone))
+                                        put("phoneNumber", JsonPrimitive(trimmedPhone))
                                         put("birthDate", JsonPrimitive(trimmedBirth))
+                                        put("birthday", JsonPrimitive(trimmedBirth))
                                     }.toString()
 
                                     val params = User.UpdateParams(
@@ -847,7 +837,11 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
                                     }
 
                                     withContext(Dispatchers.IO) {
-                                        user.reload()
+                                        try {
+                                            user.reload()
+                                        } catch (e: Exception) {
+                                            Log.w("ProfileSettingsView", "Clerk reload after save failed: ${e.message}")
+                                        }
                                     }
                                     val refreshed = Clerk.userFlow.value ?: Clerk.user
                                     val finalName = trimmedName.ifBlank { extractClerkFullName(refreshed).ifBlank { userName } }
@@ -862,6 +856,8 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
                                     )
                                     nameInput = finalName
                                     emailInput = finalEmail
+                                    phoneInput = trimmedPhone
+                                    birthInput = trimmedBirth
                                     isSaveError = false
                                     saveMessage = context.getString(R.string.profile_saved_success)
                                 } else {
@@ -948,7 +944,7 @@ private fun ProfileFieldCard(
         }
     }
 
-    val borderColor = if (isInlineEditing) PinkPrimary else Color(0xFFE2E8F0)
+    val borderColor = if (isInlineEditing) PinkPrimary else Color(0xFFF1F5F9)
     val borderWidth = if (isInlineEditing) 1.5.dp else 1.dp
 
     Surface(
@@ -962,28 +958,29 @@ private fun ProfileFieldCard(
                 }
             )
             .testTag(cardTestTag),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
         border = BorderStroke(borderWidth, borderColor),
-        shadowElevation = if (isInlineEditing) 3.dp else 1.dp
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = if (isEditable) 8.dp else 16.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = if (isEditable) 6.dp else 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .background(iconBg, RoundedCornerShape(12.dp)),
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF8FAFC)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+                    tint = Color(0xFF64748B),
+                    modifier = Modifier.size(18.dp)
                 )
             }
 

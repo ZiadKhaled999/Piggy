@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.ui.platform.testTag
+import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds
 import com.oryno.piggy_ledger.ui.paywall.PaywallReason
 import com.oryno.piggy_ledger.ui.paywall.StatefulPiggyPaywallSheet
@@ -440,6 +441,61 @@ fun PiggyLedgerApp(
                         onBack = { navController.popBackStack() }
                     )
                 }
+
+                composable<Screen.About> {
+                    LaunchedEffect(Unit) {
+                        try {
+                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "About"))
+                        } catch (e: Exception) {
+                            android.util.Log.e("PostHog", "Failed to capture screen view", e)
+                        }
+                    }
+                    AboutScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable<Screen.SpendingVelocityChart> { backStackEntry ->
+                    val route = backStackEntry.toRoute<Screen.SpendingVelocityChart>()
+                    val periodMode = try {
+                        InsightsPeriodMode.valueOf(route.periodModeName)
+                    } catch (_: IllegalArgumentException) {
+                        InsightsPeriodMode.MONTHLY
+                    }
+                    LaunchedEffect(route) {
+                        try {
+                            PostHog.capture(
+                                event = "screen_view",
+                                properties = mapOf(
+                                    "screen_name" to "SpendingVelocityChart",
+                                    "period_mode" to periodMode.name,
+                                    "period_offset" to route.periodOffset
+                                )
+                            )
+                        } catch (e: Exception) {
+                            android.util.Log.e("PostHog", "Failed to capture screen view", e)
+                        }
+                    }
+                    val isProUser by viewModel.isPremium.collectAsState()
+                    if (isProUser) {
+                        SpendingVelocityScreen(
+                            viewModel = viewModel,
+                            periodMode = periodMode,
+                            periodOffset = route.periodOffset,
+                            accountId = route.accountId,
+                            onBack = { navController.popBackStack() }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) {
+                            navController.popBackStack()
+                            viewModel.openPaywall(
+                                startFeatureId = PaywallFeatureIds.ADVANCED_ANALYTICS,
+                                reason = PaywallReason.GATED_TAP
+                            )
+                        }
+                    }
+                }
             }
 
             activePaywallTrigger?.let { trigger ->
@@ -545,7 +601,7 @@ fun MainContainer(
         label = "DrawerAnimation"
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -557,9 +613,13 @@ fun MainContainer(
                 )
             )
     ) {
+        val drawerWidth = (maxWidth * 0.72f).coerceIn(200.dp, 265.dp)
+        val drawerHorizontalPadding = if (maxWidth < 360.dp) 14.dp else 20.dp
+        val drawerBottomPadding = if (maxHeight < 640.dp) 14.dp else 24.dp
+
         // Main Content Card Layer (Layered at bottom of Box, shifted right)
         val density = LocalDensity.current
-        val translationXPx = with(density) { (drawerProgress * 265.dp.value).dp.toPx() }
+        val translationXPx = with(density) { drawerProgress * drawerWidth.toPx() }
 
         var totalDrag by remember { mutableStateOf(0f) }
 
@@ -696,7 +756,19 @@ fun MainContainer(
                         }
                         AnalyticsScreen(
                             viewModel = viewModel,
-                            onBack = { bottomNavController.popBackStack() }
+                            onBack = { bottomNavController.popBackStack() },
+                            onOpenShareVelocityChart = { mode, offset, accId ->
+                                appNavController.navigate(
+                                    Screen.SpendingVelocityChart(
+                                        periodModeName = mode.name,
+                                        periodOffset = offset,
+                                        accountId = accId
+                                    )
+                                )
+                            },
+                            onOpenMainPaywall = {
+                                appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                            }
                         )
                     }
                 }
@@ -728,13 +800,13 @@ fun MainContainer(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxHeight()
-                    .width(265.dp)
+                    .width(drawerWidth)
                     .graphicsLayer {
                         alpha = drawerProgress
                         translationX = (if (isRtl) 60f else -60f) * (1f - drawerProgress)
                     }
                     .statusBarsPadding()
-                    .padding(top = 8.dp, bottom = 24.dp, start = 20.dp, end = 20.dp)
+                    .padding(top = 8.dp, bottom = drawerBottomPadding, start = drawerHorizontalPadding, end = drawerHorizontalPadding)
             ) {
                 DrawerSettingsContent(
                     viewModel = viewModel,
@@ -1023,247 +1095,268 @@ fun DrawerSettingsContent(
 
     val context = LocalContext.current
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.SpaceBetween
+            .navigationBarsPadding()
     ) {
+        val isCompactW = maxWidth < 215.dp
+        val isCompactH = maxHeight < 620.dp
+        val isCompact = isCompactW || isCompactH
+
+        val avatarSize = if (isCompact) 38.dp else 48.dp
+        val avatarIconSize = if (isCompact) 20.dp else 24.dp
+        val profileNameSize = if (isCompactW) 14.sp else 16.sp
+        val profileEmailSize = if (isCompactW) 10.sp else 11.sp
+        val menuFontSize = if (isCompact) 13.sp else 15.sp
+        val menuVerticalPad = if (isCompactH) 7.dp else 10.dp
+        val badgeSize = if (isCompact) 18.dp else 22.dp
+        val badgeFontSize = if (isCompact) 10.sp else 11.sp
+        val signOutVerticalPad = if (isCompactH) 11.dp else 14.dp
+        val signOutFontSize = if (isCompactW) 13.5.sp else 15.sp
+
         Column(
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Profile Info Row
-            val navigateToProfile = {
-                onClose()
-                appNavController.navigate(Screen.Settings(SettingsMode.PROFILE.name))
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = navigateToProfile)
-                    .padding(vertical = 4.dp)
-                    .padding(bottom = 16.dp)
-                    .testTag("drawer_profile_header"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.15f))
-                        .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
-                        .clickable(onClick = navigateToProfile)
-                        .testTag("drawer_profile_image"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (authUserPhotoUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = authUserPhotoUrl,
-                            contentDescription = "Profile",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Profile",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = userFullName,
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = userEmail,
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Menu Items List (clean text-only layout)
-            val menuItems = listOf(
-                DrawerMenuItem(
-                    title = stringResource(R.string.pending_transactions),
-                    badgeCount = pendingTransactions.size,
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.PendingTransactions)
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.account_identifiers),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.ACCOUNT_IDENTIFIERS.name))
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.language),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.LANGUAGE.name))
-                    }
-                ),
-                /* DrawerMenuItem(
-                    title = stringResource(R.string.currency),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.CURRENCY.name))
-                    }
-                ), */
-                DrawerMenuItem(
-                    title = stringResource(R.string.give_feedback),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.FEEDBACK.name))
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.rate_app),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.RATING.name))
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.backup_data),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.BACKUP.name))
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.security),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.Settings(SettingsMode.SECURITY.name))
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.piggy_ledger_pro),
-                    onClick = {
-                        onClose()
-                        if (viewModel.isPremium.value) {
-                            appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
-                        } else {
-                            viewModel.openPaywall(
-                                startFeatureId = PaywallFeatureIds.PIGGY_AI,
-                                reason = PaywallReason.EXPLORE
-                            )
-                        }
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.big_logo_logos),
-                    onClick = {
-                        onClose()
-                        appNavController.navigate(Screen.AppLogos)
-                    }
-                ),
-                DrawerMenuItem(
-                    title = stringResource(R.string.share_app),
-                    onClick = {
-                        onClose()
-                        val sendIntent = Intent().apply {
-                            action = Intent.ACTION_SEND
-                            putExtra(Intent.EXTRA_TEXT, "Check out Piggy Ledger! https://play.google.com/store/apps/details?id=com.oryno.piggy_ledger")
-                            type = "text/plain"
-                        }
-                        val shareIntent = Intent.createChooser(sendIntent, null)
-                        context.startActivity(shareIntent)
-                    }
-                )
-            )
-
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                modifier = Modifier.weight(1f)
             ) {
-                menuItems.forEach { item ->
-                    Row(
+                Spacer(modifier = Modifier.height(if (isCompactH) 8.dp else 16.dp))
+
+                // Profile Info Row
+                val navigateToProfile = {
+                    onClose()
+                    appNavController.navigate(Screen.Settings(SettingsMode.PROFILE.name))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = navigateToProfile)
+                        .padding(vertical = 4.dp)
+                        .padding(bottom = if (isCompactH) 8.dp else 16.dp)
+                        .testTag("drawer_profile_header"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompactW) 8.dp else 12.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = item.onClick
-                            )
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .size(avatarSize)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.15f))
+                            .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                            .clickable(onClick = navigateToProfile)
+                            .testTag("drawer_profile_image"),
+                        contentAlignment = Alignment.Center
                     ) {
+                        if (authUserPhotoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = authUserPhotoUrl,
+                                contentDescription = "Profile",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Profile",
+                                tint = Color.White,
+                                modifier = Modifier.size(avatarIconSize)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = item.title,
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
+                            text = userFullName,
+                            color = Color.White,
+                            fontSize = profileNameSize,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
-                        if (item.badgeCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 4.dp)
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(PinkPrimary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = item.badgeCount.toString(),
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                        Text(
+                            text = userEmail,
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = profileEmailSize,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Menu Items List (clean text-only layout)
+                val menuItems = listOf(
+                    DrawerMenuItem(
+                        title = stringResource(R.string.pending_transactions),
+                        badgeCount = pendingTransactions.size,
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.PendingTransactions)
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.account_identifiers),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.ACCOUNT_IDENTIFIERS.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.language),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.LANGUAGE.name))
+                        }
+                    ),
+                    /* DrawerMenuItem(
+                        title = stringResource(R.string.currency),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.CURRENCY.name))
+                        }
+                    ), */
+                    DrawerMenuItem(
+                        title = stringResource(R.string.give_feedback),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.FEEDBACK.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.rate_app),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.RATING.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.backup_data),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.BACKUP.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.security),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.SECURITY.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.piggy_ledger_pro),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.big_logo_logos),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.AppLogos)
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.about_menu_title),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.About)
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.share_app),
+                        onClick = {
+                            onClose()
+                            val sendIntent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                putExtra(Intent.EXTRA_TEXT, "Check out Piggy Ledger! https://play.google.com/store/apps/details?id=com.oryno.piggy_ledger")
+                                type = "text/plain"
+                            }
+                            val shareIntent = Intent.createChooser(sendIntent, null)
+                            context.startActivity(shareIntent)
+                        }
+                    )
+                )
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactH) 1.dp else 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    menuItems.forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = item.onClick
                                 )
+                                .padding(vertical = menuVerticalPad, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = item.title,
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = menuFontSize,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (item.badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 4.dp)
+                                        .size(badgeSize)
+                                        .clip(CircleShape)
+                                        .background(PinkPrimary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = item.badgeCount.toString(),
+                                        color = Color.White,
+                                        fontSize = badgeFontSize,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(if (isCompactH) 8.dp else 12.dp))
 
-        // Bottom section: Logout Button
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    onClose()
-                    onSignOutClick()
-                },
-            shape = RoundedCornerShape(14.dp),
-            color = Color.White.copy(alpha = 0.1f)
-        ) {
-            Box(
+            // Bottom section: Logout Button
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center
+                    .clickable {
+                        onClose()
+                        onSignOutClick()
+                    },
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White.copy(alpha = 0.1f)
             ) {
-                Text(
-                    text = stringResource(R.string.auth_sign_out),
-                    color = PinkPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = signOutVerticalPad),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.auth_sign_out),
+                        color = PinkPrimary,
+                        fontSize = signOutFontSize,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

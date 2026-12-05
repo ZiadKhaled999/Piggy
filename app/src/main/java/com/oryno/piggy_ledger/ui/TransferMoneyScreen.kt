@@ -88,6 +88,7 @@ fun TransferMoneyScreen(
     LaunchedEffect(uiState.successMessage) {
         uiState.successMessage?.let {
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
             snackbarHostState.showSnackbar(it)
             viewModel.clearMessages()
         }

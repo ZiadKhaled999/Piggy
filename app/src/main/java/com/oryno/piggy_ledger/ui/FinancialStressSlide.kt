@@ -64,147 +64,173 @@ fun FinancialStressSlide(
     val editorialCreamBg = Color(0xFFFFFAEE)
     val editorialAmberHighlight = Color(0xFFD97706)
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(editorialCreamBg)
-            .padding(
-                top = if (isSmallScreen) 10.dp else 16.dp,
-                bottom = if (isSmallScreen) 14.dp else 22.dp
-            ),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top Bar: Back button, CNBC logo, INSIGHT header
-        Row(
+        val widthScale = (maxWidth / 380.dp).coerceIn(0.75f, 1.12f)
+        val heightScale = (maxHeight / 740.dp).coerceIn(0.68f, 1.08f)
+        val scale = minOf(widthScale, heightScale)
+        val compact = isSmallScreen || maxWidth < 360.dp || maxHeight < 680.dp
+        val veryCompact = maxHeight < 580.dp || maxWidth < 330.dp
+
+        val hPad = if (veryCompact) 16.dp else if (compact) 20.dp else 24.dp
+        val titleSize = (35f * scale).coerceIn(21f, 36f).sp
+        val titleLine = (42f * scale).coerceIn(26f, 43f).sp
+        val bodySize = (17.5f * scale).coerceIn(13f, 18f).sp
+        val bodyLine = (25f * scale).coerceIn(18f, 26f).sp
+        val scribbleHeight = (maxHeight * 0.34f).coerceIn(if (veryCompact) 135.dp else 170.dp, 290.dp)
+        val btnHeight = when {
+            veryCompact -> 48.dp
+            compact -> 50.dp
+            else -> 56.dp
+        }
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .widthIn(max = 560.dp)
+                .align(Alignment.Center)
+                .padding(
+                    top = if (veryCompact) 6.dp else if (compact) 10.dp else 16.dp,
+                    bottom = if (veryCompact) 10.dp else if (compact) 14.dp else 22.dp
+                ),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Top Bar: Back button, CNBC logo, INSIGHT header
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (veryCompact) 10.dp else 16.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("onboarding_insight_back_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = stringResource(R.string.back_btn),
-                        tint = NavyDark,
-                        modifier = Modifier.size(26.dp)
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("onboarding_insight_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.back_btn),
+                            tint = NavyDark,
+                            modifier = Modifier.size(if (veryCompact) 22.dp else 26.dp)
+                        )
+                    }
+
+                    // Official CNBC Logo Vector
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_logo_cnbc),
+                        contentDescription = "CNBC Official Logo",
+                        modifier = Modifier.height((30f * scale).coerceIn(20f, 32f).dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
                     )
                 }
 
-                // Official CNBC Logo Vector
-                Image(
-                    painter = painterResource(id = R.drawable.ic_logo_cnbc),
-                    contentDescription = "CNBC Official Logo",
-                    modifier = Modifier.height(if (isSmallScreen) 26.dp else 32.dp),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                // Right Tag: "INSIGHT"
+                Text(
+                    text = insightTag,
+                    fontSize = (14.5f * scale).coerceIn(11.5f, 15f).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = NavyDark,
+                    letterSpacing = 1.5.sp,
+                    modifier = Modifier.padding(end = 6.dp)
                 )
             }
 
-            // Right Tag: "INSIGHT"
-            Text(
-                text = insightTag,
-                fontSize = if (isSmallScreen) 13.sp else 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = NavyDark,
-                letterSpacing = 1.5.sp
-            )
-        }
-
-        // Scrollable / Adaptive Body Content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 14.dp else 24.dp))
-
-            // Main Title
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(style = SpanStyle(color = editorialAmberHighlight)) {
-                        append(highlightText)
-                    }
-                    withStyle(style = SpanStyle(color = NavyDark)) {
-                        append(restText)
-                    }
-                },
-                fontSize = if (isSmallScreen) 29.sp else 36.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = if (isSmallScreen) 35.sp else 43.sp,
-                textAlign = TextAlign.Start,
+            // Scrollable / Adaptive Body Content
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            )
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.Start
+            ) {
+                Spacer(modifier = Modifier.height(if (veryCompact) 6.dp else if (compact) 12.dp else 22.dp))
 
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 14.dp else 20.dp))
+                // Main Title
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(style = SpanStyle(color = editorialAmberHighlight)) {
+                            append(highlightText)
+                        }
+                        withStyle(style = SpanStyle(color = NavyDark)) {
+                            append(restText)
+                        }
+                    },
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = titleLine,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPad)
+                )
 
-            // Subtitle
-            Text(
-                text = subtitleText,
-                fontSize = if (isSmallScreen) 15.sp else 18.sp,
-                fontWeight = FontWeight.Normal,
-                color = NavyDark.copy(alpha = 0.90f),
-                lineHeight = if (isSmallScreen) 22.sp else 26.sp,
-                textAlign = TextAlign.Start,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            )
+                Spacer(modifier = Modifier.height(if (veryCompact) 8.dp else if (compact) 12.dp else 18.dp))
 
-            Spacer(modifier = Modifier.height(if (isSmallScreen) 10.dp else 18.dp))
+                // Subtitle
+                Text(
+                    text = subtitleText,
+                    fontSize = bodySize,
+                    fontWeight = FontWeight.Normal,
+                    color = NavyDark.copy(alpha = 0.90f),
+                    lineHeight = bodyLine,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPad)
+                )
 
-            // Tangled Scribble Illustration matching screenshot
+                Spacer(modifier = Modifier.height(if (veryCompact) 6.dp else if (compact) 10.dp else 16.dp))
+
+                // Tangled Scribble Illustration
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(scribbleHeight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TangledScribbleCanvas(
+                        color = editorialAmberHighlight,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            // Bottom Continue Button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isSmallScreen) 230.dp else 300.dp),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = hPad, vertical = if (veryCompact) 2.dp else 4.dp)
             ) {
-                TangledScribbleCanvas(
-                    color = editorialAmberHighlight,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-
-        // Bottom Continue Button (Black pill button matching screenshot)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = if (isSmallScreen) 2.dp else 4.dp)
-        ) {
-            Button(
-                onClick = onContinue,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isSmallScreen) 50.dp else 56.dp)
-                    .testTag("onboarding_insight_continue_button"),
-                shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = NavyDark,
-                    contentColor = Color.White
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.continue_btn),
-                    fontSize = if (isSmallScreen) 15.sp else 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+                Button(
+                    onClick = onContinue,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(btnHeight)
+                        .testTag("onboarding_insight_continue_button"),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NavyDark,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.continue_btn),
+                        fontSize = (16.5f * scale).coerceIn(14f, 17f).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }

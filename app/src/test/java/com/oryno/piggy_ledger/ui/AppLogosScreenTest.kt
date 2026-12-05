@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.theme.PiggyLedgerTheme
 import org.junit.Assert.assertEquals
@@ -51,11 +52,13 @@ class AppLogosScreenTest {
         composeRule.onNodeWithText("classic.png", ignoreCase = true).assertDoesNotExist()
         composeRule.onNodeWithText("wow.png", ignoreCase = true).assertDoesNotExist()
 
-        // All 4 options are present in the row
+        // All options are present in the row
         composeRule.onNodeWithTag("app_logo_option_haa").assertIsDisplayed()
         composeRule.onNodeWithTag("app_logo_option_weird").assertIsDisplayed()
         composeRule.onNodeWithTag("app_logo_option_classic").assertIsDisplayed()
         composeRule.onNodeWithTag("app_logo_option_wow").assertIsDisplayed()
+        composeRule.onNodeWithTag("app_logo_option_search").assertIsDisplayed()
+        composeRule.onNodeWithTag("app_logo_option_swim").assertIsDisplayed()
 
         // Select "haa" option and click save
         composeRule.onNodeWithTag("app_logo_option_haa").performClick()
@@ -84,5 +87,31 @@ class AppLogosScreenTest {
         composeRule.onNodeWithTag("app_logos_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("app_logos_options_row").assertIsDisplayed()
         composeRule.onNodeWithTag("app_logos_save_button").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w360dp-h780dp")
+    fun appLogosContent_arabic_rendersSingleLineTitleAndTriggersSave() {
+        val context = RuntimeEnvironment.getApplication()
+        var appliedKey: String? = null
+        val title = context.getString(R.string.app_logos_page_title)
+        org.junit.Assert.assertFalse("Title must not contain hardcoded newline stacking", title.contains("\n"))
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                AppLogosContent(
+                    isPremium = false,
+                    currentIconKey = "classic",
+                    onBack = {},
+                    onApplyIcon = { appliedKey = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("app_logos_title").assertIsDisplayed()
+        composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.onNodeWithTag("app_logos_save_button").performClick()
+        assertEquals("classic", appliedKey)
     }
 }

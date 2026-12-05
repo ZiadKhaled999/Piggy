@@ -12,6 +12,8 @@ object AppIconHelper {
     const val ICON_HAA = "haa"
     const val ICON_WEIRD = "weird"
     const val ICON_CLASSIC = "classic"
+    const val ICON_SEARCH = "search"
+    const val ICON_SWIM = "swim"
 
     data class AppIconOption(
         val key: String,
@@ -22,7 +24,9 @@ object AppIconHelper {
         AppIconOption(ICON_HAA, R.drawable.haa),
         AppIconOption(ICON_WEIRD, R.drawable.weird),
         AppIconOption(ICON_CLASSIC, R.drawable.classic),
-        AppIconOption(ICON_WOW, R.drawable.wow)
+        AppIconOption(ICON_WOW, R.drawable.wow),
+        AppIconOption(ICON_SEARCH, R.drawable.search_logo),
+        AppIconOption(ICON_SWIM, R.drawable.swim_logo)
     )
 
     fun applyAppIcon(context: Context, targetKey: String, restart: Boolean = true) {
@@ -33,7 +37,9 @@ object AppIconHelper {
             ICON_WOW to "$pkg.MainActivityWow",
             ICON_HAA to "$pkg.MainActivityHaa",
             ICON_WEIRD to "$pkg.MainActivityWeird",
-            ICON_CLASSIC to "$pkg.MainActivityClassic"
+            ICON_CLASSIC to "$pkg.MainActivityClassic",
+            ICON_SEARCH to "$pkg.MainActivitySearch",
+            ICON_SWIM to "$pkg.MainActivitySwim"
         )
 
         for ((key, className) in aliases) {

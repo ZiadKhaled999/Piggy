@@ -450,6 +450,7 @@ class SubscriptionViewModel(
                 SummaryWidgetProvider.triggerUpdate(ctx)
                 StreakWidgetProvider.triggerUpdate(ctx)
                 HeatmapWidgetProvider.triggerUpdate(ctx)
+                com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(ctx)
             }
             PostHog.capture(
                 event = "subscription_paid",

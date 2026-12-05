@@ -128,6 +128,34 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".MainActivitySearch"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/search_logo"
+            android:roundIcon="@drawable/search_logo"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivitySwim"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/swim_logo"
+            android:roundIcon="@drawable/swim_logo"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Piggy Ledger Summary Widget -->
         <receiver
             android:name=".widget.SummaryWidgetProvider"
@@ -184,6 +212,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_heatmap" />
+        </receiver>
+
+        <!-- Piggy Ledger Financial Pulse Rings Widget -->
+        <receiver
+            android:name=".widget.FinancialRingsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_rings_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_financial_rings" />
         </receiver>
 
         <!-- AppCompat Per-App Language Storage Service for Android 12 and below -->

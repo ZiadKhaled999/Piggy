@@ -220,6 +220,7 @@ class SyncManager(private val context: Context) {
         }
         if (conflicts.isNotEmpty()) {
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -385,6 +386,7 @@ class SyncManager(private val context: Context) {
         }
         if (changes.isNotEmpty()) {
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
 

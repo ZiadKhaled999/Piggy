@@ -169,4 +169,35 @@ class PaywallSheetTest {
         composeRule.onNodeWithTag("paywall_close_button").assertIsDisplayed()
         composeRule.onNodeWithTag("paywall_cta_button").assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "ar-w411dp-h915dp")
+    fun proThemesTrigger_inArabicRtl_opensDirectlyOnAppLogosSlide() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val expectedTitle = context.getString(com.oryno.piggy_ledger.R.string.pw_slide_themes_huge)
+        val viewedSlides = mutableListOf<String>()
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                TelegramPaywallSheetContent(
+                    trigger = PaywallTrigger(
+                        startFeatureId = PaywallFeatureIds.PRO_THEMES,
+                        reason = PaywallReason.GATED_TAP
+                    ),
+                    slides = PaywallCatalog.slides,
+                    plans = testPlans,
+                    selectedPlanId = "yearly",
+                    onSelectPlan = {},
+                    onPurchaseClick = {},
+                    onRestoreClick = {},
+                    onSlideViewed = { viewedSlides.add(it) },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        assertTrue(viewedSlides.contains(PaywallFeatureIds.PRO_THEMES))
+    }
 }

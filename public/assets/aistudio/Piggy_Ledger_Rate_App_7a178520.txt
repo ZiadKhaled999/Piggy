@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Piggy Ledger - Rate the App</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                    },
+                    colors: {
+                        canvas: '#FAF9F8',
+                        ink: '#1A1A1A',
+                        muted: '#8C8B89',
+                        track: '#EFEFEF',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom animations and smooth transitions for the organic duo-star and slider */
+        body {
+            background-color: #FAF9F8;
+            color: #1A1A1A;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Ambient gentle breathing and counter-rotation for the duo stacked star */
+        @keyframes floatPrimary {
+            0%, 100% {
+                transform: rotate(0deg) scale(1);
+            }
+            50% {
+                transform: rotate(6deg) scale(1.03);
+            }
+        }
+
+        @keyframes floatSecondary {
+            0%, 100% {
+                transform: rotate(18deg) scale(1.04);
+            }
+            50% {
+                transform: rotate(10deg) scale(0.98);
+            }
+        }
+
+        .star-layer-primary {
+            transform-origin: 150px 150px;
+            animation: floatPrimary 7s ease-in-out infinite;
+        }
+
+        .star-layer-secondary {
+            transform-origin: 150px 150px;
+            animation: floatSecondary 8.5s ease-in-out infinite;
+        }
+
+        /* Smooth color interpolation on SVG stops and slider fills */
+        .color-transition {
+            transition: stop-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                        background 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                        box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Smooth spring-like snap for the slider thumb when released, instant follow while dragging */
+        .thumb-snap {
+            transition: left 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.2s ease;
+        }
+        
+        .fill-snap {
+            transition: width 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.45s ease;
+        }
+
+        .dragging .thumb-snap,
+        .dragging .fill-snap {
+            transition: background 0.3s ease, transform 0.15s ease;
+        }
+
+        /* Subtle scale feedback on mood label change */
+        @keyframes labelPop {
+            0% { opacity: 0.6; transform: translateY(3px) scale(0.98); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .label-animate {
+            animation: labelPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Mega 5-Star Celebration Spin & Full-Screen Green Expansion */
+        @keyframes megaStarSpin {
+            0% {
+                transform: rotate(0deg) scale(1);
+            }
+            35% {
+                transform: rotate(190deg) scale(1.22);
+            }
+            100% {
+                transform: rotate(540deg) scale(7.5);
+            }
+        }
+
+        .mega-star-active {
+            animation: megaStarSpin 1.35s cubic-bezier(0.65, 0, 0.25, 1) forwards !important;
+            z-index: 40;
+        }
+
+        .mega-star-active .star-layer-primary,
+        .mega-star-active .star-layer-secondary {
+            animation: none !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-0 sm:p-4 bg-[#F2F1EF] sm:bg-[#EAE8E4]">
+
+    <!-- Mobile App Container (Full screen on mobile, sleek phone frame on desktop) -->
+    <main id="app-container" class="w-full max-w-[412px] min-h-screen sm:min-h-[840px] sm:h-[840px] bg-[#FAF9F8] sm:rounded-[44px] sm:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.12)] flex flex-col justify-between px-6 pt-14 pb-9 relative overflow-hidden">
+        
+        <!-- Top Header Section -->
+        <header class="text-center mt-2 z-10">
+            <h1 class="text-[26px] leading-[1.22] font-bold tracking-[-0.02em] text-[#1A1A1A]">
+                Rate the app
+            </h1>
+            <p class="mt-3 text-[13.5px] leading-[1.45] font-normal text-[#8C8B89] max-w-[270px] mx-auto">
+                Your feedback helps Piggy Ledger grow — let's rate your experience
+            </p>
+        </header>
+
+        <!-- Center Duo-Star Fluid SVG Visualization -->
+        <section class="flex-1 flex flex-col items-center justify-center my-2 relative" aria-label="App rating visual indicator">
+            <div id="star-wrapper" class="relative w-[245px] h-[245px] sm:w-[260px] sm:h-[260px] flex items-center justify-center transition-transform duration-500 ease-out">
+                
+                <!-- Soft Ambient Aura Glow behind the star -->
+                <div id="star-aura" class="absolute inset-6 rounded-full blur-2xl opacity-35 transition-colors duration-500 pointer-events-none" style="background: radial-gradient(circle, #FF9E1B 0%, transparent 70%);"></div>
+
+                <!-- Fluid Duo-Stacked 5-Point Rounded Star SVG -->
+                <svg id="mood-star-svg" viewBox="0 0 300 300" class="w-full h-full overflow-visible drop-shadow-[0_14px_28px_rgba(255,158,27,0.16)] transition-all duration-500">
+                    <defs>
+                        <!-- Primary Foreground Star Gradient -->
+                        <radialGradient id="primaryStarGrad" cx="48%" cy="54%" r="55%" fx="45%" fy="58%">
+                            <stop id="grad-p-core" offset="0%" stop-color="#FF8C00" class="color-transition" />
+                            <stop id="grad-p-mid" offset="58%" stop-color="#FFA928" class="color-transition" />
+                            <stop id="grad-p-edge" offset="100%" stop-color="#FFD98E" stop-opacity="0.92" class="color-transition" />
+                        </radialGradient>
+
+                        <!-- Secondary Stacked Background Star Gradient (Slightly softer & luminous) -->
+                        <radialGradient id="secondaryStarGrad" cx="50%" cy="50%" r="55%">
+                            <stop id="grad-s-core" offset="0%" stop-color="#FFB74D" stop-opacity="0.7" class="color-transition" />
+                            <stop id="grad-s-mid" offset="65%" stop-color="#FFCC80" stop-opacity="0.48" class="color-transition" />
+                            <stop id="grad-s-edge" offset="100%" stop-color="#FFE5B4" stop-opacity="0.25" class="color-transition" />
+                        </radialGradient>
+
+                        <!-- Gentle organic feathering filter for the back halo star -->
+                        <filter id="softDuoBlur" x="-15%" y="-15%" width="130%" height="130%">
+                            <feGaussianBlur stdDeviation="2.4" />
+                        </filter>
+                    </defs>
+
+                    <!-- Back Stacked Star Layer (Rotated & slightly offset for the duo-star depth) -->
+                    <g class="star-layer-secondary" filter="url(#softDuoBlur)">
+                        <path id="star-path-back" fill="url(#secondaryStarGrad)" />
+                    </g>
+
+                    <!-- Front Primary Fluid Star Layer -->
+                    <g class="star-layer-primary">
+                        <path id="star-path-front" fill="url(#primaryStarGrad)" />
+                    </g>
+                </svg>
+            </div>
+
+            <!-- Star Rating Sub-label Directly Below the Main Star -->
+            <div class="mt-2 h-6 flex items-center justify-center">
+                <span id="star-count-label" class="text-[13px] font-semibold tracking-[0.01em] text-[#7D7C7A] bg-[#EFEFEF]/80 px-3 py-0.5 rounded-full transition-colors duration-300">
+                    5 stars
+                </span>
+            </div>
+        </section>
+
+        <!-- Bottom Controls: Dynamic Mood Label, Custom Tactile Slider & Submit CTA -->
+        <footer class="w-full z-10">
+            <!-- Current Mood Label -->
+            <div class="text-center mb-6 h-8 flex items-center justify-center">
+                <h2 id="mood-label" class="text-[22px] font-bold tracking-[-0.015em] text-[#1A1A1A]">
+                    Pleasant
+                </h2>
+            </div>
+
+            <!-- Interactive Custom Rating Slider -->
+            <div class="w-full mb-8">
+                <!-- Slider Track Container -->
+                <div id="slider-container" 
+                     role="slider" 
+                     tabindex="0"
+                     aria-label="App star rating"
+                     aria-valuemin="0" 
+                     aria-valuemax="5" 
+                     aria-valuenow="4"
+                     aria-valuetext="5 stars"
+                     class="relative w-full h-[34px] rounded-full bg-[#EFEFEF] cursor-pointer touch-none flex items-center p-[3px] shadow-inner">
+                    
+                    <!-- Active Gradient Progress Pill -->
+                    <div id="slider-fill" 
+                         class="fill-snap h-[28px] rounded-full pointer-events-none relative overflow-hidden"
+                         style="width: 82%; background: linear-gradient(90deg, #FFBE42 0%, #FF960C 100%);">
+                        <!-- Subtle top highlight inside the active bar matching the glossy sheen -->
+                        <div class="absolute inset-x-2 top-[2px] h-[6px] rounded-full bg-white/25 pointer-events-none"></div>
+                    </div>
+
+                    <!-- 6 Discrete Step Dots Along the Track -->
+                    <div id="slider-dots" class="absolute inset-x-[17px] flex justify-between items-center pointer-events-none z-10">
+                        <!-- Dots generated dynamically via JS so they align mathematically with thumb centers -->
+                    </div>
+
+                    <!-- Circular White Slider Thumb -->
+                    <div id="slider-thumb" 
+                         class="thumb-snap absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[28px] h-[28px] rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.16),0_0_0_1px_rgba(0,0,0,0.03)] flex items-center justify-center z-20 pointer-events-none"
+                         style="left: 80%;">
+                        <!-- Inner subtle dot inside thumb matching the reference image -->
+                        <span id="thumb-inner-dot" class="w-[3.5px] h-[3.5px] rounded-full bg-[#D6D4D0] transition-colors duration-300"></span>
+                    </div>
+                </div>
+
+                <!-- Extremes Labels -->
+                <div class="flex justify-between items-center mt-2.5 px-0.5 text-[11.5px] font-medium text-[#7D7C7A]">
+                    <span>Very unpleasant</span>
+                    <span>Very pleasant</span>
+                </div>
+            </div>
+
+            <!-- Primary Submit Button -->
+            <button id="continue-btn" 
+                    type="button"
+                    class="w-full h-[54px] rounded-full bg-[#1C1C1C] hover:bg-[#2B2B2B] active:scale-[0.985] text-white font-semibold text-[15px] tracking-[-0.01em] transition-all duration-200 shadow-[0_6px_20px_rgba(0,0,0,0.12)] flex items-center justify-center">
+                Submit Rating
+            </button>
+        </footer>
+
+        <!-- Pure Solid Emerald Green Full-Screen Curtain (Holds solid green while redirecting to Play Store) -->
+        <div id="mega-celebration-screen" 
+             class="absolute inset-0 bg-[#16A34A] opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+        </div>
+
+        <!-- Non-intrusive Confirmation Toast / Feedback Overlay (For 1-4 star submissions) -->
+        <div id="toast-banner" 
+             class="fixed sm:absolute bottom-28 left-1/2 -translate-x-1/2 w-[88%] max-w-[340px] bg-[#1C1C1C]/95 backdrop-blur-md text-white px-4 py-3.5 rounded-2xl shadow-xl flex items-center justify-between opacity-0 pointer-events-none translate-y-3 transition-all duration-300 z-50">
+            <div class="flex items-center gap-3">
+                <span id="toast-dot" class="w-3 h-3 rounded-full shrink-0 bg-[#FF9E1B]"></span>
+                <div class="text-left">
+                    <p class="text-[13px] font-semibold leading-tight" id="toast-title">Rating submitted: 5 stars</p>
+                    <p class="text-[11px] text-white/70 mt-0.5">Thank you for sharing your feedback</p>
+                </div>
+            </div>
+            <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+        </div>
+
+    </main>
+
+    <script>
+        /**
+         * 1. FLUID DUO-STAR SVG GENERATOR
+         * Generates an organic, smoothly rounded 5-pointed star path using cubic/quadratic
+         * polar harmonic interpolation so the star looks plush, soft, and liquid-like.
+         */
+        function generateOrganicStarPath(cx, cy, outerRadius, innerRadius, points = 5, rotationOffset = -Math.PI / 2) {
+            const totalSteps = 180; // High resolution for ultra-smooth curves
+            let pathData = "";
+
+            for (let i = 0; i <= totalSteps; i++) {
+                const theta = (i / totalSteps) * Math.PI * 2;
+                const wave = Math.cos(points * theta);
+                const r = innerRadius + (outerRadius - innerRadius) * (0.5 + 0.5 * wave);
+                
+                const angle = theta + rotationOffset;
+                const x = cx + r * Math.cos(angle);
+                const y = cy + r * Math.sin(angle);
+
+                if (i === 0) {
+                    pathData += `M ${x.toFixed(2)} ${y.toFixed(2)}`;
+                } else {
+                    pathData += ` L ${x.toFixed(2)} ${y.toFixed(2)}`;
+                }
+            }
+            pathData += " Z";
+            return pathData;
+        }
+
+        // Populate both stacked star layers
+        const frontStarPath = document.getElementById('star-path-front');
+        const backStarPath = document.getElementById('star-path-back');
+
+        frontStarPath.setAttribute('d', generateOrganicStarPath(150, 150, 114, 76, 5, -Math.PI / 2));
+        backStarPath.setAttribute('d', generateOrganicStarPath(150, 150, 116, 82, 5, -Math.PI / 2 + 0.34));
+
+
+        /**
+         * 2. STAR RATING PALETTE & 6-STEP SPECTRUM CONFIGURATION
+         */
+        const RATING_STEPS = [
+            {
+                label: "Very unpleasant",
+                starText: "1 star",
+                core: "#E12D39",
+                mid: "#F44336",
+                edge: "#FF8A80",
+                secCore: "#F44336",
+                secMid: "#FF7961",
+                secEdge: "#FFCDD2",
+                sliderStart: "#FF756B",
+                sliderEnd: "#E12D39",
+                shadow: "rgba(225, 45, 57, 0.22)",
+                lobeRatio: 0.62
+            },
+            {
+                label: "Unpleasant",
+                starText: "2 stars",
+                core: "#F04E23",
+                mid: "#FF6B3D",
+                edge: "#FFA07A",
+                secCore: "#FF6B3D",
+                secMid: "#FF9E80",
+                secEdge: "#FFD0C2",
+                sliderStart: "#FF936E",
+                sliderEnd: "#F04E23",
+                shadow: "rgba(240, 78, 35, 0.20)",
+                lobeRatio: 0.64
+            },
+            {
+                label: "Slightly unpleasant",
+                starText: "3 stars",
+                core: "#F76B1C",
+                mid: "#FF8A3D",
+                edge: "#FFBE85",
+                secCore: "#FF8A3D",
+                secMid: "#FFB780",
+                secEdge: "#FFE0C2",
+                sliderStart: "#FFB074",
+                sliderEnd: "#F76B1C",
+                shadow: "rgba(247, 107, 28, 0.19)",
+                lobeRatio: 0.655
+            },
+            {
+                label: "Neutral",
+                starText: "4 stars",
+                core: "#F59E0B",
+                mid: "#FBBF24",
+                edge: "#FDE68A",
+                secCore: "#FBBF24",
+                secMid: "#FCD34D",
+                secEdge: "#FEF3C7",
+                sliderStart: "#FCD34D",
+                sliderEnd: "#F59E0B",
+                shadow: "rgba(245, 158, 11, 0.18)",
+                lobeRatio: 0.665
+            },
+            {
+                label: "Pleasant",
+                starText: "5 stars",
+                core: "#FF8C00",
+                mid: "#FFA928",
+                edge: "#FFD98E",
+                secCore: "#FFB74D",
+                secMid: "#FFCC80",
+                secEdge: "#FFE5B4",
+                sliderStart: "#FFBE42",
+                sliderEnd: "#FF960C",
+                shadow: "rgba(255, 158, 27, 0.18)",
+                lobeRatio: 0.675
+            },
+            {
+                label: "Bingo! Very pleasant",
+                starText: "5 stars",
+                isMegaStar: true,
+                core: "#16A34A",
+                mid: "#22C55E",
+                edge: "#86EFAC",
+                secCore: "#22C55E",
+                secMid: "#4ADE80",
+                secEdge: "#BBF7D0",
+                sliderStart: "#4ADE80",
+                sliderEnd: "#16A34A",
+                shadow: "rgba(22, 163, 74, 0.24)",
+                lobeRatio: 0.695
+            }
+        ];
+
+        // DOM References
+        const sliderContainer = document.getElementById('slider-container');
+        const sliderFill = document.getElementById('slider-fill');
+        const sliderThumb = document.getElementById('slider-thumb');
+        const sliderDotsContainer = document.getElementById('slider-dots');
+        const moodLabel = document.getElementById('mood-label');
+        const starCountLabel = document.getElementById('star-count-label');
+        const starWrapper = document.getElementById('star-wrapper');
+        const starSvg = document.getElementById('mood-star-svg');
+        const starAura = document.getElementById('star-aura');
+        const continueBtn = document.getElementById('continue-btn');
+        const toastBanner = document.getElementById('toast-banner');
+        const toastTitle = document.getElementById('toast-title');
+        const toastDot = document.getElementById('toast-dot');
+        const megaCelebrationScreen = document.getElementById('mega-celebration-screen');
+
+        // Gradient Stop References
+        const gradPCore = document.getElementById('grad-p-core');
+        const gradPMid = document.getElementById('grad-p-mid');
+        const gradPEdge = document.getElementById('grad-p-edge');
+        const gradSCore = document.getElementById('grad-s-core');
+        const gradSMid = document.getElementById('grad-s-mid');
+        const gradSEdge = document.getElementById('grad-s-edge');
+
+        // State
+        const TOTAL_STEPS = RATING_STEPS.length;
+        let currentStep = 4;
+        let isDragging = false;
+        let isMegaAnimating = false;
+        let toastTimeout = null;
+        let megaTimeout = null;
+
+        /**
+         * 3. INITIALIZE TRACK STEP DOTS
+         */
+        function initTrackDots() {
+            sliderDotsContainer.innerHTML = '';
+            for (let i = 0; i < TOTAL_STEPS; i++) {
+                const dot = document.createElement('span');
+                dot.className = 'w-[3.5px] h-[3.5px] rounded-full transition-colors duration-300';
+                dot.style.backgroundColor = i < currentStep ? 'rgba(0,0,0,0.18)' : '#D5D4D2';
+                sliderDotsContainer.appendChild(dot);
+            }
+        }
+
+        /**
+         * MEGA STAR FINALE ANIMATION & PLAY STORE REDIRECT
+         */
+        const PLAY_STORE_RATING_URL = "https://play.google.com/store/apps/details?id=com.piggyledger.app&reviewId=0";
+
+        function triggerMegaStarFinale() {
+            if (isMegaAnimating) return;
+            isMegaAnimating = true;
+
+            if (navigator.vibrate) {
+                navigator.vibrate([15, 40, 25]);
+            }
+
+            starWrapper.classList.remove('mega-star-active');
+            void starWrapper.offsetWidth;
+            starWrapper.classList.add('mega-star-active');
+
+            if (megaTimeout) clearTimeout(megaTimeout);
+            megaTimeout = setTimeout(() => {
+                megaCelebrationScreen.classList.remove('opacity-0', 'pointer-events-none');
+                megaCelebrationScreen.classList.add('opacity-100');
+
+                setTimeout(() => {
+                    try {
+                        window.top.location.href = PLAY_STORE_RATING_URL;
+                    } catch (err) {
+                        window.location.href = PLAY_STORE_RATING_URL;
+                    }
+                }, 250);
+            }, 950);
+        }
+
+        /**
+         * 4. UPDATE UI FOR A GIVEN STEP OR CONTINUOUS PROGRESS
+         */
+        function updateMoodVisuals(progress, commitStep = false) {
+            const clamped = Math.max(0, Math.min(TOTAL_STEPS - 1, progress));
+            const nearestStep = Math.round(clamped);
+            const rating = RATING_STEPS[nearestStep];
+
+            const rect = sliderContainer.getBoundingClientRect();
+            const trackWidth = rect.width || 364;
+            const padding = 3;
+            const thumbRadius = 14;
+            const usableTravel = trackWidth - (padding * 2) - (thumbRadius * 2);
+
+            const ratio = clamped / (TOTAL_STEPS - 1);
+            const thumbCenterPx = padding + thumbRadius + (ratio * usableTravel);
+            const fillWidthPx = thumbCenterPx + thumbRadius;
+
+            sliderThumb.style.left = `${thumbCenterPx}px`;
+            sliderFill.style.width = `${fillWidthPx}px`;
+            sliderFill.style.background = `linear-gradient(90deg, ${rating.sliderStart} 0%, ${rating.sliderEnd} 100%)`;
+
+            const dots = sliderDotsContainer.children;
+            for (let i = 0; i < dots.length; i++) {
+                if (i < clamped - 0.15) {
+                    dots[i].style.backgroundColor = 'rgba(0, 0, 0, 0.18)';
+                } else if (i > clamped + 0.15) {
+                    dots[i].style.backgroundColor = '#D5D4D2';
+                } else {
+                    dots[i].style.backgroundColor = 'transparent';
+                }
+            }
+
+            if (nearestStep !== currentStep || commitStep) {
+                const stepChanged = nearestStep !== currentStep;
+                currentStep = nearestStep;
+
+                gradPCore.setAttribute('stop-color', rating.core);
+                gradPMid.setAttribute('stop-color', rating.mid);
+                gradPEdge.setAttribute('stop-color', rating.edge);
+
+                gradSCore.setAttribute('stop-color', rating.secCore);
+                gradSMid.setAttribute('stop-color', rating.secMid);
+                gradSEdge.setAttribute('stop-color', rating.secEdge);
+
+                starAura.style.background = `radial-gradient(circle, ${rating.mid} 0%, transparent 72%)`;
+                starSvg.style.filter = `drop-shadow(0 14px 28px ${rating.shadow})`;
+
+                const outerR = 114;
+                const innerR = outerR * rating.lobeRatio;
+                frontStarPath.setAttribute('d', generateOrganicStarPath(150, 150, outerR, innerR, 5, -Math.PI / 2));
+                backStarPath.setAttribute('d', generateOrganicStarPath(150, 150, outerR + 2, innerR + 6, 5, -Math.PI / 2 + 0.34));
+
+                sliderContainer.setAttribute('aria-valuenow', currentStep);
+                sliderContainer.setAttribute('aria-valuetext', `${rating.label} (${rating.starText})`);
+
+                if (stepChanged) {
+                    moodLabel.textContent = rating.label;
+                    starCountLabel.textContent = rating.starText;
+                    moodLabel.classList.remove('label-animate');
+                    void moodLabel.offsetWidth;
+                    moodLabel.classList.add('label-animate');
+
+                    if (!rating.isMegaStar) {
+                        starWrapper.style.transform = 'scale(1.035)';
+                        setTimeout(() => {
+                            if (!isDragging && !isMegaAnimating) starWrapper.style.transform = 'scale(1)';
+                        }, 220);
+                    }
+
+                    if (navigator.vibrate) {
+                        navigator.vibrate(8);
+                    }
+                }
+            }
+        }
+
+        /**
+         * 5. POINTER / TOUCH DRAG INTERACTION HANDLERS
+         */
+        function getProgressFromClientX(clientX) {
+            const rect = sliderContainer.getBoundingClientRect();
+            const padding = 3;
+            const thumbRadius = 14;
+            const usableTravel = rect.width - (padding * 2) - (thumbRadius * 2);
+            const relativeX = clientX - rect.left - padding - thumbRadius;
+            const ratio = Math.max(0, Math.min(1, relativeX / usableTravel));
+            return ratio * (TOTAL_STEPS - 1);
+        }
+
+        function handlePointerDown(e) {
+            if (isMegaAnimating) return;
+            isDragging = true;
+            sliderContainer.classList.add('dragging');
+            sliderThumb.style.transform = 'translate(-50%, -50%) scale(1.08)';
+            starWrapper.style.transform = 'scale(1.03)';
+
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const progress = getProgressFromClientX(clientX);
+            updateMoodVisuals(progress, false);
+        }
+
+        function handlePointerMove(e) {
+            if (!isDragging) return;
+            if (e.cancelable) e.preventDefault();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const progress = getProgressFromClientX(clientX);
+            updateMoodVisuals(progress, false);
+        }
+
+        function handlePointerUp() {
+            if (!isDragging) return;
+            isDragging = false;
+            sliderContainer.classList.remove('dragging');
+            sliderThumb.style.transform = 'translate(-50%, -50%) scale(1)';
+            starWrapper.style.transform = 'scale(1)';
+
+            updateMoodVisuals(currentStep, true);
+        }
+
+        // Mouse & Touch Event Listeners
+        sliderContainer.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        sliderContainer.addEventListener('touchstart', handlePointerDown, { passive: true });
+        window.addEventListener('touchmove', handlePointerMove, { passive: false });
+        window.addEventListener('touchend', handlePointerUp);
+
+        // Keyboard Accessibility
+        sliderContainer.addEventListener('keydown', (e) => {
+            if (isMegaAnimating) return;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const next = Math.min(TOTAL_STEPS - 1, currentStep + 1);
+                updateMoodVisuals(next, true);
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                const prev = Math.max(0, currentStep - 1);
+                updateMoodVisuals(prev, true);
+            }
+        });
+
+        window.addEventListener('resize', () => {
+            updateMoodVisuals(currentStep, true);
+        });
+
+        /**
+         * 6. SUBMIT RATING CONTROLS
+         */
+        continueBtn.addEventListener('click', () => {
+            const selectedRating = RATING_STEPS[currentStep];
+
+            if (selectedRating.isMegaStar) {
+                triggerMegaStarFinale();
+                return;
+            }
+
+            toastTitle.textContent = `Submitted: ${selectedRating.label} (${selectedRating.starText})`;
+            toastDot.style.backgroundColor = selectedRating.mid;
+
+            toastBanner.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none');
+            toastBanner.classList.add('opacity-100', 'translate-y-0');
+
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBanner.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+                toastBanner.classList.remove('opacity-100', 'translate-y-0');
+            }, 2800);
+        });
+
+        // Initialize immediately since script is at the end of body
+        function initApp() {
+            initTrackDots();
+            updateMoodVisuals(currentStep, true);
+            requestAnimationFrame(() => {
+                updateMoodVisuals(currentStep, true);
+            });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>

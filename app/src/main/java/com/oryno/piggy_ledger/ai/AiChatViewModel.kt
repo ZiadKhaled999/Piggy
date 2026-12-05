@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -148,6 +149,12 @@ class AiChatViewModel(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _uiState = MutableStateFlow(ChatUiState())
+    val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private val _liveStreamedMessageIds = MutableStateFlow<Set<String>>(emptySet())
+    val liveStreamedMessageIds: StateFlow<Set<String>> = _liveStreamedMessageIds.asStateFlow()
+
     private val _selectedModel = MutableStateFlow("Flash Extended")
     val selectedModel: StateFlow<String> = _selectedModel.asStateFlow()
 
@@ -161,6 +168,7 @@ class AiChatViewModel(
         activeGenerationJob?.cancel()
         activeGenerationJob = null
         _isLoading.value = false
+        _uiState.value = ChatUiState()
     }
 
     private val systemPrompt = """
@@ -398,6 +406,8 @@ class AiChatViewModel(
         DO NOT use phrases like "Here is a thinking process", "Analyze User Input", or "Check Constraints".
         Output ONLY the final response to the user.
 
+        ### STEP NARRATION RULE (MANDATORY):
+        Before presenting ledger numbers or calling out insights from the user's finances, start with one short, natural sentence telling the user what financial data you checked and why (strictly matching the user's language, e.g. "Let me check your recent transactions and account balances first." or in Egyptian slang "خليني أبص الأول على مصاريفك وأرصدتك...").
 
         ### KNOWLEDGE HUB ORCHESTRATION & CAPABILITIES
         You have direct access to the user's live client-side Knowledge Hub and financial context (Accounts, Goals, Loans, Cash Flow Transactions, and Pending SMS).
@@ -471,12 +481,19 @@ class AiChatViewModel(
                 val convId = targetChatId
 
                 _isLoading.value = true
-                
+                val executedSteps = mutableListOf<String>()
+                _uiState.value = ChatUiState(
+                    status = AssistantStatus.Thinking,
+                    streamingText = "",
+                    completedSteps = emptyList(),
+                    activeConversationId = convId
+                )
+
                 val currentHistory = chatHistory.value
                 val isFirstMessage = currentHistory.isEmpty()
                 val isPro = isPremium.value
                 val isArabic = isArabicQuery(userText)
-                
+
                 // 1. Save user message with active conversation ID (only if not retrying an existing message)
                 if (!isRetry) {
                     repository.saveMessage(role = "user", content = userText, conversationId = convId)
@@ -503,12 +520,26 @@ class AiChatViewModel(
                     repository.saveMessage(role = "assistant", content = json.encodeToString(SovereignAiResponse.serializer(), errorMsg), conversationId = convId)
                     return@launch
                 }
-                
-                val contextData = repository.fetchContextData(context)
-                
-                // 2. Prepare clean message history for API call
+
+                // 2. Step-by-step client ledger module lookups (emits live RunningTool progress)
+                val contextData = repository.fetchContextDataWithSteps(
+                    context = context,
+                    isArabic = isArabic
+                ) { stepLabel ->
+                    if (!executedSteps.contains(stepLabel)) {
+                        executedSteps.add(stepLabel)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            status = AssistantStatus.RunningTool(stepLabel),
+                            completedSteps = executedSteps.toList()
+                        )
+                    }
+                }
+
+                // 3. Prepare clean message history for API call
                 val apiMessages = mutableListOf<ChatMessageRequest>()
-                
+
                 // System prompt + dynamic language directive + context
                 val languageDirective = if (isArabic) {
                     """
@@ -528,7 +559,7 @@ class AiChatViewModel(
 
                 val fullSystemPrompt = "$systemPrompt\n\n$languageDirective\n\n### USER KNOWLEDGE HUB SNAPSHOT\n$contextData"
                 apiMessages.add(ChatMessageRequest(role = "system", content = fullSystemPrompt))
-                
+
                 // Add previous history with cleaned text content (completely free of thinking blocks)
                 val recentHistory = currentHistory.takeLast(6)
                 recentHistory.forEach { msg ->
@@ -548,14 +579,37 @@ class AiChatViewModel(
                         apiMessages.add(ChatMessageRequest(role = msg.role, content = cappedText))
                     }
                 }
-                
+
                 // Add current user message
                 apiMessages.add(ChatMessageRequest(role = "user", content = userText))
 
-                // 3. Call API
-                val responseResult = repository.getAiResponse(apiMessages)
+                // 4. Stream API response live into ChatUiState
+                var hadLiveStreamTokens = false
+                val responseResult = repository.streamAiResponse(
+                    messages = apiMessages,
+                    onThinkingStarted = {
+                        _uiState.update {
+                            if (it.streamingText.isBlank()) {
+                                it.copy(status = AssistantStatus.Thinking)
+                            } else {
+                                it
+                            }
+                        }
+                    },
+                    onStreamTextUpdated = { cleanText ->
+                        if (cleanText.isNotBlank()) {
+                            hadLiveStreamTokens = true
+                            _uiState.update {
+                                it.copy(
+                                    status = AssistantStatus.Streaming,
+                                    streamingText = cleanText
+                                )
+                            }
+                        }
+                    }
+                )
                 var responseTextForTitle = ""
-                
+
                 if (responseResult.isSuccess) {
                     val response = responseResult.getOrNull()
                     if (response != null) {
@@ -564,12 +618,22 @@ class AiChatViewModel(
                         }
                         val finalResponse = response.copy(
                             archetypeRationale = sanitizedRationale,
-                            thinkingProcess = null
+                            thinkingProcess = null,
+                            completedSteps = executedSteps.toList()
                         )
                         responseTextForTitle = finalResponse.archetypeRationale
                         val jsonString = json.encodeToString(SovereignAiResponse.serializer(), finalResponse)
-                        repository.saveMessage(role = "assistant", content = jsonString, conversationId = convId)
-                        
+                        val savedId = UUID.randomUUID().toString()
+                        if (hadLiveStreamTokens) {
+                            _liveStreamedMessageIds.update { it + savedId }
+                        }
+                        repository.saveMessage(
+                            role = "assistant",
+                            content = jsonString,
+                            conversationId = convId,
+                            messageId = savedId
+                        )
+
                         // Increment free messages count for non-premium users
                         if (!isPro) {
                             userPreferences?.incrementAiMessagesCount()
@@ -577,16 +641,16 @@ class AiChatViewModel(
                     }
                 } else {
                     val rawError = responseResult.exceptionOrNull()?.message.orEmpty()
-                    val isQuotaOrBusy = rawError.contains("resource_exhausted", ignoreCase = true) || 
-                            rawError.contains("quota", ignoreCase = true) ||
-                            rawError.contains("429", ignoreCase = true) ||
-                            rawError.contains("busy", ignoreCase = true) ||
-                            rawError.contains("demand", ignoreCase = true) ||
-                            rawError.contains("rate limit", ignoreCase = true)
+                    val isQuotaOrBusy = rawError.contains("resource_exhausted", ignoreCase = true) ||
+                        rawError.contains("quota", ignoreCase = true) ||
+                        rawError.contains("429", ignoreCase = true) ||
+                        rawError.contains("busy", ignoreCase = true) ||
+                        rawError.contains("demand", ignoreCase = true) ||
+                        rawError.contains("rate limit", ignoreCase = true)
 
                     val isServiceError = rawError.contains("unavailable", ignoreCase = true) ||
-                            rawError.contains("content", ignoreCase = true) ||
-                            rawError.contains("hiccup", ignoreCase = true)
+                        rawError.contains("content", ignoreCase = true) ||
+                        rawError.contains("hiccup", ignoreCase = true)
 
                     val (headerTitle, cleanUserError, actionLabel) = when {
                         isQuotaOrBusy -> {
@@ -652,13 +716,14 @@ class AiChatViewModel(
                     repository.saveMessage(role = "assistant", content = json.encodeToString(SovereignAiResponse.serializer(), errorMsg), conversationId = convId)
                 }
 
-                // 4. Summarize first question & response into automatic conversation title
+                // 5. Summarize first question & response into automatic conversation title
                 if (isFirstMessage) {
                     val autoTitle = generateTitleFromQuestion(userText, responseTextForTitle)
                     repository.updateConversationTitle(convId, autoTitle)
                 }
             } finally {
                 _isLoading.value = false
+                _uiState.value = ChatUiState()
                 activeGenerationJob = null
             }
         }

@@ -415,10 +415,12 @@ fun DashboardScreen(
             if (pendingTransactions.isNotEmpty()) {
                 val firstPending = pendingTransactions.first()
                 item {
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     PendingTransactionDashboardCard(
                         tx = firstPending,
+                        totalPendingCount = pendingTransactions.size,
                         accounts = accounts,
+                        fallbackCurrency = appCurrency,
                         onResolve = { accountId ->
                             viewModel.resolvePendingTransaction(firstPending.id, accountId)
                         },
@@ -712,6 +714,7 @@ fun DashboardScreen(
                 ResolveTransactionBottomSheetContent(
                     transaction = selectedPendingTxForSheet!!,
                     accounts = accounts,
+                    fallbackCurrency = appCurrency,
                     onAccountSelected = { accountId ->
                         viewModel.resolvePendingTransaction(selectedPendingTxForSheet!!.id, accountId)
                         selectedPendingTxForSheet = null
@@ -735,7 +738,9 @@ fun DashboardScreen(
 @Composable
 fun PendingTransactionDashboardCard(
     tx: com.oryno.piggy_ledger.data.PendingTransaction,
+    totalPendingCount: Int = 1,
     accounts: List<com.oryno.piggy_ledger.data.Account>,
+    fallbackCurrency: String = "EGP",
     onResolve: (String) -> Unit,
     onOpenSheet: () -> Unit
 ) {
@@ -745,106 +750,221 @@ fun PendingTransactionDashboardCard(
             if (prov.isNullOrBlank()) false else {
                 val cleanProv = prov.replace(" ", "").lowercase()
                 val cleanSender = tx.sender.replace(" ", "").replace("-", "").lowercase()
-                cleanSender.contains(cleanProv) || 
-                cleanProv.contains(cleanSender) || 
-                tx.raw_sms_body.lowercase().contains(prov.lowercase()) ||
-                tx.raw_sms_body.lowercase().contains(cleanProv)
+                cleanSender.contains(cleanProv) ||
+                    cleanProv.contains(cleanSender) ||
+                    tx.raw_sms_body.lowercase().contains(prov.lowercase()) ||
+                    tx.raw_sms_body.lowercase().contains(cleanProv)
             }
         }.ifEmpty { accounts }
     }
 
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = NavyDark),
+    val txCurrency = remember(tx.id, tx.raw_sms_body, fallbackCurrency) {
+        inferCurrencyFromPendingBody(tx.raw_sms_body, fallbackCurrency)
+    }
+    val currencySymbol = remember(txCurrency) { getCurrencySymbol(txCurrency) }
+    val isIncome = tx.amount > 0
+    val formattedAmount = remember(tx.amount) {
+        String.format(java.util.Locale.getDefault(), "%,.2f", kotlin.math.abs(tx.amount))
+    }
+    val senderOrMerchant = remember(tx.sender, tx.merchant) {
+        tx.sender.ifBlank { tx.merchant }.ifBlank { "SMS" }
+    }
+
+    Surface(
+        onClick = onOpenSheet,
+        shape = RoundedCornerShape(24.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        shadowElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp)
-            .border(2.dp, PinkPrimary, RoundedCornerShape(20.dp))
-            .clickable { onOpenSheet() }
+            .padding(horizontal = 24.dp)
+            .testTag("dashboard_pending_tx_card")
     ) {
         Column(
             modifier = Modifier.padding(20.dp)
         ) {
+            // Minimal header row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.pending_sms_detected),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Image(
-                    painter = painterResource(id = R.drawable.img_pending_empty),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                    contentScale = ContentScale.Crop
-                )
-            }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
-            Text(
-                text = stringResource(R.string.pending_sms_prompt, tx.amount, "EGP", tx.sender),
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 22.sp
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            Text(
-                text = "\"${tx.raw_sms_body}\"",
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(8.dp))
-                    .padding(10.dp)
-            )
-            
-            Spacer(modifier = Modifier.height(20.dp))
-            
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                suggestedAccounts.take(3).forEach { account ->
-                    Button(
-                        onClick = { onResolve(account.id) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.15f)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFFF1F2)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                        Icon(
+                            imageVector = Icons.Default.ReceiptLong,
+                            contentDescription = null,
+                            tint = PinkPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.pending_sms_detected),
+                        color = TextLight,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (totalPendingCount > 1) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFFF1F5F9)
                         ) {
                             Text(
-                                text = account.name,
-                                color = Color.White,
+                                text = "+${totalPendingCount - 1}",
+                                color = NavyDark,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = stringResource(R.string.pending_transactions),
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
-                
-                if (suggestedAccounts.size > 3) {
-                    TextButton(
-                        onClick = onOpenSheet,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.more_accounts_btn),
-                            color = PinkPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Hero Amount + Sender Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color(0xFF94A3B8), fontSize = 18.sp, fontWeight = FontWeight.Bold)) {
+                                append(if (isIncome) "+$currencySymbol" else "$currencySymbol")
+                            }
+                            withStyle(SpanStyle(color = if (isIncome) Color(0xFF10B981) else NavyDark, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)) {
+                                append(formattedAmount)
+                            }
+                        },
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = senderOrMerchant,
+                        color = NavyDark,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (tx.raw_sms_body.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = tx.raw_sms_body.trim(),
+                    color = Color(0xFF64748B),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFF8FAFC))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+
+            if (suggestedAccounts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    suggestedAccounts.take(2).forEach { account ->
+                        val dotColor = remember(account.icon_color) {
+                            parseHexColor(account.icon_color, PinkPrimary)
+                        }
+                        Surface(
+                            onClick = { onResolve(account.id) },
+                            shape = CircleShape,
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .testTag("pending_quick_assign_${account.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = account.name,
+                                    color = NavyDark,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (suggestedAccounts.size > 2) {
+                        Surface(
+                            onClick = onOpenSheet,
+                            shape = CircleShape,
+                            color = Color(0xFFFFF1F2),
+                            border = BorderStroke(1.dp, PinkPrimary.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .heightIn(min = 42.dp)
+                                .testTag("pending_more_accounts_btn")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "+${suggestedAccounts.size - 2}",
+                                    color = PinkPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
                     }
                 }
             }

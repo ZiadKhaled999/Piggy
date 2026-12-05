@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="260dp"
+    android:height="120dp"
+    android:viewportWidth="260"
+    android:viewportHeight="120">
+
+    <!-- Dark Obsidian Rounded Card Background -->
+    <path
+        android:fillColor="#111214"
+        android:strokeColor="#232429"
+        android:strokeWidth="1"
+        android:pathData="M24,1 L236,1 Q259,1 259,24 L259,96 Q259,119 236,119 L24,119 Q1,119 1,96 L1,24 Q1,1 24,1 Z" />
+
+    <!-- Left Row 1: Income (Yellow) -->
+    <path
+        android:fillColor="#FACC15"
+        android:pathData="M18,22 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#F5F5F7"
+        android:pathData="M40,16 h52 a3,3 0 0,1 3,3 v1 a3,3 0 0,1 -3,3 h-52 a3,3 0 0,1 -3,-3 v-1 a3,3 0 0,1 3,-3 Z" />
+    <path
+        android:fillColor="#8E929B"
+        android:pathData="M40,26 h32 a2,2 0 0,1 2,2 v0.5 a2,2 0 0,1 -2,2 h-32 a2,2 0 0,1 -2,-2 v-0.5 a2,2 0 0,1 2,-2 Z" />
+
+    <!-- Left Row 2: Savings (Green) -->
+    <path
+        android:fillColor="#4ADE80"
+        android:pathData="M18,59 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#F5F5F7"
+        android:pathData="M40,53 h46 a3,3 0 0,1 3,3 v1 a3,3 0 0,1 -3,3 h-46 a3,3 0 0,1 -3,-3 v-1 a3,3 0 0,1 3,-3 Z" />
+    <path
+        android:fillColor="#8E929B"
+        android:pathData="M40,63 h30 a2,2 0 0,1 2,2 v0.5 a2,2 0 0,1 -2,2 h-30 a2,2 0 0,1 -2,-2 v-0.5 a2,2 0 0,1 2,-2 Z" />
+
+    <!-- Left Row 3: Spending (Red) -->
+    <path
+        android:fillColor="#F43F5E"
+        android:pathData="M18,96 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path
+        android:fillColor="#F5F5F7"
+        android:pathData="M40,90 h48 a3,3 0 0,1 3,3 v1 a3,3 0 0,1 -3,3 h-48 a3,3 0 0,1 -3,-3 v-1 a3,3 0 0,1 3,-3 Z" />
+    <path
+        android:fillColor="#8E929B"
+        android:pathData="M40,100 h34 a2,2 0 0,1 2,2 v0.5 a2,2 0 0,1 -2,2 h-34 a2,2 0 0,1 -2,-2 v-0.5 a2,2 0 0,1 2,-2 Z" />
+
+    <!-- Subtle Dark Concentric Tracks -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1D1F24"
+        android:strokeWidth="12"
+        android:pathData="M148,92 a72,72 0 1,1 100,-62" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1D1F24"
+        android:strokeWidth="12"
+        android:pathData="M163,92 a57,57 0 1,1 86,-47" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1D1F24"
+        android:strokeWidth="12"
+        android:pathData="M178,92 a42,42 0 1,1 70,-32" />
+
+    <!-- Colored Progress Arcs (Yellow Outer, Green Middle, Red Inner) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FACC15"
+        android:strokeWidth="12"
+        android:strokeLineCap="round"
+        android:pathData="M150.5,112 A72,72 0 0,1 153.5,63" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#4ADE80"
+        android:strokeWidth="12"
+        android:strokeLineCap="round"
+        android:pathData="M166,111 A57,57 0 0,1 255,48" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#F43F5E"
+        android:strokeWidth="12"
+        android:strokeLineCap="round"
+        android:pathData="M182,110 A42,42 0 0,1 206,52" />
+
+    <!-- Bottom-Right White Date Disc -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M192,90 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0" />
+    <path
+        android:fillColor="#111214"
+        android:pathData="M214,79 h12 v10 h-12 Z M210,94 h20 v5 h-20 Z" />
+
+</vector>

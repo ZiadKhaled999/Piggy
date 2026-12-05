@@ -16,6 +16,7 @@ sealed class Screen {
     @Serializable data object Dashboard : Screen()
     @Serializable data class Settings(val modeName: String = "MAIN") : Screen()
     @Serializable data object AppLogos : Screen()
+    @Serializable data object About : Screen()
     @Serializable data object CreateGoal : Screen()
     @Serializable data object MyGoals : Screen()
     @Serializable data class GoalDetail(val goalId: String) : Screen()
@@ -24,6 +25,11 @@ sealed class Screen {
     @Serializable data object AddAccount : Screen()
     @Serializable data class EditAccount(val accountId: String) : Screen()
     @Serializable data object Analytics : Screen()
+    @Serializable data class SpendingVelocityChart(
+        val periodModeName: String = "MONTHLY",
+        val periodOffset: Int = 0,
+        val accountId: String? = null
+    ) : Screen()
     @Serializable data object PendingTransactions : Screen()
     @Serializable data object StreakAchievements : Screen()
     @Serializable data object AiChat : Screen()

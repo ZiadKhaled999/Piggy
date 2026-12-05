@@ -41,9 +41,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,15 +61,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -83,6 +84,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.ui.theme.NavyDark
+import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.ui.theme.TextLight
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -330,186 +335,215 @@ fun LockTimeoutSetupContent(
     )
 
     if (showWheelSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var pickerHours by remember {
-            mutableIntStateOf((selectedSeconds / 3600).toInt().coerceAtLeast(0))
-        }
-        var pickerMinutes by remember {
-            mutableIntStateOf(
-                ((selectedSeconds % 3600) / 60).toInt().let {
-                    if (it == 0 && (selectedSeconds / 3600) == 0L) 5 else it
-                }
-            )
-        }
+        TimeoutWheelPickerSheet(
+            initialSeconds = selectedSeconds,
+            onDismiss = { showWheelSheet = false },
+            onConfirm = { totalSecs ->
+                selectedSeconds = totalSecs
+                showWheelSheet = false
+            }
+        )
+    }
+}
 
-        ModalBottomSheet(
-            onDismissRequest = { showWheelSheet = false },
-            sheetState = sheetState,
-            containerColor = Color.White,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            modifier = Modifier.testTag("timeout_wheel_bottom_sheet")
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeoutWheelPickerSheet(
+    initialSeconds: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var pickerHours by remember(initialSeconds) {
+        mutableIntStateOf((initialSeconds / 3600).toInt().coerceIn(0, 12))
+    }
+    var pickerMinutes by remember(initialSeconds) {
+        mutableIntStateOf(
+            ((initialSeconds % 3600) / 60).toInt().let { mins ->
+                if (mins == 0 && (initialSeconds / 3600) == 0L) 5 else mins.coerceIn(0, 59)
+            }
+        )
+    }
+
+    val hours = remember { (0..12).toList() }
+    val minutes = remember { (0..59).toList() }
+
+    val formattedPreview = remember(pickerHours, pickerMinutes) {
+        val effectiveTotalMins = (pickerHours * 60 + pickerMinutes).coerceAtLeast(1)
+        val displayH = effectiveTotalMins / 60
+        val displayM = effectiveTotalMins % 60
+        when {
+            displayH > 0 && displayM > 0 -> "${displayH}h ${String.format(Locale.US, "%02d", displayM)}min"
+            displayH > 0 -> "${displayH}h"
+            else -> "${displayM}min"
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = NavyDark.copy(alpha = 0.2f)) },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier = Modifier.testTag("timeout_wheel_bottom_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(top = 4.dp, bottom = 24.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.security_timeout_picker_title),
-                    color = Color(0xFF0F172A),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                val formattedCurrent = when {
-                    pickerHours > 0 && pickerMinutes > 0 -> "$pickerHours h $pickerMinutes min"
-                    pickerHours > 0 -> "$pickerHours h"
-                    else -> "$pickerMinutes min"
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFFFFEEF4),
-                    border = BorderStroke(1.dp, Color(0xFFF43F5E).copy(alpha = 0.3f))
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = formattedCurrent,
-                        color = Color(0xFFBE185D),
-                        fontSize = 13.sp,
+                        text = stringResource(R.string.security_timeout_picker_title),
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                        color = NavyDark
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = PinkPrimary.copy(alpha = 0.1f)
+                    ) {
+                        Text(
+                            text = formattedPreview,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PinkPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.close_btn),
+                        tint = TextLight,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+            }
 
-                Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-                // Dual Column Wheel Picker: Hours & Minutes
-                Row(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.security_timeout_hours),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextLight,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = stringResource(R.string.security_timeout_minutes),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextLight,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // 2-Column Wheel Area (Hours | Minutes) cloning BirthdayWheelPickerSheet
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                        .height(44.dp)
+                        .background(PinkPrimary.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .border(1.dp, PinkPrimary.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Hours Wheel Column
-                    WheelColumn(
-                        items = (0..12).toList(),
+                    DateWheelColumn(
+                        items = hours,
                         selectedItem = pickerHours,
                         onItemSelected = { pickerHours = it },
-                        label = stringResource(R.string.security_timeout_hours),
+                        labelProvider = { h -> String.format(Locale.US, "%02d", h) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("wheel_hours_column")
                     )
 
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    // Minutes Wheel Column
-                    val minuteOptions = listOf(1, 2, 3, 5, 10, 15, 20, 25, 30, 45, 50, 55)
-                    WheelColumn(
-                        items = minuteOptions,
+                    DateWheelColumn(
+                        items = minutes,
                         selectedItem = pickerMinutes,
                         onItemSelected = { pickerMinutes = it },
-                        label = stringResource(R.string.security_timeout_minutes),
+                        labelProvider = { m -> String.format(Locale.US, "%02d", m) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("wheel_minutes_column")
                     )
                 }
+            }
 
-                Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-                // Bottom Sheet Confirm Button
-                Surface(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("wheel_picker_cancel_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.cancel_btn),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextLight
+                    )
+                }
+
+                Button(
                     onClick = {
                         val totalSecs = (pickerHours * 3600L + pickerMinutes * 60L).coerceAtLeast(60L)
-                        selectedSeconds = totalSecs
-                        showWheelSheet = false
+                        onConfirm(totalSecs)
                     },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PinkPrimary,
+                        contentColor = Color.White
+                    ),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("wheel_picker_save_button"),
-                    shape = CircleShape,
-                    color = Color(0xFF141219),
-                    contentColor = Color.White,
-                    shadowElevation = 3.dp
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("wheel_picker_save_button")
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.security_timeout_picker_save),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WheelColumn(
-    items: List<Int>,
-    selectedItem: Int,
-    onItemSelected: (Int) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF64748B)
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFFF8FAFC))
-                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 46.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                items(items) { value ->
-                    val isSelected = value == selectedItem
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .then(
-                                if (isSelected) Modifier.background(Color(0xFFFFEEF4)) else Modifier
-                            )
-                            .clickable { onItemSelected(value) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (value < 10) "0$value" else "$value",
-                            color = if (isSelected) Color(0xFFE11D48) else Color(0xFF334155),
-                            fontSize = if (isSelected) 20.sp else 16.sp,
-                            fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.save_btn),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -963,15 +997,6 @@ private fun TimerBracketGlyph(modifier: Modifier = Modifier) {
             center = center,
             radius = radius,
             style = strokeStyle
-        )
-
-        // Top alarm/stem indicator
-        drawLine(
-            color = pinkAccent,
-            start = Offset(center.x, center.y - radius),
-            end = Offset(center.x, strokeWidth * 0.4f),
-            strokeWidth = strokeWidth * 1.1f,
-            cap = StrokeCap.Round
         )
 
         // 12, 3, 6, 9 hour tick marks

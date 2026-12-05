@@ -28,6 +28,8 @@ class AuthWelcomeShowcaseTest {
         val context = RuntimeEnvironment.getApplication()
         var getStartedClicks = 0
 
+        // The feature wheel runs a continuous frame loop, so drive the clock manually.
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             PiggyLedgerTheme {
                 AuthWelcomeShowcase(
@@ -36,7 +38,7 @@ class AuthWelcomeShowcaseTest {
             }
         }
         composeRule.mainClock.advanceTimeBy(800L)
-        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithTag("auth_brand_header").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.app_name)).assertIsDisplayed()
@@ -57,6 +59,8 @@ class AuthWelcomeShowcaseTest {
     @Test
     @Config(qualifiers = "w320dp-h580dp")
     fun authWelcomeShowcase_compactDevice_rendersMotivatingHeroAndGetStarted() {
+        // The feature wheel runs a continuous frame loop, so drive the clock manually.
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             PiggyLedgerTheme {
                 AuthWelcomeShowcase(
@@ -65,7 +69,7 @@ class AuthWelcomeShowcaseTest {
             }
         }
         composeRule.mainClock.advanceTimeBy(800L)
-        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.onNodeWithTag("auth_brand_header").assertIsDisplayed()
         composeRule.onNodeWithTag("auth_hero_slogan").assertDoesNotExist()
         composeRule.onNodeWithTag("auth_hero_title").assertIsDisplayed()

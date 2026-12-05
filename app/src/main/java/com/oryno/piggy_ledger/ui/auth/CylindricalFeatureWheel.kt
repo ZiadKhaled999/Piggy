@@ -298,7 +298,9 @@ fun CylindricalFeatureWheel(
                         fontFamily = FontFamily.SansSerif,
                         fontSize = labelSize,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.85).sp,
+                        // Negative tracking squeezes joined Arabic/Egyptian glyphs and clips the
+                        // final letter, so keep natural spacing for RTL scripts.
+                        letterSpacing = if (isRtl) 0.sp else (-0.85).sp,
                         lineHeight = labelSize * 1.25f,
                         shadow = Shadow(
                             color = Color.Black.copy(alpha = 0.35f * focus),

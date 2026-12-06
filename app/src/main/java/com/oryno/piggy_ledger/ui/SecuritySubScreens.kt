@@ -280,7 +280,6 @@ fun LockTimeoutSetupContent(
 
     SecurityLightPageShell(
         onBack = onBack,
-        compactHeader = true,
         heroIcon = { iconSize ->
             TimerBracketGlyph(
                 modifier = Modifier
@@ -601,8 +600,7 @@ private fun SecurityLightPageShell(
     middleContent: @Composable (isCompactWidth: Boolean) -> Unit,
     primaryButtonText: String,
     primaryButtonTag: String,
-    onPrimaryClick: () -> Unit,
-    compactHeader: Boolean = false
+    onPrimaryClick: () -> Unit
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -633,10 +631,7 @@ private fun SecurityLightPageShell(
         val isCompactHeight = maxHeight < 640.dp
         val isWideScreen = maxWidth >= 600.dp
 
-        PinkLightStromalBackground(
-            modifier = Modifier.fillMaxSize(),
-            topShiftFactor = if (compactHeader) -0.065f else 0f
-        )
+        PinkLightStromalBackground(modifier = Modifier.fillMaxSize())
 
         Column(
             modifier = Modifier
@@ -644,66 +639,29 @@ private fun SecurityLightPageShell(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            if (compactHeader) {
-                // Top bar with back control and clock moved higher into the top area
-                Box(
+            // Top minimal back control
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .size(48.dp)
+                        .testTag("security_subpage_back_button")
                 ) {
-                    Surface(
-                        onClick = onBack,
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .align(Alignment.TopStart)
-                            .testTag("security_subpage_back_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back_icon),
-                                tint = Color(0xFF0F172A),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(top = 4.dp)
-                    ) {
-                        heroIcon(if (isCompactHeight) 46.dp else 54.dp)
-                    }
-                }
-            } else {
-                // Top minimal back control
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        onClick = onBack,
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("security_subpage_back_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back_icon),
-                                tint = Color(0xFF0F172A),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_icon),
+                            tint = Color(0xFF0F172A),
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -717,31 +675,23 @@ private fun SecurityLightPageShell(
                     .padding(horizontal = if (isCompactWidth) 20.dp else 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (!compactHeader) {
-                    Spacer(modifier = Modifier.height(if (isCompactHeight) 14.dp else 36.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 14.dp else 36.dp))
 
-                    val iconSize = when {
-                        isCompactHeight -> 68.dp
-                        isCompactWidth -> 74.dp
-                        else -> 86.dp
-                    }
-                    heroIcon(iconSize)
-
-                    Spacer(modifier = Modifier.height(if (isCompactHeight) 22.dp else 34.dp))
-                } else {
-                    Spacer(modifier = Modifier.height(if (isCompactHeight) 4.dp else 8.dp))
+                val iconSize = when {
+                    isCompactHeight -> 68.dp
+                    isCompactWidth -> 74.dp
+                    else -> 86.dp
                 }
+                heroIcon(iconSize)
+
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 22.dp else 34.dp))
 
                 val titleSize = when {
-                    compactHeader && isCompactWidth -> 22.sp
-                    compactHeader -> 25.sp
                     isCompactWidth -> 26.sp
                     isWideScreen -> 36.sp
                     else -> 31.sp
                 }
                 val titleLineHeight = when {
-                    compactHeader && isCompactWidth -> 26.sp
-                    compactHeader -> 29.sp
                     isCompactWidth -> 31.sp
                     isWideScreen -> 42.sp
                     else -> 36.sp
@@ -759,13 +709,13 @@ private fun SecurityLightPageShell(
                         .testTag(titleTag)
                 )
 
-                Spacer(modifier = Modifier.height(if (compactHeader) 4.dp else if (isCompactHeight) 10.dp else 14.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 14.dp))
 
                 Text(
                     text = subtitle,
                     color = Color(0xFF475569),
-                    fontSize = if (isCompactWidth) 13.sp else if (compactHeader) 14.sp else 15.5.sp,
-                    lineHeight = if (isCompactWidth) 18.sp else if (compactHeader) 19.sp else 23.sp,
+                    fontSize = if (isCompactWidth) 13.sp else 15.5.sp,
+                    lineHeight = if (isCompactWidth) 18.sp else 23.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
@@ -773,7 +723,7 @@ private fun SecurityLightPageShell(
                         .testTag(subtitleTag)
                 )
 
-                Spacer(modifier = Modifier.height(if (compactHeader) 12.dp else if (isCompactHeight) 18.dp else 24.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 18.dp else 24.dp))
 
                 middleContent(isCompactWidth)
 

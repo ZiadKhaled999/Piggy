@@ -75,7 +75,7 @@ class SecuritySubScreensTest {
         composeRule.onNodeWithTag("security_timeout_hero_icon").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.security_timeout_page_title)).assertIsDisplayed()
         composeRule.onNodeWithTag("timeout_card_instant").assertIsDisplayed()
-        composeRule.onNodeWithTag("timeout_card_custom").assertIsDisplayed()
+        composeRule.onNodeWithTag("timeout_card_custom").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("Not now", ignoreCase = true).assertDoesNotExist()
         composeRule.onNodeWithText("Later", ignoreCase = true).assertDoesNotExist()

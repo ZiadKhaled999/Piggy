@@ -447,16 +447,49 @@ fun AnalyticsScreenContent(
                             )
                         }
 
-                        if (trendPct != null && activePoint == null) {
-                            val isUp = trendPct > 0
-                            val arrow = if (isUp) "↑" else "↓"
-                            val trendColor = if (isUp) InsightsPalette.TrendRed else InsightsPalette.TrendGreen
-                            Text(
-                                text = "$arrow ${abs(trendPct)}%",
-                                color = trendColor,
-                                fontSize = (14f * fontScale).sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (avgPerSlot > 0.0) {
+                                val avgPrefix = stringResource(R.string.insights_avg_prefix)
+                                val avgFormatted = if (isPrivacyMode) {
+                                    "$avgPrefix $currencySymbol•••"
+                                } else {
+                                    val formatted = if (avgPerSlot >= 100) {
+                                        String.format(Locale.getDefault(), "%,.0f", avgPerSlot)
+                                    } else {
+                                        String.format(Locale.getDefault(), "%,.1f", avgPerSlot)
+                                    }
+                                    "$avgPrefix $currencySymbol$formatted"
+                                }
+                                Surface(
+                                    color = InsightsPalette.AvgBadgeBg,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.testTag("insights_spent_avg_badge")
+                                ) {
+                                    Text(
+                                        text = avgFormatted,
+                                        color = InsightsPalette.SecondaryText,
+                                        fontSize = (10.5f * fontScale).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            if (trendPct != null && activePoint == null) {
+                                val isUp = trendPct > 0
+                                val arrow = if (isUp) "↑" else "↓"
+                                val trendColor = if (isUp) InsightsPalette.TrendRed else InsightsPalette.TrendGreen
+                                Text(
+                                    text = "$arrow ${abs(trendPct)}%",
+                                    color = trendColor,
+                                    fontSize = (14f * fontScale).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
 

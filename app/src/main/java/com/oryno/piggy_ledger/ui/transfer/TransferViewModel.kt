@@ -11,7 +11,6 @@ import com.oryno.piggy_ledger.domain.usecase.CreateTransferUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -45,13 +44,15 @@ class TransferViewModel(
         val userAccounts = allAccounts.filter { !it.isSystemAccount && !it.is_deleted }
         val transfers = allJournalEntries.filter { it.type == JournalType.TRANSFER && !it.is_deleted }
 
-        val defaultFrom = state.fromAccountId ?: userAccounts.firstOrNull()?.id
-        val defaultTo = state.toAccountId ?: userAccounts.getOrNull(1)?.id ?: defaultFrom
+        val validIds = userAccounts.map { it.id }.toSet()
+        val resolvedFrom = state.fromAccountId?.takeIf { it in validIds } ?: userAccounts.firstOrNull()?.id
+        val resolvedTo = state.toAccountId?.takeIf { it in validIds && it != resolvedFrom }
+            ?: userAccounts.firstOrNull { it.id != resolvedFrom }?.id
 
         state.copy(
             accounts = userAccounts,
-            fromAccountId = defaultFrom,
-            toAccountId = defaultTo,
+            fromAccountId = resolvedFrom,
+            toAccountId = resolvedTo,
             recentTransfers = transfers
         )
     }.stateIn(
@@ -60,19 +61,73 @@ class TransferViewModel(
         initialValue = TransferUiState()
     )
 
+    init {
+        viewModelScope.launch {
+            repository.allAccounts.collect { allAccounts ->
+                val userAccounts = allAccounts.filter { !it.isSystemAccount && !it.is_deleted }
+                val validIds = userAccounts.map { it.id }.toSet()
+                _uiState.update { state ->
+                    val resolvedFrom = state.fromAccountId?.takeIf { it in validIds } ?: userAccounts.firstOrNull()?.id
+                    val resolvedTo = state.toAccountId?.takeIf { it in validIds && it != resolvedFrom }
+                        ?: userAccounts.firstOrNull { it.id != resolvedFrom }?.id
+                    state.copy(
+                        accounts = userAccounts,
+                        fromAccountId = resolvedFrom,
+                        toAccountId = resolvedTo
+                    )
+                }
+            }
+        }
+    }
+
     fun selectFromAccount(id: String) {
-        _uiState.update { it.copy(fromAccountId = id, errorMessage = null) }
+        _uiState.update { state ->
+            val currentState = uiState.value
+            val accounts = currentState.accounts.ifEmpty { state.accounts }
+            val prevFrom = state.fromAccountId ?: currentState.fromAccountId
+            val prevTo = state.toAccountId ?: currentState.toAccountId
+            val nextTo = if (prevTo == id) {
+                prevFrom?.takeIf { it != id } ?: accounts.firstOrNull { it.id != id }?.id
+            } else {
+                prevTo
+            }
+            state.copy(
+                fromAccountId = id,
+                toAccountId = nextTo,
+                errorMessage = null
+            )
+        }
     }
 
     fun selectToAccount(id: String) {
-        _uiState.update { it.copy(toAccountId = id, errorMessage = null) }
+        _uiState.update { state ->
+            val currentState = uiState.value
+            val accounts = currentState.accounts.ifEmpty { state.accounts }
+            val prevFrom = state.fromAccountId ?: currentState.fromAccountId
+            val prevTo = state.toAccountId ?: currentState.toAccountId
+            val nextFrom = if (prevFrom == id) {
+                prevTo?.takeIf { it != id } ?: accounts.firstOrNull { it.id != id }?.id
+            } else {
+                prevFrom
+            }
+            state.copy(
+                fromAccountId = nextFrom,
+                toAccountId = id,
+                errorMessage = null
+            )
+        }
     }
 
     fun swapAccounts() {
-        _uiState.update {
-            val oldFrom = it.fromAccountId
-            val oldTo = it.toAccountId
-            it.copy(fromAccountId = oldTo, toAccountId = oldFrom, errorMessage = null)
+        _uiState.update { state ->
+            val snapshot = uiState.value
+            val oldFrom = state.fromAccountId ?: snapshot.fromAccountId
+            val oldTo = state.toAccountId ?: snapshot.toAccountId
+            if (oldFrom != null && oldTo != null && oldFrom != oldTo) {
+                state.copy(fromAccountId = oldTo, toAccountId = oldFrom, errorMessage = null)
+            } else {
+                state
+            }
         }
     }
 
@@ -87,13 +142,23 @@ class TransferViewModel(
     }
 
     fun executeTransfer(onSuccess: () -> Unit) {
-        val currentState = _uiState.value
-        val fromId = currentState.fromAccountId
-        val toId = currentState.toAccountId
-        val amount = currentState.amountText.toDoubleOrNull() ?: 0.0
+        val derived = uiState.value
+        val raw = _uiState.value
+        val accounts = derived.accounts.ifEmpty { raw.accounts }
+        val fromId = raw.fromAccountId ?: derived.fromAccountId
+        val toId = raw.toAccountId ?: derived.toAccountId
+        val amount = raw.amountText.toDoubleOrNull() ?: 0.0
 
+        if (accounts.size < 2) {
+            _uiState.update { it.copy(errorMessage = "You need at least 2 accounts to transfer funds.") }
+            return
+        }
         if (fromId == null || toId == null) {
             _uiState.update { it.copy(errorMessage = "Please select source and destination accounts.") }
+            return
+        }
+        if (fromId == toId) {
+            _uiState.update { it.copy(errorMessage = "Source and destination accounts must be different.") }
             return
         }
         if (amount <= 0) {
@@ -107,7 +172,7 @@ class TransferViewModel(
                 fromAccountId = fromId,
                 toAccountId = toId,
                 amount = amount,
-                description = currentState.description
+                description = raw.description
             )
 
             result.onSuccess {

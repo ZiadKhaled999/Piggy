@@ -236,6 +236,7 @@ fun PermissionHealthBottomSheet(
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth()
         ) {
+            val isExtraCompactWidth = maxWidth < 345.dp
             val isCompactWidth = maxWidth < 360.dp
             val isCompactHeight = maxHeight < 640.dp
 
@@ -327,6 +328,7 @@ fun PermissionHealthBottomSheet(
                         isChecked = hasSms,
                         isRequired = true,
                         isCompactWidth = isCompactWidth,
+                        isExtraCompactWidth = isExtraCompactWidth,
                         onToggle = { enable ->
                             if (enable) {
                                 smsLauncher.launch(
@@ -351,6 +353,7 @@ fun PermissionHealthBottomSheet(
                         isChecked = hasNotification,
                         isRequired = true,
                         isCompactWidth = isCompactWidth,
+                        isExtraCompactWidth = isExtraCompactWidth,
                         onToggle = { enable ->
                             if (enable) {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -374,6 +377,7 @@ fun PermissionHealthBottomSheet(
                         isChecked = hasNotificationAccess,
                         isRequired = false,
                         isCompactWidth = isCompactWidth,
+                        isExtraCompactWidth = isExtraCompactWidth,
                         onToggle = {
                             openNotificationAccessSettings(context)
                         }
@@ -389,6 +393,7 @@ fun PermissionHealthBottomSheet(
                         isChecked = hasContacts,
                         isRequired = false,
                         isCompactWidth = isCompactWidth,
+                        isExtraCompactWidth = isExtraCompactWidth,
                         onToggle = { enable ->
                             if (enable) {
                                 contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
@@ -408,6 +413,7 @@ fun PermissionHealthBottomSheet(
                         isChecked = hasMic,
                         isRequired = false,
                         isCompactWidth = isCompactWidth,
+                        isExtraCompactWidth = isExtraCompactWidth,
                         onToggle = { enable ->
                             if (enable) {
                                 micLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -517,11 +523,16 @@ fun PermissionToggleRow(
     isChecked: Boolean,
     isRequired: Boolean,
     onToggle: (Boolean) -> Unit,
-    isCompactWidth: Boolean = false
+    isCompactWidth: Boolean = false,
+    isExtraCompactWidth: Boolean = false
 ) {
     val iconBoxSize = if (isCompactWidth) 34.dp else 40.dp
     val iconSize = if (isCompactWidth) 17.dp else 20.dp
-    val titleSize = if (isCompactWidth) 13.5.sp else 14.5.sp
+    val titleSize = when {
+        isExtraCompactWidth -> 11.sp
+        isCompactWidth -> 11.5.sp
+        else -> 13.sp
+    }
     val subtitleSize = if (isCompactWidth) 11.sp else 12.sp
     val subtitleLineHeight = if (isCompactWidth) 14.sp else 16.sp
     val rowVerticalPadding = if (isCompactWidth) 8.dp else 12.dp
@@ -568,7 +579,10 @@ fun PermissionToggleRow(
                     text = title,
                     fontSize = titleSize,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextDark
+                    color = TextDark,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isRequired && !isChecked) {
                     Spacer(modifier = Modifier.width(6.dp))
@@ -578,9 +592,11 @@ fun PermissionToggleRow(
                     ) {
                         Text(
                             text = stringResource(R.string.permissions_required_badge),
-                            fontSize = if (isCompactWidth) 9.sp else 10.sp,
+                            fontSize = if (isCompactWidth) 8.5.sp else 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = PinkPrimary,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }

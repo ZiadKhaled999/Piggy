@@ -13,7 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,22 +38,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -84,9 +78,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.R
-import com.oryno.piggy_ledger.ui.theme.NavyDark
-import com.oryno.piggy_ledger.ui.theme.PinkPrimary
-import com.oryno.piggy_ledger.ui.theme.TextLight
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -166,6 +157,96 @@ fun BiometricLockSetupContent(
 }
 
 @Composable
+fun ScreenProtectionSetupScreen(
+    viewModel: PiggyLedgerViewModel,
+    onBack: () -> Unit
+) {
+    val isScreenshotProtected by viewModel.isScreenshotProtectionEnabled.collectAsStateWithLifecycle()
+
+    ScreenProtectionSetupContent(
+        isScreenshotProtected = isScreenshotProtected,
+        onToggleScreenProtection = {
+            viewModel.setScreenshotProtectionEnabled(!isScreenshotProtected)
+            onBack()
+        },
+        onBack = onBack
+    )
+}
+
+@Composable
+fun ScreenProtectionSetupContent(
+    isScreenshotProtected: Boolean,
+    onToggleScreenProtection: () -> Unit,
+    onBack: () -> Unit
+) {
+    SecurityLightPageShell(
+        onBack = onBack,
+        heroIcon = { iconSize ->
+            ScreenProtectionGlyph(
+                modifier = Modifier
+                    .size(iconSize)
+                    .testTag("security_screen_protection_hero_icon")
+            )
+        },
+        title = stringResource(R.string.security_screen_protection_page_title),
+        titleTag = "security_screen_protection_title",
+        subtitle = stringResource(R.string.security_screen_protection_page_subtitle),
+        subtitleTag = "security_screen_protection_subtitle",
+        middleContent = {
+            Surface(
+                shape = CircleShape,
+                color = if (isScreenshotProtected) Color(0xFFFFE4EE) else Color(0xFFF8FAFC),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isScreenshotProtected) Color(0xFFF43F5E).copy(alpha = 0.35f) else Color(0xFFE2E8F0)
+                ),
+                modifier = Modifier.testTag("security_screen_protection_status_badge")
+            ) {
+                Text(
+                    text = stringResource(
+                        if (isScreenshotProtected) R.string.security_status_enabled else R.string.security_status_disabled
+                    ),
+                    color = if (isScreenshotProtected) Color(0xFFBE185D) else Color(0xFF475569),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        },
+        primaryButtonText = stringResource(
+            if (isScreenshotProtected) {
+                R.string.security_screen_protection_disable_cta
+            } else {
+                R.string.security_screen_protection_enable_cta
+            }
+        ),
+        primaryButtonTag = "security_screen_protection_primary_button",
+        onPrimaryClick = onToggleScreenProtection
+    )
+}
+
+private data class TimeoutPresetOption(
+    val seconds: Long,
+    val titleRes: Int,
+    val descRes: Int,
+    val tag: String
+)
+
+private val LockTimeoutPresets = listOf(
+    TimeoutPresetOption(0L, R.string.timeout_immediately, R.string.timeout_immediately_desc, "timeout_card_instant"),
+    TimeoutPresetOption(60L, R.string.minutes_1, R.string.timeout_1m_desc, "timeout_option_1m"),
+    TimeoutPresetOption(300L, R.string.minutes_5, R.string.timeout_5m_desc, "timeout_option_5m"),
+    TimeoutPresetOption(900L, R.string.minutes_15, R.string.timeout_15m_desc, "timeout_option_15m"),
+    TimeoutPresetOption(3600L, R.string.hour_1, R.string.timeout_1h_desc, "timeout_option_1h")
+)
+
+private enum class TimeoutUnit(val labelRes: Int, val maxValue: Int) {
+    SECONDS(R.string.security_timeout_seconds, 59),
+    MINUTES(R.string.security_timeout_minutes, 59),
+    HOURS(R.string.security_timeout_hours, 24)
+}
+
+@Composable
 fun LockTimeoutSetupScreen(
     viewModel: PiggyLedgerViewModel,
     onBack: () -> Unit
@@ -194,10 +275,12 @@ fun LockTimeoutSetupContent(
     }
     var showWheelSheet by remember { mutableStateOf(false) }
 
-    val isInstant = selectedSeconds == 0L
+    val presetSecondsSet = remember { LockTimeoutPresets.map { it.seconds }.toSet() }
+    val isCustomSelected = selectedSeconds !in presetSecondsSet
 
     SecurityLightPageShell(
         onBack = onBack,
+        compactHeader = true,
         heroIcon = { iconSize ->
             TimerBracketGlyph(
                 modifier = Modifier
@@ -209,122 +292,98 @@ fun LockTimeoutSetupContent(
         titleTag = "security_timeout_title",
         subtitle = stringResource(R.string.security_timeout_page_subtitle),
         subtitleTag = "security_timeout_subtitle",
-        middleContent = { isCompactWidth ->
-            Column(
+        middleContent = { _ ->
+            Surface(
                 modifier = Modifier
-                    .widthIn(max = 440.dp)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .testTag("timeout_options_card"),
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFFFAFBFC),
+                border = BorderStroke(1.dp, Color(0xFFEAEFF5))
             ) {
-                // Card 1: Full-width Instant card
-                Surface(
-                    onClick = { selectedSeconds = 0L },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .testTag("timeout_card_instant"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isInstant) Color(0xFFFFEEF4) else Color(0xFFF8FAFC),
-                    border = BorderStroke(
-                        width = if (isInstant) 2.dp else 1.dp,
-                        color = if (isInstant) Color(0xFFF43F5E) else Color(0xFFE2E8F0)
-                    ),
-                    shadowElevation = if (isInstant) 3.dp else 0.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.instant),
-                                color = if (isInstant) Color(0xFFBE185D) else Color(0xFF0F172A),
-                                fontSize = if (isCompactWidth) 15.sp else 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.instant_desc),
-                                color = Color(0xFF64748B),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                        if (isInstant) {
-                            Box(
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LockTimeoutPresets.forEachIndexed { idx, preset ->
+                        val isSelected = selectedSeconds == preset.seconds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedSeconds = preset.seconds }
+                                .padding(horizontal = 18.dp, vertical = 10.dp)
+                                .testTag(preset.tag),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFF43F5E)),
-                                contentAlignment = Alignment.Center
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                Text(
+                                    text = stringResource(preset.titleRes),
+                                    color = if (isSelected) Color(0xFFE11D48) else Color(0xFF0F172A),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(1.dp))
+                                Text(
+                                    text = stringResource(preset.descRes),
+                                    color = Color(0xFF64748B),
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
                                 )
                             }
+                            LockTimeoutRadioIndicator(selected = isSelected)
+                        }
+                        if (idx < LockTimeoutPresets.size) {
+                            HorizontalDivider(
+                                color = Color(0xFFEFF2F6),
+                                thickness = 1.dp,
+                                modifier = Modifier.padding(horizontal = 18.dp)
+                            )
                         }
                     }
-                }
 
-                // Card 2: Full-width Custom Duration card -> opens Wheel Picker Bottom Sheet
-                Surface(
-                    onClick = { showWheelSheet = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .testTag("timeout_card_custom"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (!isInstant) Color(0xFFFFEEF4) else Color(0xFFF8FAFC),
-                    border = BorderStroke(
-                        width = if (!isInstant) 2.dp else 1.dp,
-                        color = if (!isInstant) Color(0xFFF43F5E) else Color(0xFFE2E8F0)
-                    ),
-                    shadowElevation = if (!isInstant) 3.dp else 0.dp
-                ) {
+                    // Bottom row: Custom duration -> opens Custom Timeout wheel sheet
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .clickable { showWheelSheet = true }
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .testTag("timeout_card_custom"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
                             Text(
-                                text = stringResource(R.string.security_custom_timeout),
-                                color = if (!isInstant) Color(0xFFBE185D) else Color(0xFF0F172A),
-                                fontSize = if (isCompactWidth) 15.sp else 16.sp,
+                                text = stringResource(R.string.timeout_custom),
+                                color = if (isCustomSelected) Color(0xFFE11D48) else Color(0xFF0F172A),
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(1.dp))
                             Text(
-                                text = if (!isInstant) formatTimeout(selectedSeconds) else stringResource(R.string.security_custom_timeout_desc),
-                                color = if (!isInstant) Color(0xFFBE185D) else Color(0xFF64748B),
-                                fontSize = 12.5.sp,
-                                fontWeight = if (!isInstant) FontWeight.SemiBold else FontWeight.Normal,
+                                text = if (isCustomSelected) {
+                                    formatTimeout(selectedSeconds)
+                                } else {
+                                    stringResource(R.string.timeout_custom_desc)
+                                },
+                                color = if (isCustomSelected) Color(0xFFE11D48) else Color(0xFF64748B),
+                                fontSize = 12.sp,
+                                fontWeight = if (isCustomSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 lineHeight = 16.sp
                             )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = null,
-                                tint = if (!isInstant) Color(0xFFF43F5E) else Color(0xFF64748B),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = if (!isInstant) Color(0xFFF43F5E) else Color(0xFF94A3B8),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Color(0xFF94A3B8),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -346,6 +405,29 @@ fun LockTimeoutSetupContent(
     }
 }
 
+@Composable
+private fun LockTimeoutRadioIndicator(selected: Boolean) {
+    Canvas(modifier = Modifier.size(22.dp)) {
+        val radius = size.minDimension / 2f
+        if (selected) {
+            drawCircle(
+                color = Color(0xFFE11D48),
+                radius = radius
+            )
+            drawCircle(
+                color = Color.White,
+                radius = radius * 0.36f
+            )
+        } else {
+            drawCircle(
+                color = Color(0xFFD5DCE4),
+                radius = radius - 1.dp.toPx(),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeoutWheelPickerSheet(
@@ -354,36 +436,41 @@ private fun TimeoutWheelPickerSheet(
     onConfirm: (Long) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var pickerHours by remember(initialSeconds) {
-        mutableIntStateOf((initialSeconds / 3600).toInt().coerceIn(0, 12))
-    }
-    var pickerMinutes by remember(initialSeconds) {
-        mutableIntStateOf(
-            ((initialSeconds % 3600) / 60).toInt().let { mins ->
-                if (mins == 0 && (initialSeconds / 3600) == 0L) 5 else mins.coerceIn(0, 59)
-            }
-        )
-    }
-
-    val hours = remember { (0..12).toList() }
-    val minutes = remember { (0..59).toList() }
-
-    val formattedPreview = remember(pickerHours, pickerMinutes) {
-        val effectiveTotalMins = (pickerHours * 60 + pickerMinutes).coerceAtLeast(1)
-        val displayH = effectiveTotalMins / 60
-        val displayM = effectiveTotalMins % 60
+    val initialState = remember(initialSeconds) {
         when {
-            displayH > 0 && displayM > 0 -> "${displayH}h ${String.format(Locale.US, "%02d", displayM)}min"
-            displayH > 0 -> "${displayH}h"
-            else -> "${displayM}min"
+            initialSeconds <= 0L -> 10 to TimeoutUnit.MINUTES
+            initialSeconds % 3600L == 0L -> (initialSeconds / 3600L).toInt().coerceIn(1, TimeoutUnit.HOURS.maxValue) to TimeoutUnit.HOURS
+            initialSeconds % 60L == 0L -> (initialSeconds / 60L).toInt().coerceIn(1, TimeoutUnit.MINUTES.maxValue) to TimeoutUnit.MINUTES
+            else -> initialSeconds.toInt().coerceIn(1, TimeoutUnit.SECONDS.maxValue) to TimeoutUnit.SECONDS
         }
     }
+
+    var pickerValue by remember(initialSeconds) { mutableIntStateOf(initialState.first) }
+    var pickerUnit by remember(initialSeconds) { mutableStateOf(initialState.second) }
+
+    LaunchedEffect(pickerUnit) {
+        if (pickerValue > pickerUnit.maxValue) {
+            pickerValue = pickerUnit.maxValue
+        }
+    }
+
+    val valueOptions = remember(pickerUnit) { (1..pickerUnit.maxValue).toList() }
+    val unitOptions = remember { TimeoutUnit.entries.toList() }
+    val secondsLabel = stringResource(R.string.security_timeout_seconds)
+    val minutesLabel = stringResource(R.string.security_timeout_minutes)
+    val hoursLabel = stringResource(R.string.security_timeout_hours)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = Color.White,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = NavyDark.copy(alpha = 0.2f)) },
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = Color(0xFFDDE2E8),
+                width = 36.dp,
+                height = 4.dp
+            )
+        },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.testTag("timeout_wheel_bottom_sheet")
     ) {
@@ -391,75 +478,67 @@ private fun TimeoutWheelPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(top = 4.dp, bottom = 24.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.security_timeout_picker_title),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDark
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = PinkPrimary.copy(alpha = 0.1f)
-                    ) {
-                        Text(
-                            text = formattedPreview,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PinkPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(48.dp)
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 56.dp, minHeight = 40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onDismiss)
+                        .testTag("wheel_picker_cancel_button"),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.close_btn),
-                        tint = TextLight,
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        text = stringResource(R.string.cancel_btn),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF64748B)
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.security_timeout_picker_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F172A)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 56.dp, minHeight = 40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            val clampedVal = pickerValue.coerceIn(1, pickerUnit.maxValue)
+                            val totalSecs = when (pickerUnit) {
+                                TimeoutUnit.SECONDS -> clampedVal.toLong()
+                                TimeoutUnit.MINUTES -> clampedVal * 60L
+                                TimeoutUnit.HOURS -> clampedVal * 3600L
+                            }.coerceAtLeast(1L)
+                            onConfirm(totalSecs)
+                        }
+                        .testTag("wheel_picker_save_button"),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Text(
+                        text = stringResource(R.string.security_timeout_picker_done),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFE11D48)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.security_timeout_hours),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextLight,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = stringResource(R.string.security_timeout_minutes),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextLight,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // 2-Column Wheel Area (Hours | Minutes) cloning BirthdayWheelPickerSheet
+            // 2-Column Wheel Area (Value | Unit) matching uploaded design
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -470,79 +549,40 @@ private fun TimeoutWheelPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .background(PinkPrimary.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                        .border(1.dp, PinkPrimary.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                        .background(Color(0xFFF3F4F6), RoundedCornerShape(14.dp))
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DateWheelColumn(
-                        items = hours,
-                        selectedItem = pickerHours,
-                        onItemSelected = { pickerHours = it },
-                        labelProvider = { h -> String.format(Locale.US, "%02d", h) },
+                        items = valueOptions,
+                        selectedItem = pickerValue.coerceIn(1, pickerUnit.maxValue),
+                        onItemSelected = { pickerValue = it },
+                        labelProvider = { v -> String.format(Locale.US, "%d", v) },
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("wheel_hours_column")
+                            .testTag("wheel_value_column")
                     )
 
                     DateWheelColumn(
-                        items = minutes,
-                        selectedItem = pickerMinutes,
-                        onItemSelected = { pickerMinutes = it },
-                        labelProvider = { m -> String.format(Locale.US, "%02d", m) },
+                        items = unitOptions,
+                        selectedItem = pickerUnit,
+                        onItemSelected = { pickerUnit = it },
+                        labelProvider = { unit ->
+                            when (unit) {
+                                TimeoutUnit.SECONDS -> secondsLabel
+                                TimeoutUnit.MINUTES -> minutesLabel
+                                TimeoutUnit.HOURS -> hoursLabel
+                            }
+                        },
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("wheel_minutes_column")
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("wheel_picker_cancel_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.cancel_btn),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextLight
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        val totalSecs = (pickerHours * 3600L + pickerMinutes * 60L).coerceAtLeast(60L)
-                        onConfirm(totalSecs)
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PinkPrimary,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("wheel_picker_save_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.save_btn),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
+                            .weight(1.1f)
+                            .testTag("wheel_unit_column")
                     )
                 }
             }
@@ -561,7 +601,8 @@ private fun SecurityLightPageShell(
     middleContent: @Composable (isCompactWidth: Boolean) -> Unit,
     primaryButtonText: String,
     primaryButtonTag: String,
-    onPrimaryClick: () -> Unit
+    onPrimaryClick: () -> Unit,
+    compactHeader: Boolean = false
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -592,7 +633,10 @@ private fun SecurityLightPageShell(
         val isCompactHeight = maxHeight < 640.dp
         val isWideScreen = maxWidth >= 600.dp
 
-        PinkLightStromalBackground(modifier = Modifier.fillMaxSize())
+        PinkLightStromalBackground(
+            modifier = Modifier.fillMaxSize(),
+            topShiftFactor = if (compactHeader) -0.065f else 0f
+        )
 
         Column(
             modifier = Modifier
@@ -600,29 +644,66 @@ private fun SecurityLightPageShell(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top minimal back control
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = onBack,
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
+            if (compactHeader) {
+                // Top bar with back control and clock moved higher into the top area
+                Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("security_subpage_back_button")
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_icon),
-                            tint = Color(0xFF0F172A),
-                            modifier = Modifier.size(22.dp)
-                        )
+                    Surface(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .align(Alignment.TopStart)
+                            .testTag("security_subpage_back_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back_icon),
+                                tint = Color(0xFF0F172A),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(top = 4.dp)
+                    ) {
+                        heroIcon(if (isCompactHeight) 46.dp else 54.dp)
+                    }
+                }
+            } else {
+                // Top minimal back control
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("security_subpage_back_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back_icon),
+                                tint = Color(0xFF0F172A),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -633,26 +714,34 @@ private fun SecurityLightPageShell(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (isCompactWidth) 20.dp else 28.dp),
+                    .padding(horizontal = if (isCompactWidth) 20.dp else 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 14.dp else 36.dp))
+                if (!compactHeader) {
+                    Spacer(modifier = Modifier.height(if (isCompactHeight) 14.dp else 36.dp))
 
-                val iconSize = when {
-                    isCompactHeight -> 68.dp
-                    isCompactWidth -> 74.dp
-                    else -> 86.dp
+                    val iconSize = when {
+                        isCompactHeight -> 68.dp
+                        isCompactWidth -> 74.dp
+                        else -> 86.dp
+                    }
+                    heroIcon(iconSize)
+
+                    Spacer(modifier = Modifier.height(if (isCompactHeight) 22.dp else 34.dp))
+                } else {
+                    Spacer(modifier = Modifier.height(if (isCompactHeight) 4.dp else 8.dp))
                 }
-                heroIcon(iconSize)
-
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 22.dp else 34.dp))
 
                 val titleSize = when {
+                    compactHeader && isCompactWidth -> 22.sp
+                    compactHeader -> 25.sp
                     isCompactWidth -> 26.sp
                     isWideScreen -> 36.sp
                     else -> 31.sp
                 }
                 val titleLineHeight = when {
+                    compactHeader && isCompactWidth -> 26.sp
+                    compactHeader -> 29.sp
                     isCompactWidth -> 31.sp
                     isWideScreen -> 42.sp
                     else -> 36.sp
@@ -670,13 +759,13 @@ private fun SecurityLightPageShell(
                         .testTag(titleTag)
                 )
 
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 14.dp))
+                Spacer(modifier = Modifier.height(if (compactHeader) 4.dp else if (isCompactHeight) 10.dp else 14.dp))
 
                 Text(
                     text = subtitle,
                     color = Color(0xFF475569),
-                    fontSize = if (isCompactWidth) 14.sp else 15.5.sp,
-                    lineHeight = if (isCompactWidth) 20.sp else 23.sp,
+                    fontSize = if (isCompactWidth) 13.sp else if (compactHeader) 14.sp else 15.5.sp,
+                    lineHeight = if (isCompactWidth) 18.sp else if (compactHeader) 19.sp else 23.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
@@ -684,11 +773,11 @@ private fun SecurityLightPageShell(
                         .testTag(subtitleTag)
                 )
 
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 18.dp else 24.dp))
+                Spacer(modifier = Modifier.height(if (compactHeader) 12.dp else if (isCompactHeight) 18.dp else 24.dp))
 
                 middleContent(isCompactWidth)
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             // Bottom Primary Pill CTA ONLY (strictly no "Not now" / "later" secondary button)
@@ -700,7 +789,7 @@ private fun SecurityLightPageShell(
                             start = if (isCompactWidth) 20.dp else 24.dp,
                             end = if (isCompactWidth) 20.dp else 24.dp,
                             top = 8.dp,
-                            bottom = if (isCompactHeight) 16.dp else 24.dp
+                            bottom = if (isCompactHeight) 14.dp else 22.dp
                         )
                     ),
                 contentAlignment = Alignment.Center
@@ -743,7 +832,10 @@ private fun SecurityLightPageShell(
  * pure white base with an upper luminous pink stromal bloom + subtle bottom thermal wisps.
  */
 @Composable
-fun PinkLightStromalBackground(modifier: Modifier = Modifier) {
+fun PinkLightStromalBackground(
+    modifier: Modifier = Modifier,
+    topShiftFactor: Float = 0f
+) {
     val transition = rememberInfiniteTransition(label = "pinkLightStromal")
 
     val phaseA by transition.animateFloat(
@@ -797,7 +889,7 @@ fun PinkLightStromalBackground(modifier: Modifier = Modifier) {
         // Top-center vibrant pink aurora envelope fading cleanly into white
         val mainCenter = Offset(
             x = w * 0.50f + sin(phaseA) * w * 0.05f,
-            y = h * 0.14f + cos(phaseB) * h * 0.03f
+            y = h * (0.14f + topShiftFactor).coerceAtLeast(0.05f) + cos(phaseB) * h * 0.03f
         )
         withTransform({
             rotate(degrees = -16f + sin(phaseB) * 5f, pivot = mainCenter)
@@ -823,7 +915,7 @@ fun PinkLightStromalBackground(modifier: Modifier = Modifier) {
         // Secondary diagonal upper-right stromal plume
         val upperRightCenter = Offset(
             x = w * 0.72f + cos(phaseA) * w * 0.06f,
-            y = h * 0.08f + sin(phaseA) * h * 0.04f
+            y = h * (0.08f + topShiftFactor * 0.6f).coerceAtLeast(0.03f) + sin(phaseA) * h * 0.04f
         )
         withTransform({
             rotate(degrees = -26f + cos(phaseA) * 5f, pivot = upperRightCenter)
@@ -847,7 +939,7 @@ fun PinkLightStromalBackground(modifier: Modifier = Modifier) {
         // Soft glowing blush core centered behind the geometric icon
         val iconHaloCenter = Offset(
             x = w * 0.50f + cos(phaseB) * w * 0.03f,
-            y = h * 0.23f + sin(phaseA) * h * 0.02f
+            y = h * (0.23f + topShiftFactor).coerceAtLeast(0.12f) + sin(phaseA) * h * 0.02f
         )
         drawCircle(
             brush = Brush.radialGradient(
@@ -891,6 +983,75 @@ fun PinkLightStromalBackground(modifier: Modifier = Modifier) {
             ),
             center = bottomWisp,
             radius = baseDim * 0.28f
+        )
+    }
+}
+
+@Composable
+private fun ScreenProtectionGlyph(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val strokeWidth = w * 0.08f
+        val inkColor = Color(0xFF141219)
+        val pinkAccent = Color(0xFFF43F5E)
+
+        val strokeStyle = Stroke(
+            width = strokeWidth,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        // Shield contour
+        val shieldPath = Path().apply {
+            moveTo(w * 0.50f, h * 0.09f)
+            lineTo(w * 0.84f, h * 0.21f)
+            lineTo(w * 0.84f, h * 0.48f)
+            cubicTo(
+                w * 0.84f, h * 0.71f,
+                w * 0.66f, h * 0.85f,
+                w * 0.50f, h * 0.92f
+            )
+            cubicTo(
+                w * 0.34f, h * 0.85f,
+                w * 0.16f, h * 0.71f,
+                w * 0.16f, h * 0.48f
+            )
+            lineTo(w * 0.16f, h * 0.21f)
+            close()
+        }
+        drawPath(path = shieldPath, color = inkColor, style = strokeStyle)
+
+        // Eye contour inside shield
+        val eyePath = Path().apply {
+            moveTo(w * 0.30f, h * 0.50f)
+            quadraticTo(w * 0.50f, h * 0.33f, w * 0.70f, h * 0.50f)
+            quadraticTo(w * 0.50f, h * 0.67f, w * 0.30f, h * 0.50f)
+        }
+        drawPath(
+            path = eyePath,
+            color = inkColor,
+            style = Stroke(
+                width = strokeWidth * 0.85f,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+
+        // Iris dot
+        drawCircle(
+            color = pinkAccent,
+            radius = w * 0.065f,
+            center = Offset(w * 0.50f, h * 0.50f)
+        )
+
+        // Privacy slash in pink accent
+        drawLine(
+            color = pinkAccent,
+            start = Offset(w * 0.32f, h * 0.68f),
+            end = Offset(w * 0.68f, h * 0.32f),
+            strokeWidth = strokeWidth * 0.95f,
+            cap = StrokeCap.Round
         )
     }
 }

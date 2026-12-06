@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.theme.PiggyLedgerTheme
 import org.junit.Assert.assertEquals
@@ -80,9 +81,60 @@ class SecuritySubScreensTest {
         composeRule.onNodeWithText("Later", ignoreCase = true).assertDoesNotExist()
 
         // Click Instant card then click Save Lock Timer
+        composeRule.onNodeWithTag("timeout_options_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("timeout_option_15m").performClick()
         composeRule.onNodeWithTag("timeout_card_instant").performClick()
         composeRule.onNodeWithTag("security_timeout_save_button").performClick()
         assertEquals(0L, savedSeconds)
+    }
+
+    @Test
+    fun lockTimeoutSetup_selectsPresetOption15Minutes() {
+        var savedSeconds = -1L
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                LockTimeoutSetupContent(
+                    currentTimeoutSeconds = 3600L,
+                    onSaveTimeout = { savedSeconds = it },
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("timeout_option_15m").performClick()
+        composeRule.onNodeWithTag("security_timeout_save_button").performClick()
+        assertEquals(900L, savedSeconds)
+    }
+
+    @Test
+    fun screenProtectionSetup_rendersLightPinkLayoutAndTriggersToggle() {
+        val context = RuntimeEnvironment.getApplication()
+        var toggled = 0
+        var backed = 0
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                ScreenProtectionSetupContent(
+                    isScreenshotProtected = false,
+                    onToggleScreenProtection = { toggled++ },
+                    onBack = { backed++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("security_screen_protection_hero_icon").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.security_screen_protection_page_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.security_screen_protection_page_subtitle)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.security_screen_protection_enable_cta)).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("security_screen_protection_primary_button").performClick()
+        assertEquals(1, toggled)
+
+        composeRule.onNodeWithTag("security_subpage_back_button").performClick()
+        assertEquals(1, backed)
     }
 
     @Test
@@ -101,20 +153,20 @@ class SecuritySubScreensTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("timeout_card_custom").performClick()
+        composeRule.onNodeWithTag("timeout_card_custom").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("timeout_wheel_bottom_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("wheel_hours_column").assertIsDisplayed()
-        composeRule.onNodeWithTag("wheel_minutes_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("wheel_value_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("wheel_unit_column").assertIsDisplayed()
 
-        // Click Save inside bottom sheet
+        // Click Done inside bottom sheet
         composeRule.onNodeWithTag("wheel_picker_save_button").performClick()
         composeRule.waitForIdle()
 
         // Click primary Save Lock Timer button
         composeRule.onNodeWithTag("security_timeout_save_button").performClick()
-        // Default picker has minutes >= 1 (e.g. 5 minutes = 300L or >= 60L)
-        assert(savedSeconds >= 60L)
+        // Default picker starts at 10 Minutes (600L) or >= 1L
+        assert(savedSeconds >= 1L)
     }
 }

@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Habit Hive Canvas</title>
+  <!-- Load Plus Jakarta Sans matching the clean geometric neo-grotesque typography in the uploaded UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #F6F5F1;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    #hiveCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none; /* Enables custom horizontal swipe & press-and-hold handling */
+      cursor: grab;
+    }
+
+    #hiveCanvas:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body>
+  <!-- Fullscreen responsive HTML5 Canvas -->
+  <canvas id="hiveCanvas"></canvas>
+
+  <!-- Add Goal Bottom Sheet (triggered when tapping the pink "Add goal" button) -->
+  <div id="addGoalModal" class="fixed inset-0 z-30 hidden items-end justify-center bg-black/35 backdrop-blur-[2px] transition-opacity duration-200">
+    <div id="addGoalSheet" class="w-full max-w-md rounded-t-[30px] bg-[#FAF9F6] p-6 pb-8 text-[#161B26] shadow-2xl transform translate-y-full transition-transform duration-300 ease-out">
+      <div class="mx-auto mb-4 h-1.5 w-11 rounded-full bg-black/15"></div>
+
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-extrabold tracking-tight text-[#161B26]">
+            New Goal
+          </h2>
+          <p class="mt-0.5 text-xs font-medium text-[#6B768A]">What's the big plan? Set it up here.</p>
+        </div>
+        <button id="closeAddGoalBtn" type="button" class="flex h-9 w-9 items-center justify-center rounded-full bg-black/5 text-[#161B26] hover:bg-black/10 transition" aria-label="Close">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Goal Name -->
+      <div class="mt-5">
+        <label for="goalNameInput" class="block text-[11px] font-bold uppercase tracking-wider text-[#6B768A]">What are you saving for?</label>
+        <input
+          id="goalNameInput"
+          type="text"
+          placeholder="e.g. new laptop, Desert journey"
+          class="mt-1.5 w-full rounded-2xl border border-[#E5B8C1] bg-white px-4 py-3 text-sm font-bold text-[#161B26] placeholder:text-[#9E9990] focus:border-[#F13B5D] focus:outline-none transition"
+        />
+      </div>
+
+      <!-- Goal Type Selector: Target Goal (with cap) vs Open Savings (no cap) -->
+      <div class="mt-4">
+        <span class="block text-[11px] font-bold uppercase tracking-wider text-[#6B768A]">Goal Type</span>
+        <div class="mt-2 grid grid-cols-2 gap-2.5">
+          <!-- Option A: Target Goal (Has a Cap) -->
+          <button
+            type="button"
+            id="typeCappedBtn"
+            class="flex flex-col items-start rounded-2xl border-2 border-[#F13B5D] bg-[#FFF5F7] p-3.5 text-left transition"
+          >
+            <div class="flex w-full items-center justify-between">
+              <span class="text-xs font-bold text-[#F13B5D]">Target Goal</span>
+              <span id="typeCappedDot" class="flex h-4 w-4 items-center justify-center rounded-full bg-[#F13B5D] text-white">
+                <svg class="h-2.5 w-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+            </div>
+            <span class="mt-1 text-[11px] leading-snug text-[#4B5565]">Save for a specific target amount.</span>
+          </button>
+
+          <!-- Option B: Open Savings (No Cap) -->
+          <button
+            type="button"
+            id="typeUncappedBtn"
+            class="flex flex-col items-start rounded-2xl border border-[#E4E8F0] bg-[#F8FAFC] p-3.5 text-left transition"
+          >
+            <div class="flex w-full items-center justify-between">
+              <span class="text-xs font-bold text-[#161B26]">Open Savings</span>
+              <span id="typeUncappedDot" class="flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#CBD2DF] bg-white"></span>
+            </div>
+            <span class="mt-1 text-[11px] leading-snug text-[#4B5565]">Save with no target limit.</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Target Cap Number Input (toggles based on Goal Type) -->
+      <div id="capNumberWrapper" class="mt-4">
+        <label for="goalCapInput" class="block text-[11px] font-bold uppercase tracking-wider text-[#6B768A]">How much do you need? (EGP)</label>
+        <input
+          id="goalCapInput"
+          type="number"
+          inputmode="decimal"
+          min="1"
+          placeholder="e.g. 50000"
+          class="mt-1.5 w-full rounded-2xl border border-[#E5B8C1] bg-white px-4 py-3 text-sm font-bold text-[#161B26] placeholder:text-[#9E9990] focus:border-[#F13B5D] focus:outline-none transition"
+        />
+      </div>
+
+      <div id="noCapHintWrapper" class="mt-4 hidden rounded-2xl border border-[#EDF0F5] bg-[#F8FAFC] px-4 py-3 text-xs font-medium text-[#2A3241]">
+        💡 Save flexibly anytime without setting a target limit.
+      </div>
+
+      <!-- Confirm Button -->
+      <button
+        id="createGoalSubmitBtn"
+        type="button"
+        class="mt-6 w-full rounded-full bg-[#F13B5D] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#F13B5D]/30 hover:bg-[#E12E50] active:scale-[0.98] transition"
+      >
+        Let's Get Saving!
+      </button>
+    </div>
+  </div>
+
+  <!-- Dedicated Hive Detail Screen (opened by pressing & holding any hexagon) -->
+  <div id="hiveDetailScreen" class="fixed inset-0 z-40 hidden flex-col bg-[#F6F5F1] text-[#161B26] transition-opacity duration-200">
+    <!-- Top Header -->
+    <div class="flex items-center justify-between px-5 pt-6 pb-3">
+      <button id="closeHiveDetailBtn" type="button" class="flex h-10 w-10 items-center justify-center rounded-full bg-black/5 text-[#161B26] hover:bg-black/10 active:scale-95 transition" aria-label="Back to Hives">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+      <span id="detailBadge" class="rounded-full bg-[#FFF5F7] border border-[#F13B5D]/20 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#F13B5D]">
+        Hive Details
+      </span>
+      <div class="w-10"></div>
+    </div>
+
+    <!-- Scrollable Hive Showcase -->
+    <div class="mx-auto flex w-full max-w-md flex-1 flex-col justify-between px-6 pb-8 pt-2 overflow-y-auto">
+      <div class="flex flex-col items-center text-center">
+        <!-- Hero Hex Preview -->
+        <div id="detailHeroHex" class="relative flex h-44 w-52 items-center justify-center rounded-[34px] shadow-sm transition-all px-4">
+          <div>
+            <div id="detailHeroCount" class="text-3xl font-extrabold tracking-tight text-[#161B26]">EGP 2,000</div>
+            <div id="detailHeroCapLabel" class="mt-1 text-xs font-semibold text-[#161B26]/70">Open Savings</div>
+          </div>
+        </div>
+
+        <h1 id="detailTitle" class="mt-5 text-2xl font-extrabold tracking-tight text-[#161B26]">Desert journey</h1>
+        <p id="detailSubtitle" class="mt-1 text-sm font-medium text-[#6B768A]">Open Savings</p>
+
+        <!-- Progress Bar (shown when goal has a cap) -->
+        <div id="detailProgressSection" class="mt-5 hidden w-full rounded-2xl bg-white p-4 shadow-xs border border-black/5">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-[#6B768A]">Goal Progress</span>
+            <span id="detailProgressPct" class="text-[#F13B5D]">66%</span>
+          </div>
+          <div class="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#ECEFF5]">
+            <div id="detailProgressBar" class="h-full rounded-full bg-[#F13B5D] transition-all duration-300" style="width: 66%;"></div>
+          </div>
+          <div class="mt-2 flex justify-between text-[11px] font-semibold text-[#6B768A]">
+            <span id="detailCurrentVal">Saved: EGP 33,020</span>
+            <span id="detailTargetVal" class="text-[#F13B5D]">Target: EGP 50,000</span>
+          </div>
+        </div>
+
+        <!-- Quick Stats Grid -->
+        <div class="mt-5 grid w-full grid-cols-3 gap-2.5">
+          <div class="rounded-2xl bg-white p-3.5 border border-black/5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-[#7A8499]">Saved</div>
+            <div id="detailStatCount" class="mt-1 text-sm font-extrabold text-[#161B26]">EGP 2,000</div>
+          </div>
+          <div class="rounded-2xl bg-white p-3.5 border border-black/5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-[#7A8499]">Type</div>
+            <div id="detailStatType" class="mt-1 text-sm font-extrabold text-[#161B26]">Open</div>
+          </div>
+          <div class="rounded-2xl bg-white p-3.5 border border-black/5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-[#7A8499]">Target</div>
+            <div id="detailStatComments" class="mt-1 text-sm font-extrabold text-[#F13B5D]">No Cap</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Actions inside Dedicated Hive Screen -->
+      <div class="mt-6 space-y-2.5">
+        <div class="flex gap-2.5">
+          <input
+            id="detailIncrementInput"
+            type="number"
+            inputmode="decimal"
+            min="1"
+            value="500"
+            class="w-28 rounded-full border border-black/10 bg-white px-4 py-3.5 text-center text-sm font-bold text-[#161B26] focus:border-[#F13B5D] focus:outline-none"
+          />
+          <button
+            id="detailLogBtn"
+            type="button"
+            class="flex-1 rounded-full bg-[#F13B5D] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#F13B5D]/30 hover:bg-[#E12E50] active:scale-[0.98] transition"
+          >
+            + Add Deposit
+          </button>
+        </div>
+        <button
+          id="detailBackDoneBtn"
+          type="button"
+          class="w-full rounded-full bg-black/5 py-3 text-xs font-bold text-[#4B5565] hover:bg-black/10 transition"
+        >
+          Back to Honeycomb
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Habit Hive Canvas
+     * Interactive hexagonal goal & savings honeycomb with liquid-glass edge resistance,
+     * animated border loading, auto-generated palettes, and dedicated goal detail screens.
+     */
+    const canvas = document.getElementById('hiveCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Device pixel ratio & viewport state
+    let dpr = Math.min(window.devicePixelRatio || 1, 3);
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    // Horizontal pan/swipe physics state
+    let colOffset = 0;
+    let targetColOffset = 0;
+    let velocityX = 0;
+
+    // Vertical pan physics state (allows viewing 3rd+ hives added to a column)
+    let rowOffset = 0;
+    let targetRowOffset = 0;
+    let velocityY = 0;
+
+    // Pointer interaction state
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartOffset = 0;
+    let dragStartRowOffset = 0;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let lastPointerTime = 0;
+
+    // Press-and-hold state -> opens dedicated hive detail screen
+    let pressedHex = null;
+    let holdProgress = 0;
+    let holdStartTime = 0;
+    const HOLD_DURATION_MS = 650;
+
+    // Subtle status toast drawn inside canvas
+    let statusBanner = { text: '', alpha: 0, timer: 0 };
+
+    // Bottom bar hit area cache
+    let bottomBarBounds = { x: 0, y: 0, w: 0, h: 0 };
+
+    // Cached screen coordinates of rendered hexagons for hit testing
+    let renderedHexHitboxes = [];
+
+    /**
+     * Honeycomb Column Definitions
+     * Populated with the savings goals from the uploaded My Goals screen:
+     * - "Desert journey" (Open Savings, EGP 2,000.00)
+     * - "new laptop" (Target Goal, 66% COMPLETED, EGP 33,020.00 / EGP 50,000)
+     */
+    const columnsData = [
+      {
+        colIndex: -1, // Revealed when swiping right
+        staggerDown: true,
+        hexes: [
+          {
+            id: 'emergency-fund',
+            count: 8500,
+            targetCap: 15000,
+            goalType: 'capped',
+            title: 'emergency fund',
+            cadence: '57% • EGP 15,000',
+            currency: 'EGP',
+            comments: 1,
+            completed: false,
+            radiusScale: 0.96,
+            gradient: [
+              { stop: 0, color: '#FFD675' },
+              { stop: 1, color: '#F3E5CE' }
+            ],
+            subColor: '#8B795E'
+          },
+          {
+            id: 'travel-vault',
+            count: 4200,
+            targetCap: null,
+            goalType: 'uncapped',
+            title: 'summer trip',
+            cadence: 'Open Savings',
+            currency: 'EGP',
+            comments: 0,
+            completed: true,
+            radiusScale: 0.96,
+            gradient: [
+              { stop: 0, color: '#FFD573' },
+              { stop: 1, color: '#F4E5CE' }
+            ],
+            subColor: '#8B795E'
+          }
+        ]
+      },
+      {
+        colIndex: 0, // Primary left-center column featuring "Desert journey" & "new laptop"
+        staggerDown: false,
+        hexes: [
+          {
+            id: 'desert-journey',
+            count: 2000,
+            targetCap: null,
+            goalType: 'uncapped',
+            title: 'Desert journey',
+            cadence: 'Open Savings',
+            currency: 'EGP',
+            comments: 0,
+            completed: true,
+            radiusScale: 1.05,
+            gradient: [
+              { stop: 0, color: '#FFD778' },
+              { stop: 1, color: '#FFB13B' }
+            ],
+            subColor: '#7D663E'
+          },
+          {
+            id: 'new-laptop',
+            count: 33020,
+            targetCap: 50000,
+            goalType: 'capped',
+            title: 'new laptop',
+            cadence: '66% • EGP 50,000',
+            currency: 'EGP',
+            comments: 2,
+            completed: false,
+            radiusScale: 0.98,
+            gradient: [
+              { stop: 0, color: '#FFCEB8' },
+              { stop: 1, color: '#FFB699' }
+            ],
+            subColor: '#8A6758'
+          }
+        ]
+      },
+      {
+        colIndex: 1, // Primary right-center staggered column
+        staggerDown: true,
+        hexes: [
+          {
+            id: 'home-setup',
+            count: 0,
+            targetCap: 12000,
+            goalType: 'capped',
+            title: 'desk setup',
+            cadence: '0% • EGP 12,000',
+            currency: 'EGP',
+            comments: 0,
+            completed: false,
+            radiusScale: 0.88,
+            gradient: [
+              { stop: 0, color: '#EAE9E6' },
+              { stop: 1, color: '#E3E2DF' }
+            ],
+            subColor: '#7E7D7A'
+          },
+          {
+            id: 'book-fund',
+            count: 1450,
+            targetCap: 2000,
+            goalType: 'capped',
+            title: 'book collection',
+            cadence: '73% • EGP 2,000',
+            currency: 'EGP',
+            comments: 0,
+            completed: true,
+            radiusScale: 0.97,
+            gradient: [
+              { stop: 0, color: '#A3E4F8' },
+              { stop: 0.5, color: '#A6EAB6' },
+              { stop: 1, color: '#C9F08A' }
+            ],
+            subColor: '#567862'
+          }
+        ]
+      },
+      {
+        colIndex: 2, // Revealed when swiping left
+        staggerDown: false,
+        hexes: [
+          {
+            id: 'car-fund',
+            count: 45000,
+            targetCap: 100000,
+            goalType: 'capped',
+            title: 'new car fund',
+            cadence: '45% • EGP 100,000',
+            currency: 'EGP',
+            comments: 3,
+            completed: false,
+            radiusScale: 0.97,
+            gradient: [
+              { stop: 0, color: '#FFD778' },
+              { stop: 1, color: '#FFB647' }
+            ],
+            subColor: '#7D663E'
+          },
+          {
+            id: 'gift-savings',
+            count: 1200,
+            targetCap: null,
+            goalType: 'uncapped',
+            title: 'family gifts',
+            cadence: 'Open Savings',
+            currency: 'EGP',
+            comments: 1,
+            completed: true,
+            radiusScale: 0.95,
+            gradient: [
+              { stop: 0, color: '#A3E4F8' },
+              { stop: 0.55, color: '#ADEBB3' },
+              { stop: 1, color: '#CCF08B' }
+            ],
+            subColor: '#567862'
+          }
+        ]
+      }
+    ];
+
+    function formatAmountShort(num) {
+      return Number(num || 0).toLocaleString('en-US', {
+        maximumFractionDigits: 0
+      });
+    }
+
+    function formatEGPFull(num) {
+      return 'EGP ' + Number(num || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    const MIN_COL_OFFSET = -2;
+    const MAX_COL_OFFSET = 1;
+
+    /**
+     * Resize handler keeping canvas sharp across mobile, tablet, and desktop
+     */
+    function resizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 3);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    /**
+     * Traces a flat-topped regular hexagon with smooth rounded corners
+     */
+    function traceRoundedHexagon(ctx, cx, cy, radius, cornerRadius) {
+      const vertices = [];
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 3) * i; // 0, 60, 120, 180, 240, 300 deg -> flat top & bottom
+        vertices.push({
+          x: cx + radius * Math.cos(angle),
+          y: cy + radius * Math.sin(angle)
+        });
+      }
+
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const prev = vertices[(i + 5) % 6];
+        const curr = vertices[i];
+        const next = vertices[(i + 1) % 6];
+
+        const v1x = prev.x - curr.x;
+        const v1y = prev.y - curr.y;
+        const len1 = Math.hypot(v1x, v1y);
+
+        const v2x = next.x - curr.x;
+        const v2y = next.y - curr.y;
+        const len2 = Math.hypot(v2x, v2y);
+
+        const cr = Math.min(cornerRadius, len1 * 0.35, len2 * 0.35);
+
+        const p1x = curr.x + (v1x / len1) * cr;
+        const p1y = curr.y + (v1y / len1) * cr;
+
+        const p2x = curr.x + (v2x / len2) * cr;
+        const p2y = curr.y + (v2y / len2) * cr;
+
+        if (i === 0) {
+          ctx.moveTo(p1x, p1y);
+        } else {
+          ctx.lineTo(p1x, p1y);
+        }
+        ctx.quadraticCurveTo(curr.x, curr.y, p2x, p2y);
+      }
+      ctx.closePath();
+    }
+
+    /**
+     * Draws an animated progress border around a rounded hexagon starting from top-center
+     */
+    function drawHexBorderProgress(ctx, cx, cy, radius, cornerRadius, progressRatio, isHoldRing) {
+      const ratio = Math.max(0, Math.min(1, progressRatio));
+      if (ratio <= 0.002) return;
+
+      const vertices = [];
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 3) * i;
+        vertices.push({
+          x: cx + radius * Math.cos(angle),
+          y: cy + radius * Math.sin(angle)
+        });
+      }
+
+      const sampled = [];
+      const stepsPerCorner = 10;
+      for (let i = 0; i < 6; i++) {
+        const prev = vertices[(i + 5) % 6];
+        const curr = vertices[i];
+        const next = vertices[(i + 1) % 6];
+
+        const v1x = prev.x - curr.x;
+        const v1y = prev.y - curr.y;
+        const len1 = Math.hypot(v1x, v1y);
+
+        const v2x = next.x - curr.x;
+        const v2y = next.y - curr.y;
+        const len2 = Math.hypot(v2x, v2y);
+
+        const cr = Math.min(cornerRadius, len1 * 0.35, len2 * 0.35);
+        const p1 = { x: curr.x + (v1x / len1) * cr, y: curr.y + (v1y / len1) * cr };
+        const p2 = { x: curr.x + (v2x / len2) * cr, y: curr.y + (v2y / len2) * cr };
+
+        for (let s = 0; s <= stepsPerCorner; s++) {
+          const t = s / stepsPerCorner;
+          const omt = 1 - t;
+          sampled.push({
+            x: omt * omt * p1.x + 2 * omt * t * curr.x + t * t * p2.x,
+            y: omt * omt * p1.y + 2 * omt * t * curr.y + t * t * p2.y
+          });
+        }
+      }
+
+      // Compute total perimeter length
+      let totalLen = 0;
+      for (let i = 1; i <= sampled.length; i++) {
+        const a = sampled[i - 1];
+        const b = sampled[i % sampled.length];
+        totalLen += Math.hypot(b.x - a.x, b.y - a.y);
+      }
+
+      // Start at top-center flat edge (~75% around the 0..360 circle)
+      const startIdx = Math.floor(sampled.length * 0.75);
+      const targetLen = totalLen * ratio;
+
+      ctx.save();
+      ctx.beginPath();
+      let walked = 0;
+      const firstPt = sampled[startIdx % sampled.length];
+      ctx.moveTo(firstPt.x, firstPt.y);
+
+      for (let k = 1; k <= sampled.length; k++) {
+        const idxA = (startIdx + k - 1) % sampled.length;
+        const idxB = (startIdx + k) % sampled.length;
+        const ptA = sampled[idxA];
+        const ptB = sampled[idxB];
+        const seg = Math.hypot(ptB.x - ptA.x, ptB.y - ptA.y);
+
+        if (walked + seg >= targetLen) {
+          const rem = Math.max(0, targetLen - walked);
+          const frac = seg > 0 ? rem / seg : 0;
+          ctx.lineTo(ptA.x + (ptB.x - ptA.x) * frac, ptA.y + (ptB.y - ptA.y) * frac);
+          break;
+        }
+        ctx.lineTo(ptB.x, ptB.y);
+        walked += seg;
+      }
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = isHoldRing ? 4.0 : 3.5;
+      ctx.strokeStyle = isHoldRing ? '#F13B5D' : 'rgba(241, 59, 93, 0.58)';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /**
+     * Draws a crisp plus icon inside the pink "Add goal" bottom bar
+     */
+    function drawPlusIcon(ctx, cx, cy, size, color) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      const half = size * 0.44;
+      ctx.beginPath();
+      ctx.moveTo(-half, 0);
+      ctx.lineTo(half, 0);
+      ctx.moveTo(0, -half);
+      ctx.lineTo(0, half);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /**
+     * Computes responsive honeycomb geometry
+     */
+    function getLayoutMetrics() {
+      const effectiveW = Math.min(width, 460);
+      const availableH = height - 96;
+      const baseRadius = Math.min(effectiveW * 0.255, availableH * 0.215, 118);
+
+      const colSpacing = baseRadius * 1.84;
+      const rowSpacing = baseRadius * 1.98;
+
+      const centerX = width * 0.5;
+      const baseAnchorX = centerX - effectiveW * 0.145;
+      const topAnchorY = Math.max(baseRadius * 1.24 + 18, height * 0.235);
+
+      return {
+        effectiveW,
+        baseRadius,
+        colSpacing,
+        rowSpacing,
+        baseAnchorX,
+        topAnchorY
+      };
+    }
+
+    /**
+     * Draws an individual habit hexagon with border loading progress, icons, serif number, and sans labels
+     * Includes iOS Liquid Glass viscous edge resistance, droplet stretch, specular glass rim, and elastic release wobble.
+     */
+    function drawHexCard(hex, cx, cy, baseR, edgeFadeAlpha, isPressed, holdProg, swipeVel, dt) {
+      const r = baseR * (hex.radiusScale || 1.0);
+      const pressScale = isPressed ? 1 - 0.045 * Math.sin(holdProg * Math.PI * 0.5) : 1;
+
+      // Track liquid-glass surface tension & release wobble state per hex
+      if (typeof hex.prevEdgeVis !== 'number') {
+        hex.prevEdgeVis = edgeFadeAlpha;
+        hex.wobbleAmp = 0;
+        hex.wobblePhase = 0;
+      }
+
+      // Detect crossing the liquid boundary (~0.52 visibility) to trigger an elastic droplet release snap
+      const threshold = 0.52;
+      if ((hex.prevEdgeVis < threshold && edgeFadeAlpha >= threshold) ||
+          (hex.prevEdgeVis >= threshold && edgeFadeAlpha < threshold)) {
+        hex.wobbleAmp = Math.min(0.11, 0.045 + Math.abs(swipeVel) * 0.025);
+        hex.wobblePhase = 0;
+      }
+      hex.prevEdgeVis = edgeFadeAlpha;
+
+      // Advance damped harmonic oscillator for post-release jelly settle
+      if (hex.wobbleAmp > 0.0005) {
+        hex.wobblePhase += dt * 22;
+        hex.wobbleAmp *= Math.exp(-6.5 * dt);
+      } else {
+        hex.wobbleAmp = 0;
+      }
+
+      // Compute viscous edge tension (strongest when partially submerged near viewport boundary: edgeFadeAlpha in 0.15..0.85)
+      const boundaryProximity = Math.sin(Math.max(0, Math.min(1, edgeFadeAlpha)) * Math.PI);
+      const activePull = Math.min(1, Math.abs(swipeVel) * 0.42);
+      const tension = boundaryProximity * (0.35 + 0.65 * activePull);
+
+      // Volume-preserving droplet stretch during sticky pull + damped release oscillation
+      const wobbleOffset = hex.wobbleAmp * Math.sin(hex.wobblePhase);
+      const stretchX = 1 + tension * 0.13 + wobbleOffset;
+      const stretchY = (1 / Math.sqrt(stretchX)) * (1 - tension * 0.02);
+
+      // Sticky viscous lag: pulls slightly toward the edge as if held back by surface tension
+      const edgeSide = cx < width * 0.5 ? -1 : 1;
+      const stickyLagX = edgeSide * tension * r * 0.16;
+
+      const drawR = r * pressScale;
+      const cornerR = drawR * 0.25;
+
+      // Smoothly animate border loading ratio toward target progress
+      const targetRatio = hex.targetCap && hex.targetCap > 0
+        ? Math.min(1, hex.count / hex.targetCap)
+        : (hex.completed ? 1 : 0);
+
+      if (typeof hex.visualProgress !== 'number') {
+        hex.visualProgress = targetRatio;
+      } else {
+        hex.visualProgress += (targetRatio - hex.visualProgress) * 0.14;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.20, Math.min(1, 0.28 + 0.72 * edgeFadeAlpha));
+
+      // Apply liquid-glass sticky position lag & volume-preserving droplet deformation
+      ctx.translate(cx + stickyLagX, cy);
+      ctx.scale(stretchX, stretchY);
+
+      // Trace rounded hexagon and fill with smooth gradient (centered at local 0,0)
+      traceRoundedHexagon(ctx, 0, 0, drawR, cornerR);
+      const grad = ctx.createLinearGradient(-drawR * 0.2, -drawR * 0.85, drawR * 0.2, drawR * 0.85);
+      for (const stopObj of hex.gradient) {
+        grad.addColorStop(stopObj.stop, stopObj.color);
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // iOS Liquid Glass specular refraction sheen & glossy rim when under edge tension
+      if (tension > 0.04) {
+        ctx.save();
+        traceRoundedHexagon(ctx, 0, 0, drawR - 1, cornerR);
+        ctx.clip();
+
+        // Diagonal glossy light band across the stretched liquid surface
+        const sheenGrad = ctx.createLinearGradient(
+          edgeSide * drawR, -drawR * 0.7,
+          -edgeSide * drawR * 0.6, drawR * 0.7
+        );
+        sheenGrad.addColorStop(0, `rgba(255, 255, 255, ${0.42 * tension})`);
+        sheenGrad.addColorStop(0.45, `rgba(255, 255, 255, ${0.12 * tension})`);
+        sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = sheenGrad;
+        ctx.fillRect(-drawR * 1.2, -drawR * 1.2, drawR * 2.4, drawR * 2.4);
+        ctx.restore();
+
+        // Crisp liquid meniscus highlight along the stretched perimeter
+        ctx.save();
+        traceRoundedHexagon(ctx, 0, 0, drawR - 1.2, cornerR);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.65 * tension})`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Subtle base border track around every hive
+      ctx.save();
+      traceRoundedHexagon(ctx, 0, 0, drawR - 1.6, cornerR);
+      ctx.strokeStyle = 'rgba(20, 20, 20, 0.08)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      // Animated border loading progress around the hive
+      if (hex.visualProgress > 0.005) {
+        drawHexBorderProgress(ctx, 0, 0, drawR - 1.6, cornerR, hex.visualProgress, false);
+      }
+
+      // Press-and-hold border loading ring when user holds a hexagon to open details
+      if (isPressed && holdProg > 0.02) {
+        drawHexBorderProgress(ctx, 0, 0, drawR - 1.6, cornerR, holdProg, true);
+      }
+
+      // Fade inner text smoothly near screen edges
+      const textAlpha = Math.max(0, Math.min(1, (edgeFadeAlpha - 0.30) / 0.45));
+      if (textAlpha > 0.02) {
+        ctx.globalAlpha *= textAlpha;
+
+        // 1. Clean "EGP" Currency Prefix + Saved Amount Numeral Row (Plus Jakarta Sans)
+        const currencyText = hex.currency || 'EGP';
+        const countText = formatAmountShort(hex.count);
+        const digitFactor = countText.length >= 6 ? 0.25 : (countText.length >= 5 ? 0.29 : 0.33);
+        const numFontSize = Math.max(15, Math.round(r * digitFactor));
+        const currFontSize = Math.max(10, Math.round(numFontSize * 0.48));
+
+        ctx.font = `700 ${currFontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        const currWidth = ctx.measureText(currencyText).width;
+
+        ctx.font = `800 ${numFontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        const numWidth = ctx.measureText(countText).width;
+
+        const gap = Math.max(4, r * 0.045);
+        const totalRowW = currWidth + gap + numWidth;
+        const rowStartX = -totalRowW * 0.5;
+        const rowY = -r * 0.20;
+
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        // Subtle crisp EGP label next to the amount
+        ctx.font = `700 ${currFontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.fillStyle = 'rgba(22, 27, 38, 0.58)';
+        ctx.fillText(currencyText, rowStartX, rowY + numFontSize * 0.08);
+
+        // Bold amount figure
+        ctx.font = `800 ${numFontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.fillStyle = '#161B26';
+        ctx.fillText(countText, rowStartX + currWidth + gap, rowY);
+
+        // 2. Goal Title ("Desert journey", "new laptop")
+        const titleFontSize = Math.max(11, Math.round(r * 0.145));
+        ctx.font = `700 ${titleFontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#161B26';
+        ctx.fillText(hex.title, 0, r * 0.12);
+
+        // 3. Subtitle ("Open Savings", "66% • EGP 50,000")
+        const subFontSize = Math.max(9, Math.round(r * 0.11));
+        ctx.font = `600 ${subFontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+        ctx.fillStyle = hex.subColor;
+        ctx.fillText(hex.cadence, 0, r * 0.295);
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws the top instructional hint & vibrant pink bottom "Add goal" bar
+     */
+    function drawChrome(layout) {
+      // Subtle top hint
+      ctx.save();
+      ctx.font = '600 12px "Plus Jakarta Sans", -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(107, 118, 138, 0.72)';
+      ctx.fillText('Press & hold any hive to open', width * 0.5, 22);
+      ctx.restore();
+
+      // Status toast banner
+      if (statusBanner.alpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = statusBanner.alpha;
+        const pillW = Math.min(260, width - 48);
+        const pillH = 34;
+        const px = (width - pillW) * 0.5;
+        const py = 42;
+
+        ctx.beginPath();
+        ctx.roundRect(px, py, pillW, pillH, 17);
+        ctx.fillStyle = '#161B26';
+        ctx.fill();
+
+        ctx.font = '600 12px "Plus Jakarta Sans", -apple-system, sans-serif';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(statusBanner.text, width * 0.5, py + pillH * 0.5);
+        ctx.restore();
+      }
+
+      // Bottom vibrant pink rounded bar ("+ Add goal") matching #F13B5D from uploaded UI
+      const barW = Math.min(layout.effectiveW - 26, 410);
+      const barH = 58;
+      const barX = (width - barW) * 0.5;
+      const barY = height - barH;
+      const topRadius = 28;
+
+      bottomBarBounds = { x: barX, y: barY, w: barW, h: barH };
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(barX, height);
+      ctx.lineTo(barX, barY + topRadius);
+      ctx.quadraticCurveTo(barX, barY, barX + topRadius, barY);
+      ctx.lineTo(barX + barW - topRadius, barY);
+      ctx.quadraticCurveTo(barX + barW, barY, barX + barW, barY + topRadius);
+      ctx.lineTo(barX + barW, height);
+      ctx.closePath();
+
+      // Vibrant pink gradient matching the uploaded screenshots (#F13B5D -> #FA5272)
+      const barGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY + barH);
+      barGrad.addColorStop(0, '#F13B5D');
+      barGrad.addColorStop(1, '#F85776');
+      ctx.fillStyle = barGrad;
+      ctx.fill();
+
+      const promptText = 'Add goal';
+      const promptFontSize = 17;
+      ctx.font = `700 ${promptFontSize}px "Plus Jakarta Sans", -apple-system, sans-serif`;
+      const textW = ctx.measureText(promptText).width;
+      const iconW = 15;
+      const iconGap = 9;
+      const contentW = iconW + iconGap + textW;
+      const startX = width * 0.5 - contentW * 0.5;
+      const centerY = barY + barH * 0.52;
+
+      drawPlusIcon(ctx, startX + iconW * 0.5, centerY, iconW, '#FFFFFF');
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(promptText, startX + iconW + iconGap, centerY);
+      ctx.restore();
+    }
+
+    /**
+     * Main animation and render loop
+     */
+    let lastFrameTime = performance.now();
+
+    function render(now) {
+      try {
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = now;
+
+        // Smooth spring interpolation for horizontal & vertical honeycomb transitions
+        if (!isDragging) {
+          const stiffness = 135;
+          const damping = 19;
+          const forceX = (targetColOffset - colOffset) * stiffness;
+          velocityX = (velocityX + forceX * dt) * Math.exp(-damping * dt);
+          colOffset += velocityX * dt;
+
+          if (Math.abs(targetColOffset - colOffset) < 0.0005 && Math.abs(velocityX) < 0.001) {
+            colOffset = targetColOffset;
+            velocityX = 0;
+          }
+
+          const forceY = (targetRowOffset - rowOffset) * stiffness;
+          velocityY = (velocityY + forceY * dt) * Math.exp(-damping * dt);
+          rowOffset += velocityY * dt;
+
+          if (Math.abs(targetRowOffset - rowOffset) < 0.0005 && Math.abs(velocityY) < 0.001) {
+            rowOffset = targetRowOffset;
+            velocityY = 0;
+          }
+        }
+
+        // Update press-and-hold progress -> opens dedicated hive detail screen
+        if (pressedHex) {
+          holdProgress = Math.min(1, (now - holdStartTime) / HOLD_DURATION_MS);
+          if (holdProgress >= 1) {
+            const hexToOpen = pressedHex;
+            pressedHex = null;
+            holdProgress = 0;
+            openHiveDetailScreen(hexToOpen);
+          }
+        }
+
+        // Fade out status toast smoothly
+        if (statusBanner.timer > 0) {
+          statusBanner.timer -= dt;
+          statusBanner.alpha = Math.min(1, statusBanner.timer * 3);
+        } else {
+          statusBanner.alpha = Math.max(0, statusBanner.alpha - dt * 3);
+        }
+
+        // Clear background with warm off-white alabaster tone
+        ctx.fillStyle = '#F6F5F1';
+        ctx.fillRect(0, 0, width, height);
+
+        const layout = getLayoutMetrics();
+        renderedHexHitboxes = [];
+
+        // Render each column in the honeycomb grid
+        for (const col of columnsData) {
+          const relativeCol = col.colIndex + colOffset;
+          const colX = layout.baseAnchorX + relativeCol * layout.colSpacing;
+
+          if (colX < -layout.baseRadius * 2.2 || colX > width + layout.baseRadius * 2.2) {
+            continue;
+          }
+
+          const viewportLeft = (width - layout.effectiveW) * 0.5;
+          const viewportRight = viewportLeft + layout.effectiveW;
+          const margin = layout.baseRadius * 0.72;
+
+          let edgeVis = 1;
+          if (colX < viewportLeft + margin) {
+            edgeVis = Math.max(0, (colX - (viewportLeft - margin * 0.85)) / (margin * 1.85));
+          } else if (colX > viewportRight - margin) {
+            edgeVis = Math.max(0, ((viewportRight + margin * 0.85) - colX) / (margin * 1.85));
+          }
+
+          col.hexes.forEach((hex, rowIdx) => {
+            const hexRadius = layout.baseRadius * (hex.radiusScale || 1.0);
+            const staggerVal = col.staggerDown ? 0.5 : 0;
+            const verticalOffset = (rowIdx + staggerVal + rowOffset) * layout.rowSpacing;
+            const heroLift = (col.colIndex === 0 && rowIdx === 0) ? -layout.baseRadius * 0.05 : 0;
+            const hexY = layout.topAnchorY + verticalOffset + heroLift;
+
+            // Skip off-screen rows vertically for efficiency
+            if (hexY < -layout.baseRadius * 2.2 || hexY > height + layout.baseRadius * 2.2) {
+              return;
+            }
+
+            const isThisPressed = pressedHex && pressedHex.id === hex.id;
+            drawHexCard(hex, colX, hexY, layout.baseRadius, edgeVis, isThisPressed, holdProgress, velocityX, dt);
+
+            renderedHexHitboxes.push({
+              hex,
+              x: colX,
+              y: hexY,
+              r: hexRadius
+            });
+          });
+        }
+
+        drawChrome(layout);
+      } catch (err) {
+        console.error('Render error:', err);
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    function showToast(text) {
+      statusBanner.text = text;
+      statusBanner.timer = 2.1;
+      statusBanner.alpha = 1;
+    }
+
+    function findHexAt(x, y) {
+      for (let i = renderedHexHitboxes.length - 1; i >= 0; i--) {
+        const item = renderedHexHitboxes[i];
+        if (Math.hypot(x - item.x, y - item.y) <= item.r * 0.92) {
+          return item.hex;
+        }
+      }
+      return null;
+    }
+
+    /**
+     * Pointer & Touch Event Handlers for Horizontal Swipe + Press-and-Hold
+     */
+    function onPointerDown(e) {
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      // Check bottom bar tap ("+ Add goal")
+      if (
+        clientX >= bottomBarBounds.x &&
+        clientX <= bottomBarBounds.x + bottomBarBounds.w &&
+        clientY >= bottomBarBounds.y &&
+        clientY <= bottomBarBounds.y + bottomBarBounds.h
+      ) {
+        openAddGoalModal();
+        return;
+      }
+
+      isDragging = true;
+      dragStartX = clientX;
+      dragStartY = clientY;
+      dragStartOffset = colOffset;
+      dragStartRowOffset = rowOffset;
+      lastPointerX = clientX;
+      lastPointerY = clientY;
+      lastPointerTime = performance.now();
+      velocityX = 0;
+      velocityY = 0;
+
+      const hitHex = findHexAt(clientX, clientY);
+      if (hitHex) {
+        pressedHex = hitHex;
+        holdStartTime = performance.now();
+        holdProgress = 0;
+      }
+    }
+
+    function getMinRowOffset() {
+      const maxHexCount = Math.max(...columnsData.map(c => c.hexes.length));
+      return Math.min(0, -(maxHexCount - 2));
+    }
+
+    function onPointerMove(e) {
+      if (!isDragging) return;
+
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const dx = clientX - dragStartX;
+      const dy = clientY - dragStartY;
+
+      if (Math.hypot(dx, dy) > 8) {
+        pressedHex = null;
+        holdProgress = 0;
+      }
+
+      const layout = getLayoutMetrics();
+      const rawOffset = dragStartOffset + dx / layout.colSpacing;
+
+      if (rawOffset < MIN_COL_OFFSET) {
+        colOffset = MIN_COL_OFFSET + (rawOffset - MIN_COL_OFFSET) * 0.28;
+      } else if (rawOffset > MAX_COL_OFFSET) {
+        colOffset = MAX_COL_OFFSET + (rawOffset - MAX_COL_OFFSET) * 0.28;
+      } else {
+        colOffset = rawOffset;
+      }
+
+      // Vertical rubber-band panning when columns grow to 3+ hives
+      const minRowOff = getMinRowOffset();
+      const rawRowOffset = dragStartRowOffset + dy / layout.rowSpacing;
+      if (rawRowOffset < minRowOff) {
+        rowOffset = minRowOff + (rawRowOffset - minRowOff) * 0.28;
+      } else if (rawRowOffset > 0) {
+        rowOffset = rawRowOffset * 0.28;
+      } else {
+        rowOffset = rawRowOffset;
+      }
+
+      const now = performance.now();
+      const dt = Math.max(0.008, (now - lastPointerTime) / 1000);
+      velocityX = ((clientX - lastPointerX) / layout.colSpacing) / dt;
+      velocityY = ((clientY - lastPointerY) / layout.rowSpacing) / dt;
+      lastPointerX = clientX;
+      lastPointerY = clientY;
+      lastPointerTime = now;
+    }
+
+    function onPointerUp() {
+      if (!isDragging) return;
+      isDragging = false;
+      pressedHex = null;
+      holdProgress = 0;
+
+      const projected = colOffset + velocityX * 0.16;
+      const snapped = Math.round(projected);
+      targetColOffset = Math.max(MIN_COL_OFFSET, Math.min(MAX_COL_OFFSET, snapped));
+
+      const minRowOff = getMinRowOffset();
+      const projectedRow = rowOffset + velocityY * 0.14;
+      const snappedRow = Math.round(projectedRow * 2) / 2;
+      targetRowOffset = Math.max(minRowOff, Math.min(0, snappedRow));
+    }
+
+    canvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    canvas.addEventListener('touchstart', onPointerDown, { passive: true });
+    window.addEventListener('touchmove', onPointerMove, { passive: true });
+    window.addEventListener('touchend', onPointerUp);
+    window.addEventListener('touchcancel', onPointerUp);
+
+    // Trackpad wheel & Left/Right arrow keys
+    let wheelSnapTimeout = null;
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const layout = getLayoutMetrics();
+      colOffset = Math.max(
+        MIN_COL_OFFSET - 0.25,
+        Math.min(MAX_COL_OFFSET + 0.25, colOffset - delta / (layout.colSpacing * 1.4))
+      );
+      targetColOffset = colOffset;
+
+      clearTimeout(wheelSnapTimeout);
+      wheelSnapTimeout = setTimeout(() => {
+        targetColOffset = Math.max(MIN_COL_OFFSET, Math.min(MAX_COL_OFFSET, Math.round(colOffset)));
+      }, 110);
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') {
+        targetColOffset = Math.max(MIN_COL_OFFSET, targetColOffset - 1);
+      } else if (e.key === 'ArrowLeft') {
+        targetColOffset = Math.min(MAX_COL_OFFSET, targetColOffset + 1);
+      }
+    });
+
+    /**
+     * Auto-Generated Color Palette Generator
+     */
+    let autoPaletteCounter = 0;
+
+    function generateAutoHivePalette(goalName) {
+      const curatedSeeds = [
+        { h1: 42, s1: 96, l1: 74, h2: 35, s2: 95, l2: 62, subH: 38 },  // Warm Amber Gold
+        { h1: 18, s1: 96, l1: 85, h2: 14, s2: 92, l2: 78, subH: 16 },  // Soft Coral Peach
+        { h1: 194, s1: 84, l1: 80, h2: 86, s2: 76, l2: 74, subH: 145 }, // Aqua Mint Lime
+        { h1: 332, s1: 86, l1: 86, h2: 342, s2: 82, l2: 76, subH: 336 }, // Blush Rose
+        { h1: 262, s1: 78, l1: 86, h2: 245, s2: 74, l2: 78, subH: 254 }, // Lavender Mist
+        { h1: 164, s1: 76, l1: 82, h2: 178, s2: 72, l2: 72, subH: 170 }  // Seafoam Teal
+      ];
+
+      let hash = autoPaletteCounter++;
+      for (let i = 0; i < goalName.length; i++) {
+        hash = (hash * 31 + goalName.charCodeAt(i)) >>> 0;
+      }
+
+      const base = curatedSeeds[hash % curatedSeeds.length];
+      const hueJitter = ((hash >> 3) % 13) - 6;
+
+      const topColor = `hsl(${(base.h1 + hueJitter + 360) % 360}, ${base.s1}%, ${base.l1}%)`;
+      const bottomColor = `hsl(${(base.h2 + hueJitter + 360) % 360}, ${base.s2}%, ${base.l2}%)`;
+      const subColor = `hsl(${(base.subH + hueJitter + 360) % 360}, 32%, 34%)`;
+
+      return {
+        gradient: [
+          { stop: 0, color: topColor },
+          { stop: 1, color: bottomColor }
+        ],
+        subColor
+      };
+    }
+
+    /**
+     * Add Goal Bottom Sheet Logic
+     */
+    const addGoalModal = document.getElementById('addGoalModal');
+    const addGoalSheet = document.getElementById('addGoalSheet');
+    const closeAddGoalBtn = document.getElementById('closeAddGoalBtn');
+    const goalNameInput = document.getElementById('goalNameInput');
+    const goalCapInput = document.getElementById('goalCapInput');
+    const typeCappedBtn = document.getElementById('typeCappedBtn');
+    const typeUncappedBtn = document.getElementById('typeUncappedBtn');
+    const typeCappedDot = document.getElementById('typeCappedDot');
+    const typeUncappedDot = document.getElementById('typeUncappedDot');
+    const capNumberWrapper = document.getElementById('capNumberWrapper');
+    const noCapHintWrapper = document.getElementById('noCapHintWrapper');
+    const createGoalSubmitBtn = document.getElementById('createGoalSubmitBtn');
+
+    let selectedGoalType = 'capped';
+    const CHECK_SVG = `<svg class="h-2.5 w-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>`;
+
+    function setGoalTypeSelection(type) {
+      selectedGoalType = type;
+      if (type === 'capped') {
+        typeCappedBtn.className = 'flex flex-col items-start rounded-2xl border-2 border-[#F13B5D] bg-[#FFF5F7] p-3.5 text-left transition';
+        typeCappedBtn.querySelector('span').className = 'text-xs font-bold text-[#F13B5D]';
+        typeCappedDot.className = 'flex h-4 w-4 items-center justify-center rounded-full bg-[#F13B5D] text-white';
+        typeCappedDot.innerHTML = CHECK_SVG;
+
+        typeUncappedBtn.className = 'flex flex-col items-start rounded-2xl border border-[#E4E8F0] bg-[#F8FAFC] p-3.5 text-left transition';
+        typeUncappedBtn.querySelector('span').className = 'text-xs font-bold text-[#161B26]';
+        typeUncappedDot.className = 'flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#CBD2DF] bg-white';
+        typeUncappedDot.innerHTML = '';
+
+        capNumberWrapper.classList.remove('hidden');
+        noCapHintWrapper.classList.add('hidden');
+      } else {
+        typeUncappedBtn.className = 'flex flex-col items-start rounded-2xl border-2 border-[#F13B5D] bg-[#FFF5F7] p-3.5 text-left transition';
+        typeUncappedBtn.querySelector('span').className = 'text-xs font-bold text-[#F13B5D]';
+        typeUncappedDot.className = 'flex h-4 w-4 items-center justify-center rounded-full bg-[#F13B5D] text-white';
+        typeUncappedDot.innerHTML = CHECK_SVG;
+
+        typeCappedBtn.className = 'flex flex-col items-start rounded-2xl border border-[#E4E8F0] bg-[#F8FAFC] p-3.5 text-left transition';
+        typeCappedBtn.querySelector('span').className = 'text-xs font-bold text-[#161B26]';
+        typeCappedDot.className = 'flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#CBD2DF] bg-white';
+        typeCappedDot.innerHTML = '';
+
+        capNumberWrapper.classList.add('hidden');
+        noCapHintWrapper.classList.remove('hidden');
+      }
+    }
+
+    typeCappedBtn.addEventListener('click', () => setGoalTypeSelection('capped'));
+    typeUncappedBtn.addEventListener('click', () => setGoalTypeSelection('uncapped'));
+
+    function openAddGoalModal() {
+      goalNameInput.value = '';
+      goalCapInput.value = '';
+      setGoalTypeSelection('capped');
+
+      addGoalModal.classList.remove('hidden');
+      addGoalModal.classList.add('flex');
+      requestAnimationFrame(() => {
+        addGoalSheet.classList.remove('translate-y-full');
+      });
+    }
+
+    function closeAddGoalModal() {
+      addGoalSheet.classList.add('translate-y-full');
+      setTimeout(() => {
+        addGoalModal.classList.add('hidden');
+        addGoalModal.classList.remove('flex');
+      }, 240);
+    }
+
+    closeAddGoalBtn.addEventListener('click', closeAddGoalModal);
+    addGoalModal.addEventListener('click', (e) => {
+      if (e.target === addGoalModal) closeAddGoalModal();
+    });
+
+    createGoalSubmitBtn.addEventListener('click', () => {
+      const name = goalNameInput.value.trim();
+      if (!name) {
+        showToast('Please enter a goal name');
+        goalNameInput.focus();
+        return;
+      }
+
+      let targetCap = null;
+      if (selectedGoalType === 'capped') {
+        const parsed = parseFloat(goalCapInput.value);
+        if (!parsed || parsed <= 0) {
+          showToast('Enter a valid target number');
+          goalCapInput.focus();
+          return;
+        }
+        targetCap = parsed;
+      }
+
+      const palette = generateAutoHivePalette(name);
+      const newHex = {
+        id: 'goal-' + Date.now(),
+        count: 0,
+        visualProgress: 0,
+        title: name,
+        cadence: targetCap ? `0% • EGP ${formatAmountShort(targetCap)}` : 'Open Savings',
+        currency: 'EGP',
+        goalType: selectedGoalType,
+        targetCap: targetCap,
+        comments: 0,
+        completed: false,
+        radiusScale: 0.96,
+        gradient: palette.gradient,
+        subColor: palette.subColor
+      };
+
+      // Pick a random column among those with the fewest hives so columns naturally grow
+      // from 2 hives to a 3rd hive, then 4th hive, following the staggered honeycomb pattern
+      const minLen = Math.min(...columnsData.map(c => c.hexes.length));
+      const candidateCols = columnsData.filter(c => c.hexes.length === minLen);
+      const chosenCol = candidateCols[Math.floor(Math.random() * candidateCols.length)];
+      chosenCol.hexes.push(newHex);
+
+      // Smoothly pan horizontally & vertically so the newly added 3rd+ hive comes right into view
+      targetColOffset = Math.max(MIN_COL_OFFSET, Math.min(MAX_COL_OFFSET, -chosenCol.colIndex));
+      if (chosenCol.hexes.length >= 3) {
+        targetRowOffset = -(chosenCol.hexes.length - 2);
+      }
+
+      closeAddGoalModal();
+      showToast(`Added "${name}"`);
+    });
+
+    /**
+     * Dedicated Hive Detail Screen Logic (opened on press & hold)
+     */
+    const hiveDetailScreen = document.getElementById('hiveDetailScreen');
+    const closeHiveDetailBtn = document.getElementById('closeHiveDetailBtn');
+    const detailBackDoneBtn = document.getElementById('detailBackDoneBtn');
+    const detailHeroHex = document.getElementById('detailHeroHex');
+    const detailHeroCount = document.getElementById('detailHeroCount');
+    const detailHeroCapLabel = document.getElementById('detailHeroCapLabel');
+    const detailTitle = document.getElementById('detailTitle');
+    const detailSubtitle = document.getElementById('detailSubtitle');
+    const detailBadge = document.getElementById('detailBadge');
+    const detailProgressSection = document.getElementById('detailProgressSection');
+    const detailProgressPct = document.getElementById('detailProgressPct');
+    const detailProgressBar = document.getElementById('detailProgressBar');
+    const detailCurrentVal = document.getElementById('detailCurrentVal');
+    const detailTargetVal = document.getElementById('detailTargetVal');
+    const detailStatCount = document.getElementById('detailStatCount');
+    const detailStatType = document.getElementById('detailStatType');
+    const detailStatComments = document.getElementById('detailStatComments');
+    const detailIncrementInput = document.getElementById('detailIncrementInput');
+    const detailLogBtn = document.getElementById('detailLogBtn');
+
+    let activeDetailHex = null;
+
+    function openHiveDetailScreen(hex) {
+      activeDetailHex = hex;
+      detailIncrementInput.value = '500';
+      refreshHiveDetailUI();
+      hiveDetailScreen.classList.remove('hidden');
+      hiveDetailScreen.classList.add('flex');
+    }
+
+    function closeHiveDetailScreen() {
+      hiveDetailScreen.classList.add('hidden');
+      hiveDetailScreen.classList.remove('flex');
+      activeDetailHex = null;
+    }
+
+    function refreshHiveDetailUI() {
+      if (!activeDetailHex) return;
+      const hex = activeDetailHex;
+
+      const stops = hex.gradient.map(g => `${g.color} ${Math.round(g.stop * 100)}%`).join(', ');
+      detailHeroHex.style.background = `linear-gradient(180deg, ${stops})`;
+
+      detailHeroCount.textContent = formatEGPFull(hex.count);
+      detailHeroCapLabel.textContent = hex.cadence;
+      detailTitle.textContent = hex.title;
+
+      const isCapped = Boolean(hex.targetCap && hex.targetCap > 0);
+      detailBadge.textContent = isCapped ? 'Target Goal' : 'Open Savings';
+      detailSubtitle.textContent = isCapped
+        ? `Target: EGP ${formatAmountShort(hex.targetCap)}`
+        : 'Open Savings • Save with no target limit';
+
+      if (isCapped) {
+        const pct = Math.min(100, Math.round((hex.count / hex.targetCap) * 100));
+        detailProgressSection.classList.remove('hidden');
+        detailProgressPct.textContent = `${pct}% COMPLETED`;
+        detailProgressBar.style.width = `${pct}%`;
+        detailCurrentVal.textContent = `SAVED: ${formatEGPFull(hex.count)}`;
+        detailTargetVal.textContent = `TARGET: EGP ${formatAmountShort(hex.targetCap)}`;
+      } else {
+        detailProgressSection.classList.add('hidden');
+      }
+
+      detailStatCount.textContent = formatEGPFull(hex.count);
+      detailStatType.textContent = isCapped ? 'Target Goal' : 'Open Savings';
+      detailStatComments.textContent = isCapped ? `EGP ${formatAmountShort(hex.targetCap)}` : 'No Cap';
+    }
+
+    closeHiveDetailBtn.addEventListener('click', closeHiveDetailScreen);
+    detailBackDoneBtn.addEventListener('click', closeHiveDetailScreen);
+
+    detailLogBtn.addEventListener('click', () => {
+      if (!activeDetailHex) return;
+      const step = Math.max(1, parseFloat(detailIncrementInput.value) || 1);
+      activeDetailHex.count += step;
+      if (activeDetailHex.targetCap) {
+        const pct = Math.min(100, Math.round((activeDetailHex.count / activeDetailHex.targetCap) * 100));
+        activeDetailHex.completed = activeDetailHex.count >= activeDetailHex.targetCap;
+        activeDetailHex.cadence = `${pct}% • EGP ${formatAmountShort(activeDetailHex.targetCap)}`;
+      } else {
+        activeDetailHex.completed = true;
+        activeDetailHex.cadence = 'Open Savings';
+      }
+      refreshHiveDetailUI();
+      showToast(`Deposited +EGP ${formatAmountShort(step)} to "${activeDetailHex.title}"`);
+    });
+
+    // Start animation loop immediately
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>

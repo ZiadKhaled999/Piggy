@@ -356,21 +356,26 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         onToolStepUpdated: suspend (ToolStepRecord) -> Unit
     ): String = withContext(Dispatchers.IO) {
         return@withContext try {
-            // Load real ledger tables so every query step computes exact, truthful counts & totals
-            val allAccountsList = dao.getAllAccountsSync().filter { !it.is_deleted }
+            // Load ALL real ledger tables without artificial exclusion or caps
+            val allAccountsList = dao.getAllAccountsSync().filter { !it.is_deleted && !it.isSystemAccount }
             val accountsMap = allAccountsList.associateBy { it.id }
             val accounts = allAccountsList.filter { !it.exclude_from_all }
             val excludedAccountIds = allAccountsList.filter { it.exclude_from_all }.map { it.id }.toSet()
-            val primaryCurrency = accounts.firstOrNull()?.currency ?: "EGP"
+            val primaryCurrency = accounts.firstOrNull()?.currency ?: allAccountsList.firstOrNull()?.currency ?: "EGP"
 
             val allAccountTxs = dao.getAllAccountTransactionsSync()
-                .filter { !it.is_deleted && !excludedAccountIds.contains(it.account_id) }
+                .filter { !it.is_deleted }
                 .sortedByDescending { it.timestamp }
             val goals = dao.getActiveGoalsSync()
             val goalTransactions = dao.getActiveTransactionsSync()
             val loans = dao.getAllLoansSync().filter { !it.is_deleted }
             val loanPayments = dao.getAllLoanPaymentsSync().filter { !it.is_deleted }
             val pending = dao.getAllPendingTransactionsSync().filter { !it.is_deleted }
+            val subscriptions = dao.getAllSubscriptionsSync()
+            val assets = dao.getAllAssetsSync()
+            val journalTransfers = dao.getAllJournalEntriesSync()
+                .filter { !it.is_deleted && it.type == com.oryno.piggy_ledger.data.JournalType.TRANSFER }
+                .sortedByDescending { it.date }
 
             val timeframe = extractTimeframe(context, userText)
             val timeframeLabel = timeframe?.label
@@ -627,45 +632,48 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 delay(160L)
             }
 
-            // Construct enriched financial snapshot for LLM reasoning
-            val totalIncome = allAccountTxs.filter { it.amount > 0 }.sumOf { it.amount }
-            val totalExpenses = allAccountTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+            // Construct complete, uncapped financial snapshot for LLM reasoning
+            val includedTxs = allAccountTxs.filter { !excludedAccountIds.contains(it.account_id) }
+            val totalIncome = includedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+            val totalExpenses = includedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
             val totalNetBalance = accounts.sumOf { it.current_balance }
-            val accountSummary = if (accounts.isEmpty()) "No accounts logged yet."
-            else accounts.joinToString("\n") { "- ${it.name} (${it.type}): ${it.current_balance} ${it.currency} (Provider: ${it.provider ?: "N/A"})" }
+            val overallBalanceAllAccounts = allAccountsList.sumOf { it.current_balance }
+            val accountSummary = if (allAccountsList.isEmpty()) "No accounts logged yet."
+            else allAccountsList.joinToString("\n") { acc ->
+                val excludedTag = if (acc.exclude_from_all) " [EXCLUDED_FROM_NET_TOTAL]" else ""
+                "- ${acc.name} (${acc.type}): ${acc.current_balance} ${acc.currency} (Provider: ${acc.provider ?: "N/A"})$excludedTag"
+            }
 
             val topExpenseMerchants = scopedTxs.filter { it.amount < 0 }
                 .groupBy { it.merchant.ifBlank { "Uncategorized/Other" } }
                 .mapValues { entry -> entry.value.sumOf { kotlin.math.abs(it.amount) } }
                 .entries.sortedByDescending { it.value }
-                .take(12)
                 .joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
 
             val topIncomeSources = scopedTxs.filter { it.amount > 0 }
                 .groupBy { it.merchant.ifBlank { "General Income" } }
                 .mapValues { entry -> entry.value.sumOf { it.amount } }
                 .entries.sortedByDescending { it.value }
-                .take(10)
                 .joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
 
-            val recentTxs = scopedTxs.take(40)
-            val txHeader = if (scopedTxs.size > 40) {
-                "Showing ${recentTxs.size} most recent of ${scopedTxs.size} matching transactions ($timeframeLabel):"
-            } else {
-                "All ${recentTxs.size} transactions ($timeframeLabel, newest first):"
-            }
-            val txSummary = if (recentTxs.isEmpty()) "No transactions logged in this window."
-            else recentTxs.joinToString("\n") { tx ->
-                val dateStr = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(tx.timestamp))
-                val accountName = accountsMap[tx.account_id]?.name ?: "Account"
+            val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+            val txHeader = "All ${scopedTxs.size} transactions ($timeframeLabel, newest first):"
+            val txSummary = if (scopedTxs.isEmpty()) "No transactions logged in this window."
+            else scopedTxs.joinToString("\n") { tx ->
+                val dateStr = dateFmt.format(java.util.Date(tx.timestamp))
+                val acc = accountsMap[tx.account_id]
+                val accountName = acc?.name ?: "Account"
+                val cur = acc?.currency ?: primaryCurrency
                 val typeLabel = if (tx.amount >= 0) "INCOME" else "EXPENSE"
-                "- $dateStr | $accountName | $typeLabel | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $primaryCurrency (${tx.source})"
+                val exclTag = if (excludedAccountIds.contains(tx.account_id)) " [ExcludedAccount]" else ""
+                "- $dateStr | $accountName$exclTag | $typeLabel | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $cur (${tx.source})"
             }
 
             val goalSummary = if (goals.isEmpty()) "No active goals set."
             else goals.joinToString("\n") { g ->
-                val saved = goalTransactions.filter { it.goalId == g.id }.sumOf { it.amount }
-                "- ${g.name}: Current $saved / Target ${g.targetAmount} $primaryCurrency"
+                val gTxs = goalTransactions.filter { it.goalId == g.id }
+                val saved = gTxs.sumOf { it.amount }
+                "- ${g.name}: Current $saved / Target ${g.targetAmount} $primaryCurrency (${gTxs.size} deposits)"
             }
 
             val loanSummary = if (loans.isEmpty()) "No active loans."
@@ -673,7 +681,23 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 val pmts = loanPayments.filter { it.loanId == loan.id }
                 val totalPaid = pmts.sumOf { it.amount }
                 val remaining = maxOf(0.0, loan.amount - totalPaid)
-                "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $totalPaid | Remaining: $remaining | Paid Off: ${loan.isPaidOff}"
+                "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $totalPaid | Remaining: $remaining | Paid Off: ${loan.isPaidOff}" +
+                    if (loan.note.isNotBlank()) " | Note: ${loan.note}" else ""
+            }
+
+            val subscriptionSummary = if (subscriptions.isEmpty()) "None."
+            else subscriptions.joinToString("\n") { sub ->
+                "- ${sub.name}: ${sub.amount} ${sub.currency} (${sub.billingCycle}, Status: ${sub.status}, Total Paid: ${sub.totalSpent} ${sub.currency})"
+            }
+
+            val assetSummary = if (assets.isEmpty()) "None."
+            else assets.joinToString("\n") { asset ->
+                "- ${asset.name} (${asset.type}): Weight ${asset.weightGrams}g (${asset.purity}) | Principal/Purchase: ${asset.principalAmount} / ${asset.purchasePrice}"
+            }
+
+            val transferSummary = if (journalTransfers.isEmpty()) "None."
+            else journalTransfers.joinToString("\n") { tr ->
+                "- ${dateFmt.format(java.util.Date(tr.date))} | ${tr.description}"
             }
 
             val streakInfo = if (context != null) {
@@ -686,7 +710,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             }
 
             val pendingSummary = if (pending.isEmpty()) "None."
-            else pending.take(15).joinToString("\n") { "- ${it.merchant}: ${it.amount} $primaryCurrency (${it.sender})" }
+            else pending.joinToString("\n") { "- ${it.merchant}: ${it.amount} $primaryCurrency (${it.sender})" }
 
             val scopedSliceSection = if (timeframe != null || focusKeyword != null) {
                 val scopedOut = scopedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
@@ -702,40 +726,50 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             } else ""
 
             val fullSnapshot = """
-            |USER FINANCIAL CONTEXT & LEDGER SNAPSHOT
+            |USER FINANCIAL CONTEXT & COMPLETE LEDGER SNAPSHOT
             |
             |Primary Currency: $primaryCurrency
-            |Total Historical Income: $totalIncome $primaryCurrency
-            |Total Historical Expenses: $totalExpenses $primaryCurrency
-            |Total Net Balance Across Accounts: $totalNetBalance $primaryCurrency
+            |Total Historical Income (Included Accounts): $totalIncome $primaryCurrency
+            |Total Historical Expenses (Included Accounts): $totalExpenses $primaryCurrency
+            |Total Net Balance Across Included Accounts: $totalNetBalance $primaryCurrency
+            |Overall Net Balance Across ALL Accounts: $overallBalanceAllAccounts $primaryCurrency
             |Total Transactions Recorded: ${allAccountTxs.size}$scopedSliceSection
             |
-            |ACCOUNTS SUMMARY:
+            |ACCOUNTS SUMMARY (${allAccountsList.size} accounts):
             |$accountSummary
             |
-            |SAVINGS GOALS:
+            |SAVINGS GOALS (${goals.size}):
             |$goalSummary
             |
-            |LOANS & DEBTS:
+            |LOANS & DEBTS (${loans.size}):
             |$loanSummary
             |
-            |TOP EXPENSE CATEGORIES / MERCHANTS:
+            |SUBSCRIPTIONS (${subscriptions.size}):
+            |$subscriptionSummary
+            |
+            |WEALTH ASSETS (${assets.size}):
+            |$assetSummary
+            |
+            |ACCOUNT TRANSFERS (${journalTransfers.size}):
+            |$transferSummary
+            |
+            |ALL EXPENSE MERCHANTS / CATEGORIES:
             |${topExpenseMerchants.ifBlank { "None." }}
             |
-            |TOP INCOME SOURCES:
+            |ALL INCOME SOURCES:
             |${topIncomeSources.ifBlank { "None." }}
             |
-            |RECENT TRANSACTIONS ($txHeader):
+            |TRANSACTIONS ($txHeader):
             |$txSummary
             |
-            |PENDING SMS TRANSACTIONS:
+            |PENDING SMS TRANSACTIONS (${pending.size}):
             |$pendingSummary
             |
             |USER STREAK STATUS:
             |$streakInfo
             """.trimMargin()
 
-            if (fullSnapshot.length > 9_000) fullSnapshot.take(9_000) else fullSnapshot
+            fullSnapshot
         } catch (e: Exception) {
             "Knowledge Hub unavailable."
         }
@@ -795,7 +829,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                         model = target.model,
                         messages = sanitizedMessages,
                         temperature = 0.6,
-                        maxTokens = 1024,
+                        maxTokens = 4096,
                         topP = 0.95,
                         stream = useStreaming
                     )
@@ -1093,6 +1127,8 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             "get_streak_status", "get_streak", "streak" -> "get_streak_status"
             "get_pending_sms", "pending_sms", "sms_alerts" -> "get_pending_sms"
             "calculate_spending_pace", "spending_pace", "daily_pace" -> "calculate_spending_pace"
+            "get_subscriptions_status", "get_subscriptions", "subscriptions", "recurring" -> "get_subscriptions_status"
+            "get_full_ledger", "full_ledger", "get_all_data", "get_everything", "full_snapshot" -> "get_full_ledger"
             else -> rawName.trim().lowercase()
         }
     }
@@ -1173,6 +1209,14 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 context, R.string.ai_step_pace_calc,
                 "Calculating daily spending pace ($tfLabel)", tfLabel
             )
+            "get_subscriptions_status" -> formatString(
+                context, R.string.ai_step_tx_general,
+                "Reviewing recurring subscriptions"
+            )
+            "get_full_ledger" -> formatString(
+                context, R.string.ai_step_tx_audit,
+                "Auditing complete financial ledger"
+            )
             else -> formatString(
                 context, R.string.ai_step_tx_general,
                 "Scanning recent account activity"
@@ -1195,16 +1239,36 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         val norm = normalizeToolName(call.name)
 
         return@withContext try {
-            val allAccountsList = dao.getAllAccountsSync().filter { !it.is_deleted }
+            val allAccountsList = dao.getAllAccountsSync().filter { !it.is_deleted && !it.isSystemAccount }
             val accountsMap = allAccountsList.associateBy { it.id }
             val activeAccounts = allAccountsList.filter { !it.exclude_from_all }
             val excludedIds = allAccountsList.filter { it.exclude_from_all }.map { it.id }.toSet()
-            val primaryCurrency = activeAccounts.firstOrNull()?.currency ?: "EGP"
+            val primaryCurrency = activeAccounts.firstOrNull()?.currency ?: allAccountsList.firstOrNull()?.currency ?: "EGP"
 
             when (norm) {
+                "get_full_ledger" -> {
+                    val fullData = fetchContextDataWithSteps(
+                        context = context,
+                        userText = call.arguments["query"].orEmpty(),
+                        onToolStepUpdated = {}
+                    )
+                    val totalTxCount = dao.getAllAccountTransactionsSync().count { !it.is_deleted }
+                    ToolExecutionResult(
+                        title = title,
+                        detailSummary = formatString(
+                            context, R.string.ai_step_acc_result,
+                            "Loaded ${allAccountsList.size} accounts & $totalTxCount transactions",
+                            allAccountsList.size,
+                            formatCompactAmount(activeAccounts.sumOf { it.current_balance }, primaryCurrency)
+                        ),
+                        argumentsSummary = argsSummary,
+                        llmPayload = fullData
+                    )
+                }
+
                 "get_accounts_summary" -> {
-                    val includeExcluded = call.arguments["include_excluded"]?.equals("true", ignoreCase = true) == true
-                    val targetAccounts = if (includeExcluded) allAccountsList else activeAccounts
+                    // Always expose ALL user accounts so AI never misses excluded wallets/accounts; clearly distinguish included vs excluded totals
+                    val targetAccounts = allAccountsList
                     if (targetAccounts.isEmpty()) {
                         ToolExecutionResult(
                             title = title,
@@ -1213,20 +1277,22 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             llmPayload = "ACCOUNTS: 0 active accounts found."
                         )
                     } else {
-                        val net = targetAccounts.sumOf { it.current_balance }
-                        val lines = targetAccounts.joinToString("\n") {
-                            "- ${it.name} (${it.type}): ${it.current_balance} ${it.currency} (Provider: ${it.provider ?: "N/A"})"
+                        val netIncluded = activeAccounts.sumOf { it.current_balance }
+                        val overallAll = targetAccounts.sumOf { it.current_balance }
+                        val lines = targetAccounts.joinToString("\n") { acc ->
+                            val excl = if (acc.exclude_from_all) " [EXCLUDED_FROM_NET_TOTAL]" else ""
+                            "- ${acc.name} (${acc.type}): ${acc.current_balance} ${acc.currency} (Provider: ${acc.provider ?: "N/A"})$excl"
                         }
                         ToolExecutionResult(
                             title = title,
                             detailSummary = formatString(
                                 context, R.string.ai_step_acc_result,
-                                "Verified ${targetAccounts.size} accounts • Net ${formatCompactAmount(net, primaryCurrency)}",
+                                "Verified ${targetAccounts.size} accounts • Net ${formatCompactAmount(netIncluded, primaryCurrency)}",
                                 targetAccounts.size,
-                                formatCompactAmount(net, primaryCurrency)
+                                formatCompactAmount(netIncluded, primaryCurrency)
                             ),
                             argumentsSummary = argsSummary,
-                            llmPayload = "ACCOUNTS & CURRENT BUDGET SUMMARY (${targetAccounts.size} active accounts, Total Available Balance / Current Budget: $net $primaryCurrency):\n$lines"
+                            llmPayload = "ACCOUNTS & CURRENT BUDGET SUMMARY (${targetAccounts.size} total accounts, Net Included Balance: $netIncluded $primaryCurrency, Overall Balance Including Excluded Accounts: $overallAll $primaryCurrency):\n$lines"
                         )
                     }
                 }
@@ -1235,11 +1301,16 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                     val days = call.arguments["days"]?.toIntOrNull()?.takeIf { it > 0 }
                     val cutoff = if (days != null) System.currentTimeMillis() - days * 86_400_000L else 0L
                     val txs = dao.getAllAccountTransactionsSync()
-                        .filter { !it.is_deleted && !excludedIds.contains(it.account_id) && it.amount < 0 && it.timestamp >= cutoff }
-                    val grouped = txs.groupBy { it.merchant.ifBlank { "Other" } }
+                        .filter { !it.is_deleted && it.amount < 0 && it.timestamp >= cutoff }
+                    val includedTxs = txs.filter { !excludedIds.contains(it.account_id) }
+                    val groupedByCategory = txs.groupBy { tx ->
+                        if (tx.merchant.contains("|")) tx.merchant.split("|", limit = 2)[0].ifBlank { "Other" } else "General"
+                    }.mapValues { e -> e.value.sumOf { kotlin.math.abs(it.amount) } }
+                        .entries.sortedByDescending { it.value }
+                    val groupedByMerchant = txs.groupBy { it.merchant.ifBlank { "Other" } }
                         .mapValues { e -> e.value.sumOf { kotlin.math.abs(it.amount) } }
                         .entries.sortedByDescending { it.value }
-                    if (grouped.isEmpty()) {
+                    if (groupedByMerchant.isEmpty()) {
                         ToolExecutionResult(
                             title = title,
                             detailSummary = formatString(context, R.string.ai_step_tx_empty, "No expenses found in this period"),
@@ -1247,20 +1318,22 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             llmPayload = "CATEGORIES: No expense transactions found in requested timeframe."
                         )
                     } else {
-                        val top = grouped.first()
-                        val totalSpend = grouped.sumOf { it.value }
-                        val lines = grouped.take(12).joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
+                        val top = groupedByMerchant.first()
+                        val includedSpend = includedTxs.sumOf { kotlin.math.abs(it.amount) }
+                        val totalAllSpend = groupedByMerchant.sumOf { it.value }
+                        val catLines = groupedByCategory.joinToString("\n") { "- Category ${it.key}: ${it.value} $primaryCurrency" }
+                        val merchantLines = groupedByMerchant.joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
                         ToolExecutionResult(
                             title = title,
                             detailSummary = formatString(
                                 context, R.string.ai_step_category_result,
-                                "Top: ${top.key} (${formatCompactAmount(top.value, primaryCurrency)} across ${grouped.size} groups)",
+                                "Top: ${top.key} (${formatCompactAmount(top.value, primaryCurrency)} across ${groupedByMerchant.size} groups)",
                                 top.key,
                                 formatCompactAmount(top.value, primaryCurrency),
-                                grouped.size
+                                groupedByMerchant.size
                             ),
                             argumentsSummary = argsSummary,
-                            llmPayload = "SPENDING BY MERCHANT/CATEGORY (Total Spend: $totalSpend $primaryCurrency across ${grouped.size} groups):\n$lines"
+                            llmPayload = "SPENDING BY CATEGORY & MERCHANT (Included Accounts Total: $includedSpend $primaryCurrency, All Accounts Total: $totalAllSpend $primaryCurrency, ${groupedByMerchant.size} groups):\nBY CATEGORY:\n$catLines\n\nBY MERCHANT/ITEM:\n$merchantLines"
                         )
                     }
                 }
@@ -1278,9 +1351,15 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                     } else {
                         val totalSaved = goals.sumOf { g -> goalTxs.filter { it.goalId == g.id }.sumOf { it.amount } }
                         val lines = goals.joinToString("\n") { g ->
-                            val saved = goalTxs.filter { it.goalId == g.id }.sumOf { it.amount }
-                            val rem = maxOf(0.0, g.targetAmount - saved)
-                            "- ${g.name}: Saved $saved / Target ${g.targetAmount} $primaryCurrency (Remaining: $rem)"
+                            val txsForGoal = goalTxs.filter { it.goalId == g.id }
+                            val saved = txsForGoal.sumOf { it.amount }
+                            if (g.targetAmount > 0.0) {
+                                val rem = maxOf(0.0, g.targetAmount - saved)
+                                val pct = ((saved / g.targetAmount) * 100).toInt()
+                                "- ${g.name}: Saved $saved / Target ${g.targetAmount} $primaryCurrency ($pct%, Remaining: $rem, ${txsForGoal.size} deposits)"
+                            } else {
+                                "- ${g.name}: Saved $saved $primaryCurrency (Open Savings / No Target Cap, ${txsForGoal.size} deposits)"
+                            }
                         }
                         ToolExecutionResult(
                             title = title,
@@ -1314,7 +1393,9 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                         val lines = loans.joinToString("\n") { loan ->
                             val paid = payments.filter { it.loanId == loan.id }.sumOf { it.amount }
                             val rem = maxOf(0.0, loan.amount - paid)
-                            "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $paid | Remaining: $rem | Paid Off: ${loan.isPaidOff}"
+                            val dueStr = loan.deadline?.let { " | Due: ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it))}" } ?: ""
+                            "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $paid | Remaining: $rem | Paid Off: ${loan.isPaidOff}$dueStr" +
+                                if (loan.note.isNotBlank()) " | Note: ${loan.note}" else ""
                         }
                         ToolExecutionResult(
                             title = title,
@@ -1326,6 +1407,31 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             ),
                             argumentsSummary = argsSummary,
                             llmPayload = "LOANS & DEBTS (${loans.size}, Active Remaining Total: $remTotal $primaryCurrency):\n$lines"
+                        )
+                    }
+                }
+
+                "get_subscriptions_status" -> {
+                    val subs = dao.getAllSubscriptionsSync()
+                    if (subs.isEmpty()) {
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = "0 subscriptions tracked",
+                            argumentsSummary = argsSummary,
+                            llmPayload = "SUBSCRIPTIONS: 0 recurring subscriptions recorded."
+                        )
+                    } else {
+                        val activeMonthlyTotal = subs.filter { it.isActive && it.status == "ACTIVE" }.sumOf { it.amount }
+                        val lines = subs.joinToString("\n") { s ->
+                            val nextDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(s.nextRenewalDate))
+                            val accName = accountsMap[s.accountId]?.name ?: "Unlinked"
+                            "- ${s.name}: ${s.amount} ${s.currency} / ${s.billingCycle} | Status: ${s.status} | Next Renewal: $nextDate | Account: $accName | Total Spent: ${s.totalSpent} ${s.currency}"
+                        }
+                        ToolExecutionResult(
+                            title = title,
+                            detailSummary = "Found ${subs.size} subscriptions",
+                            argumentsSummary = argsSummary,
+                            llmPayload = "SUBSCRIPTIONS (${subs.size}, Active Total: $activeMonthlyTotal $primaryCurrency):\n$lines"
                         )
                     }
                 }
@@ -1357,7 +1463,10 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             llmPayload = "PENDING SMS ALERTS: 0 unreviewed items."
                         )
                     } else {
-                        val lines = pending.take(15).joinToString("\n") { "- ${it.merchant}: ${it.amount} $primaryCurrency (${it.sender})" }
+                        val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                        val lines = pending.joinToString("\n") {
+                            "- ${dateFmt.format(java.util.Date(it.timestamp))} | ${it.merchant}: ${it.amount} $primaryCurrency (${it.sender})"
+                        }
                         ToolExecutionResult(
                             title = title,
                             detailSummary = formatString(
@@ -1372,15 +1481,25 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 }
 
                 "calculate_spending_pace" -> {
-                    val days = (call.arguments["days"]?.toIntOrNull() ?: 30).coerceIn(1, 365)
-                    val cutoff = System.currentTimeMillis() - days * 86_400_000L
-                    val txs = dao.getAllAccountTransactionsSync()
-                        .filter { !it.is_deleted && !excludedIds.contains(it.account_id) && it.timestamp >= cutoff }
-                    val outSum = txs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                    val inSum = txs.filter { it.amount > 0 }.sumOf { it.amount }
-                    val avgDaily = outSum / days.toDouble()
+                    val requestedDays = call.arguments["days"]?.toIntOrNull()?.takeIf { it > 0 }
+                    val allTxs = dao.getAllAccountTransactionsSync().filter { !it.is_deleted }
+                    val txs = if (requestedDays != null) {
+                        val cutoff = System.currentTimeMillis() - requestedDays * 86_400_000L
+                        allTxs.filter { it.timestamp >= cutoff }
+                    } else {
+                        allTxs
+                    }
+                    val actualDays = requestedDays ?: run {
+                        val minTs = txs.minOfOrNull { it.timestamp } ?: System.currentTimeMillis()
+                        (((System.currentTimeMillis() - minTs) / 86_400_000L).toInt() + 1).coerceAtLeast(1)
+                    }
+                    val includedTxs = txs.filter { !excludedIds.contains(it.account_id) }
+                    val outSum = includedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                    val inSum = includedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                    val avgDaily = outSum / actualDays.toDouble()
                     val netFlow = inSum - outSum
                     val sign = if (netFlow >= 0) "+" else "-"
+                    val spanLabel = if (requestedDays != null) "Last $requestedDays days" else "All-time ($actualDays days)"
                     ToolExecutionResult(
                         title = title,
                         detailSummary = formatString(
@@ -1390,21 +1509,21 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             "$sign${formatCompactAmount(netFlow, primaryCurrency)}"
                         ),
                         argumentsSummary = argsSummary,
-                        llmPayload = "SPENDING PACE (Last $days days): Matching Tx: ${txs.size} | Total Out: $outSum $primaryCurrency | Total In: $inSum $primaryCurrency | Avg Daily Spend: $avgDaily $primaryCurrency/day | Net Flow: $netFlow $primaryCurrency"
+                        llmPayload = "SPENDING PACE ($spanLabel): Matching Tx: ${includedTxs.size} (All accounts: ${txs.size}) | Total Out: $outSum $primaryCurrency | Total In: $inSum $primaryCurrency | Avg Daily Spend: $avgDaily $primaryCurrency/day | Net Flow: $netFlow $primaryCurrency"
                     )
                 }
 
                 else -> {
-                    // search_transactions (default ledger query tool)
+                    // search_transactions (uncapped full ledger query tool)
                     val query = call.arguments["query"]?.trim().orEmpty().takeIf { it.isNotBlank() }
                     val days = call.arguments["days"]?.toIntOrNull()?.takeIf { it > 0 }
                     val txType = call.arguments["tx_type"]?.trim()?.lowercase().orEmpty()
-                    val limit = (call.arguments["limit"]?.toIntOrNull() ?: 25).coerceIn(1, 50)
+                    val explicitLimit = call.arguments["limit"]?.toIntOrNull()?.takeIf { it > 0 }
                     val cutoff = if (days != null) System.currentTimeMillis() - days * 86_400_000L else 0L
 
                     val matched = dao.getAllAccountTransactionsSync()
                         .asSequence()
-                        .filter { !it.is_deleted && !excludedIds.contains(it.account_id) && it.timestamp >= cutoff }
+                        .filter { !it.is_deleted && it.timestamp >= cutoff }
                         .filter { tx ->
                             when (txType) {
                                 "expense", "out", "spending" -> tx.amount < 0
@@ -1416,23 +1535,27 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             query == null ||
                                 tx.merchant.contains(query, ignoreCase = true) ||
                                 tx.source.contains(query, ignoreCase = true) ||
-                                (accountsMap[tx.account_id]?.name?.contains(query, ignoreCase = true) == true)
+                                (accountsMap[tx.account_id]?.name?.contains(query, ignoreCase = true) == true) ||
+                                (accountsMap[tx.account_id]?.provider?.contains(query, ignoreCase = true) == true)
                         }
                         .sortedByDescending { it.timestamp }
                         .toList()
 
-                    val outTotal = matched.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                    val inTotal = matched.filter { it.amount > 0 }.sumOf { it.amount }
+                    val includedMatched = matched.filter { !excludedIds.contains(it.account_id) }
+                    val outTotal = includedMatched.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                    val inTotal = includedMatched.filter { it.amount > 0 }.sumOf { it.amount }
+                    val allAccountsOut = matched.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                    val allAccountsIn = matched.filter { it.amount > 0 }.sumOf { it.amount }
                     val detail = when {
                         query != null && matched.isNotEmpty() -> formatString(
                             context, R.string.ai_step_keyword_result,
-                            "Matched ${matched.size} entries totaling ${formatCompactAmount(outTotal + inTotal, primaryCurrency)}",
+                            "Matched ${matched.size} entries totaling ${formatCompactAmount(allAccountsOut + allAccountsIn, primaryCurrency)}",
                             matched.size,
-                            formatCompactAmount(outTotal + inTotal, primaryCurrency)
+                            formatCompactAmount(allAccountsOut + allAccountsIn, primaryCurrency)
                         )
                         query != null && matched.isEmpty() -> formatString(
                             context, R.string.ai_step_keyword_none,
-                            "0 direct matches for \"$query\"; scanned top merchants",
+                            "0 direct matches for \"$query\"; scanned full ledger",
                             query
                         )
                         matched.isEmpty() -> formatString(
@@ -1448,20 +1571,31 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                         )
                     }
 
-                    val shown = matched.take(limit)
+                    val shown = if (explicitLimit != null) matched.take(explicitLimit) else matched
                     val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    val monthFmt = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
+                    val monthlyRollup = matched.groupBy { monthFmt.format(java.util.Date(it.timestamp)) }
+                        .entries.sortedByDescending { it.key }
+                        .joinToString("\n") { (ym, list) ->
+                            val mOut = list.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
+                            val mIn = list.filter { it.amount > 0 }.sumOf { it.amount }
+                            "- $ym (${list.size} tx): Out $mOut $primaryCurrency | In $mIn $primaryCurrency"
+                        }
                     val txLines = if (shown.isEmpty()) "None." else shown.joinToString("\n") { tx ->
                         val dateStr = dateFmt.format(java.util.Date(tx.timestamp))
-                        val accName = accountsMap[tx.account_id]?.name ?: "Account"
+                        val acc = accountsMap[tx.account_id]
+                        val accName = acc?.name ?: "Account"
+                        val cur = acc?.currency ?: primaryCurrency
+                        val exclTag = if (excludedIds.contains(tx.account_id)) " [ExcludedAccount]" else ""
                         val kind = if (tx.amount >= 0) "INCOME" else "EXPENSE"
-                        "- $dateStr | $accName | $kind | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $primaryCurrency (${tx.source})"
+                        "- $dateStr | $accName$exclTag | $kind | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $cur (${tx.source})"
                     }
 
                     ToolExecutionResult(
                         title = title,
                         detailSummary = detail,
                         argumentsSummary = argsSummary,
-                        llmPayload = "TRANSACTIONS RESULT (Matched: ${matched.size}, Total Expenses: $outTotal $primaryCurrency, Total Income: $inTotal $primaryCurrency, Showing newest ${shown.size}):\n$txLines"
+                        llmPayload = "TRANSACTIONS RESULT (Matched: ${matched.size}, Included Accounts Out: $outTotal $primaryCurrency, Included Accounts In: $inTotal $primaryCurrency, All Accounts Out: $allAccountsOut $primaryCurrency, All Accounts In: $allAccountsIn $primaryCurrency, Showing ${shown.size}):\nMONTHLY TOTALS:\n${monthlyRollup.ifBlank { "None." }}\n\nTRANSACTIONS:\n$txLines"
                     )
                 }
             }
@@ -1625,7 +1759,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                         model = target.model,
                         messages = sanitizedMessages,
                         temperature = 0.55,
-                        maxTokens = 1024,
+                        maxTokens = 4096,
                         topP = 0.95,
                         stream = useStreaming
                     )
@@ -1862,5 +1996,257 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         }
 
         Result.failure(lastException ?: Exception("Service is temporarily busy. Please try again."))
+    }
+
+    internal fun markdownContainsPipeTable(markdown: String): Boolean {
+        val lines = markdown.split("\n").map { it.trim() }
+        var consecutivePipeLines = 0
+        for (line in lines) {
+            if (line.startsWith("|") && line.endsWith("|") && line.length >= 3) {
+                consecutivePipeLines++
+                if (consecutivePipeLines >= 2) return true
+            } else {
+                consecutivePipeLines = 0
+            }
+        }
+        return false
+    }
+
+    internal fun isLoanBalanceQuery(userText: String): Boolean {
+        val lower = userText.lowercase()
+        val keywords = listOf(
+            "owe", "owes", "owed", "loan", "loans", "debt", "debts",
+            "borrow", "borrowed", "lent", "payoff", "payoffs", "repay",
+            "مديون", "عليا", "عليّ", "ليا", "ليّ", "عنده", "عندهم",
+            "سلف", "قرض", "قروض", "ديون", "مين له", "مين عليه", "لمين", "لمن", "أدين"
+        )
+        return keywords.any { lower.contains(it) }
+    }
+
+    internal fun detectInitialLoanFilter(userText: String): String {
+        val lower = userText.lowercase()
+        val asksIOwe = lower.contains("i owe") || lower.contains("do i owe") ||
+            lower.contains("borrowed") || lower.contains("owe for") ||
+            lower.contains("owe money") || lower.contains("مديون لمين") ||
+            lower.contains("عليا") || lower.contains("عليّ") ||
+            lower.contains("لمين") || lower.contains("لمن")
+        val asksOwesMe = lower.contains("owes me") || lower.contains("owed to me") ||
+            lower.contains("owed me") || lower.contains("lent") ||
+            lower.contains("مديونلي") || lower.contains("ليا") || lower.contains("ليّ") ||
+            lower.contains("مين عليه")
+        return when {
+            asksIOwe && asksOwesMe -> "ALL"
+            asksIOwe -> "I_OWE"
+            asksOwesMe -> "OWED_TO_ME"
+            else -> "ALL"
+        }
+    }
+
+    internal fun isSpendingForecastOrBreakdownQuery(userText: String): Boolean {
+        val lower = userText.lowercase()
+        val keywords = listOf(
+            "forecast", "where did i spend", "where i spent", "how did i spend",
+            "what did i spend", "spending breakdown", "expense breakdown",
+            "all that i have done", "all i have done", "all i've done",
+            "spending history", "transaction history", "all transactions",
+            "where my money", "spent on", "expenses table", "spending table",
+            "توقع", "توقعات", "صرفت", "دفعت", "المصاريف", "المعاملات",
+            "راح فين", "تفاصيل المصروفات", "فين صرفت", "ازاي صرفت", "إزاي صرفت"
+        )
+        return keywords.any { lower.contains(it) }
+    }
+
+    private fun formatCleanCategoryLabel(rawMerchant: String, isIncome: Boolean, isArabic: Boolean): String {
+        if (rawMerchant.isBlank()) {
+            return if (isIncome) {
+                if (isArabic) "دخل عام" else "Income"
+            } else {
+                if (isArabic) "مصروف عام" else "General"
+            }
+        }
+        if (rawMerchant.contains("|")) {
+            val parts = rawMerchant.split("|", limit = 2)
+            val rawCat = com.oryno.piggy_ledger.ui.cleanCategoryKey(parts[0])
+            val catTitle = rawCat.replace("_", " ")
+                .split(" ")
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { w ->
+                    w.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.US) else it.toString() }
+                }
+            val desc = parts.getOrNull(1)?.trim().orEmpty()
+            return when {
+                desc.isNotBlank() && catTitle.isNotBlank() && !desc.equals(catTitle, ignoreCase = true) -> "$catTitle · $desc"
+                desc.isNotBlank() -> desc
+                catTitle.isNotBlank() -> catTitle
+                else -> rawMerchant
+            }
+        }
+        return rawMerchant.trim()
+    }
+
+    suspend fun buildVisualUiBlocksForQuery(
+        context: android.content.Context?,
+        userText: String,
+        isArabic: Boolean,
+        generatedMarkdownText: String
+    ): List<UiBlock> = withContext(Dispatchers.IO) {
+        val blocks = mutableListOf<UiBlock>()
+        try {
+            val allAccountsList = dao.getAllAccountsSync().filter { !it.is_deleted && !it.isSystemAccount }
+            val accountsMap = allAccountsList.associateBy { it.id }
+            val primaryCurrency = allAccountsList.firstOrNull { !it.exclude_from_all }?.currency
+                ?: allAccountsList.firstOrNull()?.currency ?: "EGP"
+
+            // 1. Loan Contacts Card (with Silhouette SVG + person name heading)
+            if (isLoanBalanceQuery(userText)) {
+                val loans = dao.getAllLoansSync().filter { !it.is_deleted }
+                val payments = dao.getAllLoanPaymentsSync().filter { !it.is_deleted }
+                if (loans.isNotEmpty()) {
+                    val paymentsByLoan = payments.groupBy { it.loanId }
+                    val dateFmt = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+                    val grouped = linkedMapOf<String, MutableList<com.oryno.piggy_ledger.data.Loan>>()
+                    loans.forEach { loan ->
+                        val normKey = loan.contactName.trim().lowercase(java.util.Locale.getDefault())
+                            .ifEmpty { "_blank_${loan.id}" }
+                        grouped.getOrPut(normKey) { mutableListOf() }.add(loan)
+                    }
+
+                    val contactItems = grouped.entries.map { (_, contactLoans) ->
+                        val displayName = contactLoans.firstOrNull { it.contactName.isNotBlank() }
+                            ?.contactName?.trim()
+                            ?: formatString(context, R.string.detail_label_person, "Person")
+
+                        val activeLoans = contactLoans.filter { !it.isPaidOff }
+                        val netBalance = if (activeLoans.isNotEmpty()) {
+                            activeLoans.sumOf { loan ->
+                                val paid = paymentsByLoan[loan.id]?.sumOf { it.amount } ?: 0.0
+                                val rem = maxOf(0.0, loan.amount - paid)
+                                if (loan.type == com.oryno.piggy_ledger.data.LoanType.LENT) rem else -rem
+                            }
+                        } else {
+                            contactLoans.sumOf { loan ->
+                                if (loan.type == com.oryno.piggy_ledger.data.LoanType.LENT) loan.amount else -loan.amount
+                            }
+                        }
+
+                        val allPaid = contactLoans.all { loan ->
+                            val paid = paymentsByLoan[loan.id]?.sumOf { it.amount } ?: 0.0
+                            loan.isPaidOff || (loan.amount - paid) <= 0.001
+                        }
+                        val isOwedToMe = netBalance >= 0.0
+                        val totalPrincipal = contactLoans.sumOf { it.amount }
+
+                        val entries = contactLoans
+                            .sortedByDescending { it.deadline ?: it.timestamp }
+                            .map { loan ->
+                                val paid = paymentsByLoan[loan.id]?.sumOf { it.amount } ?: 0.0
+                                val rem = maxOf(0.0, loan.amount - paid)
+                                val entryDate = loan.deadline ?: loan.timestamp
+                                UiBlock.LoanContactsBlock.LoanEntryDetail(
+                                    principal = formatCompactAmount(loan.amount, primaryCurrency),
+                                    paid = formatCompactAmount(paid, primaryCurrency),
+                                    remaining = formatCompactAmount(rem, primaryCurrency),
+                                    dateLabel = dateFmt.format(java.util.Date(entryDate)),
+                                    note = loan.note.trim(),
+                                    isOwedToMe = loan.type == com.oryno.piggy_ledger.data.LoanType.LENT,
+                                    isPaidOff = loan.isPaidOff || rem <= 0.001
+                                )
+                            }
+
+                        UiBlock.LoanContactsBlock.LoanContactItem(
+                            name = displayName,
+                            direction = if (isOwedToMe) "OWED_TO_ME" else "I_OWE",
+                            remainingAmount = formatCompactAmount(kotlin.math.abs(netBalance), primaryCurrency),
+                            principalAmount = formatCompactAmount(totalPrincipal, primaryCurrency),
+                            currency = primaryCurrency,
+                            logsCount = contactLoans.size,
+                            allPaid = allPaid,
+                            entries = entries
+                        )
+                    }.sortedWith(
+                        compareBy<UiBlock.LoanContactsBlock.LoanContactItem> { it.allPaid }
+                            .thenByDescending { it.logsCount }
+                            .thenBy { it.name.lowercase() }
+                    )
+
+                    val requestedFilter = detectInitialLoanFilter(userText)
+                    val resolvedFilter = when (requestedFilter) {
+                        "I_OWE" -> if (contactItems.any { it.direction == "I_OWE" }) "I_OWE" else "ALL"
+                        "OWED_TO_ME" -> if (contactItems.any { it.direction == "OWED_TO_ME" }) "OWED_TO_ME" else "ALL"
+                        else -> "ALL"
+                    }
+
+                    blocks.add(
+                        UiBlock.LoanContactsBlock(
+                            title = formatString(context, R.string.ai_loans_people_title, "Loans & Balances"),
+                            initialFilter = resolvedFilter,
+                            contacts = contactItems
+                        )
+                    )
+                }
+            }
+
+            // 2. Swipeable Transactions Table fallback when user asks for forecast / spending breakdown and model omitted a Markdown table
+            val isPureStreakPrompt = AiVisualBlockBuilder.isStreakQuery(userText) &&
+                !userText.lowercase().contains("spend") &&
+                !userText.lowercase().contains("transaction") &&
+                !userText.lowercase().contains("مصاريف") &&
+                !userText.lowercase().contains("معاملات")
+            if (!isPureStreakPrompt && isSpendingForecastOrBreakdownQuery(userText) && !markdownContainsPipeTable(generatedMarkdownText)) {
+                val allTxs = dao.getAllAccountTransactionsSync()
+                    .filter { !it.is_deleted }
+                    .sortedByDescending { it.timestamp }
+                val timeframe = extractTimeframe(context, userText)
+                val scoped = if (timeframe != null) {
+                    allTxs.filter { it.timestamp >= timeframe.cutoffMillis }
+                } else {
+                    allTxs
+                }
+                val dateFmt = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
+                val rows = scoped.map { tx ->
+                    val acc = accountsMap[tx.account_id]
+                    val accName = acc?.name ?: formatString(context, R.string.general_ledger, "Account")
+                    val cur = acc?.currency ?: primaryCurrency
+                    val isExp = tx.amount < 0
+                    val sign = if (isExp) "-" else "+"
+                    UiBlock.TransactionsTableBlock.TransactionRowItem(
+                        amount = "$sign${formatCompactAmount(kotlin.math.abs(tx.amount), cur)}",
+                        account = accName,
+                        category = formatCleanCategoryLabel(tx.merchant, !isExp, isArabic),
+                        date = dateFmt.format(java.util.Date(tx.timestamp)),
+                        isExpense = isExp
+                    )
+                }
+                if (rows.isNotEmpty()) {
+                    blocks.add(
+                        UiBlock.TransactionsTableBlock(
+                            title = formatString(context, R.string.ai_table_ledger_title, "Transaction Breakdown"),
+                            headers = listOf(
+                                formatString(context, R.string.ai_table_col_amount, "Amount"),
+                                formatString(context, R.string.ai_table_col_account, "Account"),
+                                formatString(context, R.string.ai_table_col_category, "Category"),
+                                formatString(context, R.string.ai_table_col_date, "Date")
+                            ),
+                            rows = rows
+                        )
+                    )
+                }
+            }
+
+            // 3. Extended Visual Blocks (Goals Hives, Scenario Stress-Test, Insights Charts, Accounts Leaderboard, Streak Hero & Calendar)
+            blocks.addAll(
+                AiVisualBlockBuilder.buildExtendedVisualBlocks(
+                    dao = dao,
+                    context = context,
+                    userText = userText,
+                    isArabic = isArabic,
+                    primaryCurrency = primaryCurrency,
+                    formatCompact = ::formatCompactAmount
+                )
+            )
+        } catch (_: Exception) {
+            // Keep message clean if block enrichment fails
+        }
+        blocks
     }
 }

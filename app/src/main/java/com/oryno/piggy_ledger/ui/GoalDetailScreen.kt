@@ -18,18 +18,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallMade
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import com.oryno.piggy_ledger.R
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -108,7 +111,11 @@ fun GoalDetailScreen(
         allTransactions.filter { it.goalId == goalId }
     }
     
+    val clipboardManager = LocalClipboardManager.current
     var showDepositDialog by remember { mutableStateOf(false) }
+    var showDeleteGoalSheet by remember { mutableStateOf(false) }
+    var confirmDeleteNameInput by remember { mutableStateOf("") }
+    val deleteSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberLazyListState()
     
@@ -208,13 +215,32 @@ fun GoalDetailScreen(
 
                 IconButton(
                     onClick = { viewModel.togglePrivacyMode(context) },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("goal_detail_privacy_toggle")
                 ) {
                     Icon(
                         painter = if (isPrivacyMode) painterResource(id = R.drawable.ic_eye_closed) else painterResource(id = R.drawable.ic_eye_open),
-                        contentDescription = "Toggle Privacy",
+                        contentDescription = stringResource(R.string.toggle_privacy_desc),
                         tint = NavyDark,
                         modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        confirmDeleteNameInput = ""
+                        showDeleteGoalSheet = true
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("delete_goal_button")
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_chat_delete),
+                        contentDescription = stringResource(R.string.delete_goal_title),
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -405,6 +431,131 @@ fun GoalDetailScreen(
             onDismiss = { showDepositDialog = false }
         )
     }
+
+    if (showDeleteGoalSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showDeleteGoalSheet = false
+                confirmDeleteNameInput = ""
+            },
+            sheetState = deleteSheetState,
+            containerColor = Color.White,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = NavyDark.copy(alpha = 0.2f)) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 36.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.delete_goal_title),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NavyDark
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = goal.name,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PinkPrimary
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(goal.name))
+                            com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.copied), Toast.LENGTH_SHORT)
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.sub_copy_name),
+                            tint = PinkPrimary.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = stringResource(R.string.delete_goal_warning),
+                    fontSize = 14.sp,
+                    color = TextLight,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Text(
+                    text = stringResource(R.string.delete_goal_confirm_hint),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NavyDark,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = confirmDeleteNameInput,
+                    onValueChange = { confirmDeleteNameInput = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("delete_goal_confirm_input"),
+                    placeholder = { Text(stringResource(R.string.delete_goal_confirm_placeholder)) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = NavyDark.copy(alpha = 0.1f)
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                val canDelete = confirmDeleteNameInput.trim() == goal.name.trim()
+
+                Button(
+                    onClick = {
+                        viewModel.deleteGoal(goal.id)
+                        com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_goal_deleted), Toast.LENGTH_SHORT)
+                        showDeleteGoalSheet = false
+                        confirmDeleteNameInput = ""
+                        onBack()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("confirm_delete_goal_button"),
+                    enabled = canDelete,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFF4D4D),
+                        disabledContainerColor = Color(0xFFFF4D4D).copy(alpha = 0.3f)
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete_button),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
 }
 
 fun LazyListScope.overviewContent(
@@ -418,58 +569,99 @@ fun LazyListScope.overviewContent(
     currencySymbol: String = "$"
 ) {
     item {
-        MetadataCard(label = stringResource(R.string.established_date_label), value = establishedDate, icon = Icons.Default.Info)
-        Spacer(modifier = Modifier.height(12.dp))
-    }
-    item {
-        MetadataCard(label = stringResource(R.string.days_since_start_label), value = stringResource(R.string.days_count, daysRunning), icon = Icons.Default.Timeline)
-        Spacer(modifier = Modifier.height(12.dp))
-    }
-    item {
-        MetadataCard(label = stringResource(R.string.avg_daily_saving_label), value = if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.2f", avgDaily)}", icon = Icons.AutoMirrored.Filled.TrendingUp)
-        Spacer(modifier = Modifier.height(12.dp))
-    }
-    item {
-        MetadataCard(
-            label = stringResource(R.string.est_completion_date_label), 
-            value = if (isPrivacyMode) "••••••" else if (savedAmount >= goal.targetAmount && goal.targetAmount > 0) stringResource(R.string.goal_reached_success) else estCompletionDate, 
-            icon = Icons.Default.CheckCircle,
-            valueColor = if (!isPrivacyMode && savedAmount >= goal.targetAmount && goal.targetAmount > 0) PinkAccent else NavyDark
-        )
+        val isGoalReached = savedAmount >= goal.targetAmount && goal.targetAmount > 0
+        val avgDailyValue = if (isPrivacyMode) {
+            "$currencySymbol••••••"
+        } else {
+            "$currencySymbol${String.format(Locale.getDefault(), "%.2f", avgDaily)}"
+        }
+        val estCompletionValue = when {
+            isPrivacyMode -> "••••••"
+            isGoalReached -> stringResource(R.string.goal_reached_success)
+            else -> estCompletionDate
+        }
+        val estCompletionColor = if (!isPrivacyMode && isGoalReached) PinkAccent else Color(0xFF111827)
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 8.dp)
+                .testTag("goal_overview_info_card"),
+            shape = RoundedCornerShape(20.dp),
+            color = Color(0xFFF7F9FC)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                GoalOverviewInfoRow(
+                    label = stringResource(R.string.established_date_label),
+                    value = establishedDate
+                )
+                HorizontalDivider(
+                    color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                    thickness = 1.dp
+                )
+                GoalOverviewInfoRow(
+                    label = stringResource(R.string.days_since_start_label),
+                    value = stringResource(R.string.days_count, daysRunning)
+                )
+                HorizontalDivider(
+                    color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                    thickness = 1.dp
+                )
+                GoalOverviewInfoRow(
+                    label = stringResource(R.string.avg_daily_saving_label),
+                    value = avgDailyValue
+                )
+                HorizontalDivider(
+                    color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                    thickness = 1.dp
+                )
+                GoalOverviewInfoRow(
+                    label = stringResource(R.string.est_completion_date_label),
+                    value = estCompletionValue,
+                    valueColor = estCompletionColor
+                )
+            }
+        }
     }
 }
 
 @Composable
-fun MetadataCard(
+private fun GoalOverviewInfoRow(
     label: String,
     value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    valueColor: androidx.compose.ui.graphics.Color = NavyDark
+    valueColor: Color = Color(0xFF111827)
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-        shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 15.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextLight, letterSpacing = 1.sp)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = valueColor)
-            }
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(androidx.compose.ui.graphics.Color(0xFFF1F5F9), androidx.compose.foundation.shape.CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = NavyDark, modifier = Modifier.size(16.dp))
-            }
-        }
+        Text(
+            text = label,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Normal,
+            color = Color(0xFF64748B),
+            lineHeight = 19.sp,
+            modifier = Modifier
+                .weight(0.46f)
+                .padding(end = 12.dp)
+        )
+        Text(
+            text = value,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.54f)
+        )
     }
 }
 

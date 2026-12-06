@@ -1,7 +1,9 @@
 package com.oryno.piggy_ledger.ui
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -715,53 +717,122 @@ fun AuthScreen(
 
                         Spacer(modifier = Modifier.height(28.dp))
 
-                        // Resend Button with Timer
-                        TextButton(
-                            onClick = {
-                                if (resendTimer == 0) {
-                                    isLoading = true
-                                    scope.launch {
-                                        if (activeSignUp != null) {
-                                            activeSignUp?.sendEmailCode()
-                                                ?.onSuccess {
-                                                    isLoading = false
-                                                    resendTimer = 30
-                                                    errorMessage = null
-                                                }?.onFailure {
-                                                    isLoading = false
-                                                    errorMessage = context.getString(R.string.auth_otp_error_resend, getClerkErrorMessage(context, it))
+                        // 50% / 50% Minimalist Action Row: Resend Code & Open Gmail
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_otp_actions_row"),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = {
+                                    if (resendTimer == 0 && !isLoading) {
+                                        isLoading = true
+                                        scope.launch {
+                                            if (activeSignUp != null) {
+                                                activeSignUp?.sendEmailCode()
+                                                    ?.onSuccess {
+                                                        isLoading = false
+                                                        resendTimer = 30
+                                                        errorMessage = null
+                                                    }?.onFailure {
+                                                        isLoading = false
+                                                        errorMessage = context.getString(R.string.auth_otp_error_resend, getClerkErrorMessage(context, it))
+                                                    }
+                                            } else if (activeSignIn != null) {
+                                                val targetEmail = suEmail.trim().ifBlank { siEmail.trim() }.ifBlank { activeSignIn?.identifier ?: "" }
+                                                activeSignIn?.sendCode {
+                                                    email = targetEmail
                                                 }
-                                        } else if (activeSignIn != null) {
-                                            val targetEmail = suEmail.trim().ifBlank { siEmail.trim() }.ifBlank { activeSignIn?.identifier ?: "" }
-                                            activeSignIn?.sendCode {
-                                                email = targetEmail
+                                                    ?.onSuccess {
+                                                        isLoading = false
+                                                        resendTimer = 30
+                                                        errorMessage = null
+                                                    }?.onFailure {
+                                                        isLoading = false
+                                                        errorMessage = context.getString(R.string.auth_otp_error_resend, getClerkErrorMessage(context, it))
+                                                    }
                                             }
-                                                ?.onSuccess {
-                                                    isLoading = false
-                                                    resendTimer = 30
-                                                    errorMessage = null
-                                                }?.onFailure {
-                                                    isLoading = false
-                                                    errorMessage = context.getString(R.string.auth_otp_error_resend, getClerkErrorMessage(context, it))
-                                                }
                                         }
                                     }
+                                },
+                                enabled = resendTimer == 0 && !isLoading,
+                                shape = RoundedCornerShape(100.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (resendTimer == 0) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("auth_otp_resend_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (resendTimer > 0) Icons.Default.HourglassEmpty else Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        tint = if (resendTimer > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (resendTimer > 0) stringResource(R.string.auth_otp_resend_timer, resendTimer) else stringResource(R.string.auth_otp_resend),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (resendTimer > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            },
-                            enabled = resendTimer == 0 && !isLoading
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    if (resendTimer > 0) Icons.Default.HourglassEmpty else Icons.Default.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (resendTimer > 0) stringResource(R.string.auth_otp_resend_timer, resendTimer) else stringResource(R.string.auth_otp_resend),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (resendTimer > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
-                                )
+                            }
+
+                            Surface(
+                                onClick = { openGmailApp(context) },
+                                shape = RoundedCornerShape(100.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("auth_otp_open_gmail_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_gmail_logo),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Text(
+                                        text = stringResource(R.string.auth_otp_open_gmail),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
 
@@ -1446,3 +1517,28 @@ private fun getClerkErrorMessage(err: Any?): String {
     }
     return err?.toString() ?: "Authentication error"
 }
+
+private fun openGmailApp(context: Context) {
+    val pm = context.packageManager
+    val gmailIntent = pm.getLaunchIntentForPackage("com.google.android.gm")?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (gmailIntent != null) {
+        val launched = runCatching { context.startActivity(gmailIntent) }.isSuccess
+        if (launched) return
+    }
+    val emailAppIntent = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_APP_EMAIL)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching {
+        context.startActivity(emailAppIntent)
+    }.onFailure {
+        Toast.makeText(
+            context,
+            context.getString(R.string.auth_otp_gmail_not_found),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+

@@ -182,7 +182,10 @@ import androidx.compose.material.icons.filled.Tag
 
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.activity.compose.BackHandler
 import android.os.Build
 
@@ -256,6 +259,7 @@ fun SettingsScreen(
                     settingsMode != SettingsMode.RATING &&
                     settingsMode != SettingsMode.BIOMETRIC_LOCK &&
                     settingsMode != SettingsMode.LOCK_TIMEOUT &&
+                    settingsMode != SettingsMode.SCREEN_PROTECTION &&
                     settingsMode != SettingsMode.APP_LOGOS
                 ) Modifier.padding(horizontal = 24.dp) else Modifier
             )
@@ -267,6 +271,7 @@ fun SettingsScreen(
             settingsMode != SettingsMode.RATING &&
             settingsMode != SettingsMode.BIOMETRIC_LOCK &&
             settingsMode != SettingsMode.LOCK_TIMEOUT &&
+            settingsMode != SettingsMode.SCREEN_PROTECTION &&
             settingsMode != SettingsMode.APP_LOGOS
         ) {
             Spacer(modifier = Modifier.height(24.dp))
@@ -539,6 +544,14 @@ fun DetailSettingsView(
         return
     }
 
+    if (mode == SettingsMode.SCREEN_PROTECTION) {
+        ScreenProtectionSetupScreen(
+            viewModel = viewModel,
+            onBack = onBack
+        )
+        return
+    }
+
     if (mode == SettingsMode.APP_LOGOS) {
         AppLogosScreen(
             viewModel = viewModel,
@@ -716,11 +729,12 @@ fun SecuritySettingsView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Screen Timeout Card -> Opens dedicated timeout page
+        // Lock Timeout Card -> Opens dedicated timeout page
         SecurityClickItem(
             title = stringResource(R.string.lock_timeout),
             description = stringResource(R.string.lock_timeout_desc),
             value = formatTimeout(lockTimeout),
+            icon = Icons.Outlined.Schedule,
             onClick = { onNavigate(SettingsMode.LOCK_TIMEOUT) },
             modifier = Modifier.testTag("security_lock_timeout_card")
         )
@@ -732,57 +746,22 @@ fun SecuritySettingsView(
             value = stringResource(
                 if (isBiometricEnabled) R.string.security_status_enabled else R.string.security_status_disabled
             ),
+            icon = Icons.Default.Fingerprint,
             onClick = { onNavigate(SettingsMode.BIOMETRIC_LOCK) },
             modifier = Modifier.testTag("security_biometric_lock_card")
         )
 
-        // Screenshot Protection
-        SecurityToggleItem(
+        // Screen Protection Card -> Opens dedicated screen protection page
+        SecurityClickItem(
             title = stringResource(R.string.screenshot_protection),
             description = stringResource(R.string.screenshot_protection_desc),
-            checked = isScreenshotProtected,
-            onCheckedChange = { viewModel.setScreenshotProtectionEnabled(it) }
+            value = stringResource(
+                if (isScreenshotProtected) R.string.security_status_enabled else R.string.security_status_disabled
+            ),
+            icon = Icons.Outlined.VisibilityOff,
+            onClick = { onNavigate(SettingsMode.SCREEN_PROTECTION) },
+            modifier = Modifier.testTag("security_screen_protection_card")
         )
-    }
-}
-
-@Composable
-fun SecurityToggleItem(
-    title: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = description, fontSize = 12.sp, color = TextLight, lineHeight = 16.sp)
-            }
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = PinkPrimary,
-                    uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = Color(0xFFCBD5E1),
-                    uncheckedBorderColor = Color.Transparent
-                )
-            )
-        }
     }
 }
 
@@ -791,38 +770,68 @@ fun SecurityClickItem(
     title: String,
     description: String,
     value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 64.dp)
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFAFBFC)),
+        border = BorderStroke(1.dp, Color(0xFFEAEFF5))
     ) {
         Row(
             modifier = Modifier
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
                 .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = description, fontSize = 12.sp, color = TextLight, lineHeight = 16.sp)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(Color(0xFFF2F4F7), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color(0xFF0F172A),
+                    modifier = Modifier.size(21.dp)
+                )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F172A)
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = description,
+                    fontSize = 13.sp,
+                    color = Color(0xFF64748B),
+                    lineHeight = 18.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = PinkPrimary)
+                Text(
+                    text = value,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFE11D48)
+                )
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = TextLight,
+                    tint = Color(0xFF94A3B8),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -832,18 +841,20 @@ fun SecurityClickItem(
 
 @Composable
 fun formatTimeout(seconds: Long): String {
-    if (seconds == 0L) return stringResource(R.string.instant)
+    if (seconds == 0L) return stringResource(R.string.timeout_immediately)
     val hours = seconds / 3600
     val minutes = (seconds % 3600) / 60
+    val remSeconds = seconds % 60
     return when {
-        hours > 0 && minutes > 0 -> "$hours h $minutes min"
+        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
         hours > 0 -> if (hours == 1L) stringResource(R.string.hour_1) else "$hours h"
-        minutes == 1L -> stringResource(R.string.minutes_1)
-        minutes == 2L -> stringResource(R.string.minutes_2)
-        minutes == 3L -> stringResource(R.string.minutes_3)
-        minutes == 5L -> stringResource(R.string.minutes_5)
-        minutes == 10L -> stringResource(R.string.minutes_10)
-        minutes == 30L -> stringResource(R.string.minutes_30)
+        minutes == 1L && remSeconds == 0L -> stringResource(R.string.minutes_1)
+        minutes == 2L && remSeconds == 0L -> stringResource(R.string.minutes_2)
+        minutes == 3L && remSeconds == 0L -> stringResource(R.string.minutes_3)
+        minutes == 5L && remSeconds == 0L -> stringResource(R.string.minutes_5)
+        minutes == 10L && remSeconds == 0L -> stringResource(R.string.minutes_10)
+        minutes == 15L && remSeconds == 0L -> stringResource(R.string.minutes_15)
+        minutes == 30L && remSeconds == 0L -> stringResource(R.string.minutes_30)
         minutes > 0 -> "$minutes min"
         else -> "$seconds s"
     }

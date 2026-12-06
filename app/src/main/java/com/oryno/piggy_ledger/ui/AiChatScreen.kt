@@ -23,12 +23,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,12 +48,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import com.oryno.piggy_ledger.ai.NativeTtsManager
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -60,12 +65,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -76,6 +83,8 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.ui.text.style.TextDecoration
+import com.oryno.piggy_ledger.ui.loans.ProfileAvatarCircle
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import androidx.compose.material3.*
@@ -86,7 +95,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
@@ -131,12 +139,19 @@ import com.oryno.piggy_ledger.ai.ToolStepRecord
 import com.oryno.piggy_ledger.ai.UiBlock
 import com.oryno.piggy_ledger.data.AiChatMessage
 import com.oryno.piggy_ledger.data.AiConversation
+import com.oryno.piggy_ledger.ui.chat.AccountLeaderboardCard
+import com.oryno.piggy_ledger.ui.chat.GoalHivesCard
+import com.oryno.piggy_ledger.ui.chat.InsightsChartCard
+import com.oryno.piggy_ledger.ui.chat.LoanContactsCard
+import com.oryno.piggy_ledger.ui.chat.ScenarioForecastCard
+import com.oryno.piggy_ledger.ui.chat.StreakCalendarCard
+import com.oryno.piggy_ledger.ui.chat.StreakHeroCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-// Dot-inspired Editorial Warm Canvas with Cool Blue Top Fade & Blush Pink Active Glow
+// Dot-inspired Editorial Warm Canvas with Soft Pink Atmospheric Mist & Translucent Frosted Composer
 private val AiLightBackground = Color(0xFFFAF8F6)
 private val AiLightSurface = Color(0xFFF5F3EF)
 private val AiLightPillBackground = Color(0xFFDADADA)
@@ -145,7 +160,8 @@ private val AiUserBubbleColor = Color(0xFFFFFFFF)
 private val AiUserBubbleTextColor = Color(0xFF1F1E1C)
 private val AiTextPrimary = Color(0xFF1F1E1C)
 private val AiTextSecondary = Color(0xFF6B6862)
-private val AiTopBlueMist = Color(0xFFEAF0FA)
+private val AiTopPinkMist = Color(0xFFFCE7F3)
+private val AiTopPinkBorder = Color(0xFFF3D5E5)
 private val AiPiggyPink = Color(0xFFF43F5E) // Piggy Ledger primary pink
 private val AiPiggyPinkDark = Color(0xFFDB2777)
 private val AiGeminiBlue = Color(0xFF1A73E8)
@@ -254,7 +270,7 @@ fun AiChatScreen(
             .fillMaxSize()
             .background(AiLightBackground)
     ) {
-        // Cool pale blue top header backdrop blending down seamlessly
+        // Soft pink top header backdrop blending down seamlessly
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -263,8 +279,8 @@ fun AiChatScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            AiTopBlueMist,
-                            AiTopBlueMist.copy(alpha = 0.72f),
+                            AiTopPinkMist,
+                            AiTopPinkMist.copy(alpha = 0.72f),
                             AiLightBackground.copy(alpha = 0f)
                         )
                     )
@@ -304,7 +320,7 @@ fun AiChatScreen(
                             Surface(
                                 color = Color.White.copy(alpha = 0.76f),
                                 shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, Color(0xFFDCE3EE))
+                                border = BorderStroke(1.dp, AiTopPinkBorder)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -323,7 +339,7 @@ fun AiChatScreen(
                             Surface(
                                 color = if (aiMessagesCount >= 3) Color(0xFFFEE2E2) else Color.White.copy(alpha = 0.76f),
                                 shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, if (aiMessagesCount >= 3) Color(0xFFFCA5A5) else Color(0xFFDCE3EE)),
+                                border = BorderStroke(1.dp, if (aiMessagesCount >= 3) Color(0xFFFCA5A5) else AiTopPinkBorder),
                                 modifier = Modifier.clickable { onNavigateToPaywall() }
                             ) {
                                 Row(
@@ -346,7 +362,7 @@ fun AiChatScreen(
                                 onClick = { showHistoryScreen = true },
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.78f),
-                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                                border = BorderStroke(1.dp, AiTopPinkBorder),
                                 modifier = Modifier
                                     .size(48.dp)
                                     .padding(3.dp)
@@ -384,7 +400,7 @@ fun AiChatScreen(
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
                                 color = Color.White.copy(alpha = 0.78f),
-                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                                border = BorderStroke(1.dp, AiTopPinkBorder),
                                 modifier = Modifier.height(44.dp)
                             ) {
                                 Row(
@@ -460,7 +476,7 @@ fun AiChatScreen(
                                 .fillMaxSize()
                                 .padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
-                            contentPadding = PaddingValues(top = 24.dp, bottom = 76.dp)
+                            contentPadding = PaddingValues(top = 16.dp, bottom = 76.dp)
                         ) {
                             itemsIndexed(
                                 items = chatHistory,
@@ -506,24 +522,23 @@ fun AiChatScreen(
                             }
                         }
 
-                        // Cool pale-blue fade mist over the top scrolled edge
+                        // Subtle pink mist feather at the very top edge without obscuring scrolled messages
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(54.dp)
+                                .height(20.dp)
                                 .align(Alignment.TopCenter)
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            AiTopBlueMist.copy(alpha = 0.94f),
-                                            AiTopBlueMist.copy(alpha = 0.52f),
+                                            AiTopPinkMist.copy(alpha = 0.42f),
                                             Color.Transparent
                                         )
                                     )
                                 )
                         )
 
-                        // Centered floating Scroll-to-Bottom button when scrolled up
+                        // Centered floating Scroll-to-Bottom button positioned cleanly above the bottom composer
                         androidx.compose.animation.AnimatedVisibility(
                             visible = showScrollToBottom && isConversationActive,
                             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
@@ -542,9 +557,9 @@ fun AiChatScreen(
                                     }
                                 },
                                 shape = CircleShape,
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFE5E2DC)),
-                                shadowElevation = 4.dp,
+                                color = AiPinkGlowStart.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, Color(0xFFF9A8D4).copy(alpha = 0.65f)),
+                                shadowElevation = 2.dp,
                                 modifier = Modifier
                                     .size(42.dp)
                                     .testTag("ai_scroll_to_bottom_button")
@@ -562,7 +577,7 @@ fun AiChatScreen(
                     }
                 }
 
-                // Dot-style Composer Bar: Circular Mic button on the left + Translucent Prompt Pill on the right (clean right end when empty)
+                // Translucent Frosted Composer Bar below the chat viewport
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -627,7 +642,7 @@ fun AiChatScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Standalone Left Circular Mic Button (replaces '+' button)
+                            // Standalone Left Translucent Circular Mic Button
                             Surface(
                                 onClick = {
                                     try {
@@ -642,9 +657,9 @@ fun AiChatScreen(
                                     }
                                 },
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.78f),
-                                border = BorderStroke(1.dp, Color(0xFFE6E2DC)),
-                                shadowElevation = 2.dp,
+                                color = AiPinkGlowStart.copy(alpha = 0.30f),
+                                border = BorderStroke(1.dp, Color(0xFFF9A8D4).copy(alpha = 0.50f)),
+                                shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .testTag("ai_mic_button")
@@ -659,12 +674,12 @@ fun AiChatScreen(
                                 }
                             }
 
-                            // Frosted Input Pill (right side clean when empty; only Stop or Send when active)
+                            // Translucent Frosted Input Pill (upward arrow send button when active)
                             Surface(
-                                color = Color.White.copy(alpha = 0.78f),
+                                color = AiPinkGlowStart.copy(alpha = 0.30f),
                                 shape = RoundedCornerShape(28.dp),
-                                border = BorderStroke(1.dp, Color(0xFFE6E2DC)),
-                                shadowElevation = 2.dp,
+                                border = BorderStroke(1.dp, Color(0xFFF9A8D4).copy(alpha = 0.50f)),
+                                shadowElevation = 0.dp,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Row(
@@ -752,12 +767,10 @@ fun AiChatScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                                imageVector = Icons.Default.ArrowUpward,
                                                 contentDescription = stringResource(R.string.ai_send),
                                                 tint = Color.White,
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .rotate(-45f)
+                                                modifier = Modifier.size(19.dp)
                                             )
                                         }
                                     }
@@ -1074,7 +1087,7 @@ fun ChatHistoryFullScreen(
             .fillMaxSize()
             .background(AiLightBackground)
     ) {
-        // Cool pale-blue atmospheric top backdrop
+        // Soft pink atmospheric top backdrop
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1083,8 +1096,8 @@ fun ChatHistoryFullScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            AiTopBlueMist,
-                            AiTopBlueMist.copy(alpha = 0.78f),
+                            AiTopPinkMist,
+                            AiTopPinkMist.copy(alpha = 0.78f),
                             AiLightBackground.copy(alpha = 0f)
                         )
                     )
@@ -1127,7 +1140,7 @@ fun ChatHistoryFullScreen(
                                 onClick = onClose,
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.80f),
-                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                                border = BorderStroke(1.dp, AiTopPinkBorder),
                                 modifier = Modifier
                                     .size(48.dp)
                                     .padding(3.dp)
@@ -1149,7 +1162,7 @@ fun ChatHistoryFullScreen(
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
                                 color = Color.White.copy(alpha = 0.80f),
-                                border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
+                                border = BorderStroke(1.dp, AiTopPinkBorder),
                                 modifier = Modifier.height(44.dp)
                             ) {
                                 Row(
@@ -1380,7 +1393,7 @@ fun ChatHistoryFullScreen(
                     }
                 }
 
-                // Sticky Translucent Cool-Blue Blur/Mist Backdrop + 90%-Width Search Pill
+                // Sticky Translucent Pink Blur/Mist Backdrop + 90%-Width Search Pill
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1389,9 +1402,9 @@ fun ChatHistoryFullScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    AiTopBlueMist.copy(alpha = 0.96f),
-                                    AiTopBlueMist.copy(alpha = 0.86f),
-                                    AiTopBlueMist.copy(alpha = 0.44f),
+                                    AiTopPinkMist.copy(alpha = 0.96f),
+                                    AiTopPinkMist.copy(alpha = 0.86f),
+                                    AiTopPinkMist.copy(alpha = 0.44f),
                                     Color.Transparent
                                 )
                             )
@@ -1401,9 +1414,9 @@ fun ChatHistoryFullScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(26.dp),
-                        color = Color.White.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, Color(0xFFDCE3EE)),
-                        shadowElevation = 4.dp,
+                        color = AiPinkGlowStart.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, AiTopPinkBorder),
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth(0.90f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -2447,6 +2460,13 @@ data class CategoryPillData(
     @StringRes val query: Int
 )
 
+data class WhatIfScenarioPreset(
+    val icon: String,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
+    @StringRes val queryRes: Int
+)
+
 @Composable
 fun EmptyChatState(
     userName: String = "",
@@ -2459,16 +2479,15 @@ fun EmptyChatState(
         visible = true
     }
 
-    // We need to fetch strings inside the composable, not remember block for resources
     val dayOfYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) }
     val templates = listOf(
-        Pair(R.string.ai_phrase_mic_yours, ""),
-        Pair(R.string.ai_phrase_up_to_you, ""),
+        Pair(R.string.ai_phrase_mic_yours, "."),
+        Pair(R.string.ai_phrase_up_to_you, "."),
         Pair(R.string.ai_phrase_grow_wealth, "?"),
         Pair(R.string.ai_phrase_master_numbers, "?"),
         Pair(R.string.ai_phrase_financial_mind, "?"),
-        Pair(R.string.ai_phrase_optimize_spending, ""),
-        Pair(R.string.ai_phrase_money_copilot, "")
+        Pair(R.string.ai_phrase_optimize_spending, "."),
+        Pair(R.string.ai_phrase_money_copilot, ".")
     )
     val selectedTemplate = templates[dayOfYear % templates.size]
     val phrasePrefix = stringResource(selectedTemplate.first)
@@ -2490,6 +2509,18 @@ fun EmptyChatState(
         }
     }
 
+    val quoteResIds = remember {
+        listOf(R.string.ai_quote_1, R.string.ai_quote_2, R.string.ai_quote_3)
+    }
+    var quoteIndex by remember { mutableIntStateOf(dayOfYear % quoteResIds.size) }
+
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(6500L)
+            quoteIndex = (quoteIndex + 1) % quoteResIds.size
+        }
+    }
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(600)) + slideInVertically(tween(600)) { it / 4 },
@@ -2498,7 +2529,8 @@ fun EmptyChatState(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -2507,28 +2539,61 @@ fun EmptyChatState(
                 painter = painterResource(id = R.drawable.img_app_logo),
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier
-                    .size(80.dp)
+                    .size(74.dp)
                     .clip(RoundedCornerShape(20.dp)),
                 contentScale = ContentScale.Fit
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Rotating catchy daily phrase with highlighted pink username
+            // Rotating catchy daily phrase with highlighted pink username and ?/. suffix
             Text(
                 text = annotatedPhrase,
                 color = AiTextPrimary,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 24.dp)
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .testTag("ai_welcome_headline")
             )
 
-            if (!isLimitReached) {
-                Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-                // Row 1 Infinite Looping Slider in Light Theme
+            // Inspirational Quotes Strip
+            AnimatedContent(
+                targetState = quoteIndex,
+                transitionSpec = {
+                    (fadeIn(tween(450)) + slideInVertically { it / 4 }) togetherWith
+                        (fadeOut(tween(300)) + slideOutVertically { -it / 4 })
+                },
+                label = "InspirationalQuote"
+            ) { activeIdx ->
+                Surface(
+                    onClick = { quoteIndex = (quoteIndex + 1) % quoteResIds.size },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFF6F3EE),
+                    border = BorderStroke(1.dp, AiLightBorder),
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .testTag("ai_inspirational_quote")
+                ) {
+                    Text(
+                        text = stringResource(quoteResIds[activeIdx]),
+                        color = AiTextSecondary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            if (!isLimitReached) {
+                Spacer(modifier = Modifier.height(22.dp))
+
+                // Row 1 Infinite Looping Slider
                 val row1Pills = remember {
                     listOf(
                         CategoryPillData("🎯", R.string.ai_sugg_savings, R.string.ai_query_savings),
@@ -2539,31 +2604,108 @@ fun EmptyChatState(
                 }
                 InfinitePillRow(pills = row1Pills, initialOffset = 1000, scrollSpeed = 0.9f, onSuggestionClick = onSuggestionClick)
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Row 2 Infinite Looping Slider in Light Theme
+                // Row 2 Infinite Looping Slider
                 val row2Pills = remember {
                     listOf(
                         CategoryPillData("⚡", R.string.ai_sugg_optimize, R.string.ai_query_optimize),
                         CategoryPillData("📊", R.string.ai_sugg_forecast, R.string.ai_query_forecast),
                         CategoryPillData("💳", R.string.ai_sugg_loans, R.string.ai_query_loans),
-                        CategoryPillData("🏷️", R.string.ai_sugg_top_category, R.string.ai_query_top_category)
+                        CategoryPillData("✨", R.string.ai_sugg_streaks, R.string.ai_query_streaks),
+                        CategoryPillData("🏦", R.string.ai_sugg_balances, R.string.ai_query_balances)
                     )
                 }
                 InfinitePillRow(pills = row2Pills, initialOffset = 3000, scrollSpeed = 0.7f, onSuggestionClick = onSuggestionClick)
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                // Row 3 Infinite Looping Slider in Light Theme
-                val row3Pills = remember {
-                    listOf(
-                        CategoryPillData("📱", R.string.ai_sugg_pending_sms, R.string.ai_query_pending_sms),
-                        CategoryPillData("💰", R.string.ai_sugg_balances, R.string.ai_query_balances),
-                        CategoryPillData("✨", R.string.ai_sugg_streaks, R.string.ai_query_streaks),
-                        CategoryPillData("🏦", R.string.ai_sugg_liquidity, R.string.ai_query_liquidity)
+                // Row 3 (Distinct Editorial Cards): "WHAT WOULD HAPPEN IF…" Stress-Test & Scenario Row
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_what_if_row_section")
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_what_if_section_title),
+                        color = AiPiggyPinkDark,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val scenarios = remember {
+                        listOf(
+                            WhatIfScenarioPreset("🛡️", R.string.ai_whatif_layoff_title, R.string.ai_whatif_layoff_sub, R.string.ai_whatif_layoff_query),
+                            WhatIfScenarioPreset("⏳", R.string.ai_whatif_loan_title, R.string.ai_whatif_loan_sub, R.string.ai_whatif_loan_query),
+                            WhatIfScenarioPreset("✂️", R.string.ai_whatif_cut_title, R.string.ai_whatif_cut_sub, R.string.ai_whatif_cut_query),
+                            WhatIfScenarioPreset("🔥", R.string.ai_whatif_streak_title, R.string.ai_whatif_streak_sub, R.string.ai_whatif_streak_query)
+                        )
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        itemsIndexed(scenarios) { idx, item ->
+                            val titleTxt = stringResource(item.titleRes)
+                            val subTxt = stringResource(item.subtitleRes)
+                            val queryTxt = stringResource(item.queryRes)
+                            Surface(
+                                onClick = { onSuggestionClick(queryTxt) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
+                                modifier = Modifier
+                                    .width(166.dp)
+                                    .defaultMinSize(minHeight = 78.dp)
+                                    .testTag("ai_what_if_card_$idx")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color(0xFFFFF5F7),
+                                                    Color(0xFFF5F3FF)
+                                                )
+                                            )
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(text = item.icon, fontSize = 14.sp)
+                                            Text(
+                                                text = titleTxt,
+                                                color = AiTextPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = subTxt,
+                                            color = AiTextSecondary,
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                InfinitePillRow(pills = row3Pills, initialOffset = 5000, scrollSpeed = 1.0f, onSuggestionClick = onSuggestionClick)
             }
         }
     }
@@ -2904,6 +3046,14 @@ fun ChatMessageItem(
                                 )
                                 is UiBlock.HighlightTextBlock -> HighlightedText(block)
                                 is UiBlock.GroupBlock -> GroupBlockRenderer(block)
+                                is UiBlock.TransactionsTableBlock -> TransactionsTableCard(block)
+                                is UiBlock.LoanContactsBlock -> LoanContactsCard(block)
+                                is UiBlock.GoalHivesBlock -> GoalHivesCard(block)
+                                is UiBlock.InsightsChartBlock -> InsightsChartCard(block)
+                                is UiBlock.AccountLeaderboardBlock -> AccountLeaderboardCard(block)
+                                is UiBlock.ScenarioForecastBlock -> ScenarioForecastCard(block)
+                                is UiBlock.StreakHeroBlock -> StreakHeroCard(block)
+                                is UiBlock.StreakCalendarBlock -> StreakCalendarCard(block)
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                         }
@@ -3427,70 +3577,327 @@ fun StandardQuoteBlock(quoteText: String) {
 
 @Composable
 fun RenderMarkdownTable(headers: List<String>, rows: List<List<String>>) {
+    SwipeableLedgerTable(
+        title = null,
+        headers = headers,
+        rows = rows,
+        expenseRows = null
+    )
+}
+
+@Composable
+fun TransactionsTableCard(block: UiBlock.TransactionsTableBlock) {
+    val defaultHeaders = listOf(
+        stringResource(R.string.ai_table_col_amount),
+        stringResource(R.string.ai_table_col_account),
+        stringResource(R.string.ai_table_col_category),
+        stringResource(R.string.ai_table_col_date)
+    )
+    val resolvedHeaders = if (block.headers.size >= 4) block.headers else defaultHeaders
+    val tableRows = remember(block.rows) {
+        block.rows.map { row ->
+            listOf(row.amount, row.account, row.category, row.date)
+        }
+    }
+    val expenseFlags = remember(block.rows) {
+        block.rows.map { it.isExpense }
+    }
+    SwipeableLedgerTable(
+        title = block.title.ifBlank { stringResource(R.string.ai_table_ledger_title) },
+        headers = resolvedHeaders,
+        rows = tableRows,
+        expenseRows = expenseFlags
+    )
+}
+
+@Composable
+fun SwipeableLedgerTable(
+    title: String?,
+    headers: List<String>,
+    rows: List<List<String>>,
+    expenseRows: List<Boolean>? = null
+) {
+    if (headers.isEmpty()) return
+
+    val hScrollState = rememberScrollState()
+    val pageSize = 6
+    var currentPage by remember(rows) { mutableIntStateOf(0) }
+    var showAllRows by remember(rows) { mutableStateOf(false) }
+
+    val totalPages = ((rows.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+    val safePage = currentPage.coerceIn(0, totalPages - 1)
+    val displayedIndices = remember(rows, safePage, showAllRows) {
+        if (showAllRows || rows.size <= pageSize) {
+            rows.indices.toList()
+        } else {
+            val from = safePage * pageSize
+            val to = minOf(from + pageSize, rows.size)
+            (from until to).toList()
+        }
+    }
+
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(16.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+        border = BorderStroke(1.dp, AiLightBorder),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
+            .testTag("ai_swipeable_table")
     ) {
         Column {
-            // Header Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFFF3F4F6))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                headers.forEach { headerText ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 2.dp)
-                    ) {
-                        Text(
-                            text = parseAnnotatedString(headerText),
-                            color = AiTextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-            
-            HorizontalDivider(color = Color(0xFFE5E7EB), thickness = 1.dp)
-            
-            // Data Rows
-            rows.forEachIndexed { index, rowCells ->
-                val bg = if (index % 2 == 0) Color.White else Color(0xFFFAFAFA)
+            // Top bar: Optional title + entries count + horizontal swipe affordance
+            val showTopBar = !title.isNullOrBlank() || rows.size > 1 || headers.size >= 3
+            if (showTopBar) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(bg)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .background(Color(0xFFF6F4F0))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    headers.indices.forEach { colIndex ->
-                        val cellText = rowCells.getOrNull(colIndex) ?: ""
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 2.dp)
-                        ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (!title.isNullOrBlank()) {
                             Text(
-                                text = parseAnnotatedString(cellText),
+                                text = title,
                                 color = AiTextPrimary,
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        if (rows.isNotEmpty()) {
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, AiLightBorder)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ai_table_entries_count, rows.size),
+                                    color = AiTextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (hScrollState.maxValue > 0) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, AiLightBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = AiGeminiBlue,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.ai_table_swipe_hint),
+                                    color = AiGeminiBlue,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
-                if (index < rows.size - 1) {
-                    HorizontalDivider(color = Color(0xFFF3F4F6), thickness = 1.dp)
+                HorizontalDivider(color = AiLightBorder, thickness = 1.dp)
+            }
+
+            // Horizontally swipeable table body
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val containerWidth = maxWidth
+                val baseWidths = remember(headers) {
+                    headers.mapIndexed { idx, header ->
+                        val h = header.lowercase()
+                        when {
+                            h.contains("amount") || h.contains("مبلغ") || h.contains("قيمة") || idx == 0 -> 118.dp
+                            h.contains("date") || h.contains("تاريخ") -> 114.dp
+                            h.contains("account") || h.contains("حساب") || h.contains("محفظة") -> 132.dp
+                            h.contains("category") || h.contains("فئة") || h.contains("تصنيف") || h.contains("تفاصيل") -> 154.dp
+                            else -> 128.dp
+                        }
+                    }
+                }
+                val totalDesiredWidth = baseWidths.fold(0.dp) { acc, w -> acc + w }
+                val columnWidths = if (totalDesiredWidth < containerWidth && headers.isNotEmpty()) {
+                    val extraPerCol = (containerWidth - totalDesiredWidth) / headers.size
+                    baseWidths.map { it + extraPerCol }
+                } else {
+                    baseWidths
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(hScrollState)
+                ) {
+                    // Column Headers
+                    Row(
+                        modifier = Modifier
+                            .background(Color(0xFFFAF9F6))
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        headers.forEachIndexed { colIndex, headerText ->
+                            Box(
+                                modifier = Modifier
+                                    .width(columnWidths.getOrElse(colIndex) { 124.dp })
+                                    .padding(horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = parseAnnotatedString(headerText),
+                                    color = AiTextSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = AiLightBorder, thickness = 1.dp)
+
+                    // Paginated Data Rows
+                    displayedIndices.forEachIndexed { visibleIdx, rowIndex ->
+                        val rowCells = rows[rowIndex]
+                        val bg = if (visibleIdx % 2 == 0) Color.White else Color(0xFFFCFBFA)
+                        val isRowExpense = expenseRows?.getOrNull(rowIndex)
+
+                        Row(
+                            modifier = Modifier
+                                .background(bg)
+                                .padding(horizontal = 8.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            headers.indices.forEach { colIndex ->
+                                val cellText = rowCells.getOrNull(colIndex).orEmpty()
+                                val trimmedCell = cellText.trim()
+                                val looksNegative = isRowExpense == true && colIndex == 0 ||
+                                    (trimmedCell.startsWith("-") && trimmedCell.length > 1)
+                                val looksPositive = isRowExpense == false && colIndex == 0 ||
+                                    (trimmedCell.startsWith("+") && trimmedCell.length > 1)
+
+                                val cellColor = when {
+                                    looksNegative -> Color(0xFFE11D48)
+                                    looksPositive -> Color(0xFF059E63)
+                                    colIndex == 0 -> AiTextPrimary
+                                    colIndex == headers.lastIndex -> AiTextSecondary
+                                    else -> AiTextPrimary
+                                }
+                                val cellWeight = when {
+                                    looksNegative || looksPositive || colIndex == 0 -> FontWeight.Bold
+                                    else -> FontWeight.Medium
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(columnWidths.getOrElse(colIndex) { 124.dp })
+                                        .padding(horizontal = 8.dp)
+                                ) {
+                                    Text(
+                                        text = parseAnnotatedString(cellText),
+                                        color = cellColor,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = cellWeight,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (visibleIdx < displayedIndices.lastIndex) {
+                            HorizontalDivider(color = Color(0xFFF3F1EC), thickness = 1.dp)
+                        }
+                    }
+                }
+            }
+
+            // Pagination footer when table exceeds one page
+            if (rows.size > pageSize) {
+                HorizontalDivider(color = AiLightBorder, thickness = 1.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFFAF9F6))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!showAllRows) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { if (safePage > 0) currentPage = safePage - 1 },
+                                enabled = safePage > 0,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = stringResource(R.string.auth_back),
+                                    tint = if (safePage > 0) AiTextPrimary else Color(0xFFCBD5E1)
+                                )
+                            }
+                            Text(
+                                text = "${safePage + 1} / $totalPages",
+                                color = AiTextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                            IconButton(
+                                onClick = { if (safePage < totalPages - 1) currentPage = safePage + 1 },
+                                enabled = safePage < totalPages - 1,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = stringResource(R.string.auth_btn_next),
+                                    tint = if (safePage < totalPages - 1) AiTextPrimary else Color(0xFFCBD5E1)
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    TextButton(
+                        onClick = { showAllRows = !showAllRows },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Text(
+                            text = if (showAllRows) {
+                                "${safePage + 1} / $totalPages"
+                            } else {
+                                stringResource(R.string.view_all)
+                            },
+                            color = AiGeminiBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }

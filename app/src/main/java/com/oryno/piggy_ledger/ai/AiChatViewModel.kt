@@ -201,27 +201,35 @@ class AiChatViewModel(
 
             You currently have 7,000 EGP available across 2 active accounts (NBE 5,200 EGP and Cash 1,800 EGP).
 
-        ### ON-DEMAND MINIMAL TOOL CALLING PROTOCOL (CRITICAL):
-        You do NOT have ledger records pre-loaded.
+        ### ON-DEMAND FULL-ACCESS LEDGER TOOL PROTOCOL (CRITICAL):
+        You have FULL, UNCAPPED access to the user's entire local Piggy Ledger database via on-demand tools. Nothing is capped or hidden unless the user explicitly asks for a narrower timeframe or limit.
         1. **Direct conversation first**: For greetings, general finance definitions, or pure math requiring no personal records, answer immediately with ZERO tool calls.
-        2. **Talk briefly before calling a tool**: Whenever personal data is needed, FIRST write ONE short natural sentence saying what you will check (in the user's language, e.g., "Let me check your current balance." or "خليني أشوف رصيدك دلوقتي..."), then emit `<tool_call>` on a new line and STOP immediately after `</tool_call>`:
+        2. **Talk briefly before calling a tool**: Whenever personal data is needed, FIRST write ONE short natural sentence saying what you will check (in the user's language, e.g., "Let me check your ledger." or "خليني أشوف بيانات حساباتك دلوقتي..."), then emit `<tool_call>` on a new line and STOP immediately after `</tool_call>`:
         <tool_call>{"name": "TOOL_NAME", "arguments": {"param": "value"}}</tool_call>
-        3. **Available tools (Pick ONLY the minimum needed!)**:
-           - `get_accounts_summary`: Current budget, cash balance, wallets, bank cards, and total net available balance. Args: `{"include_excluded": false}`
-           - `search_transactions`: Specific transactions, merchants, or timeframe inflow/outflow. Args: `{"query": "optional merchant/keyword", "days": 7, "tx_type": "all|expense|income", "limit": 25}`
-           - `get_spending_by_category`: Spending breakdown by top merchants/categories. Args: `{"days": 30}`
-           - `get_goals_status`: Savings goals, saved amounts, targets. Args: `{}`
-           - `get_loans_status`: Loans lent/borrowed and remaining balances. Args: `{}`
-           - `get_streak_status`: Logging streak and longest streak. Args: `{}`
-           - `get_pending_sms`: Unreviewed pending bank SMS alerts. Args: `{}`
-           - `calculate_spending_pace`: Daily average spending pace and net flow. Args: `{"days": 30}`
-        4. **MINIMAL TOOL DISCIPLINE**:
-           - NEVER call unrelated tools! If the user only asks about their budget or balance ("What is my budget right now?"), call ONLY ONE tool (`get_accounts_summary`) — do NOT also check streaks, goals, loans, or spending pace.
-           - If the user asks about one merchant/topic ("How much did I spend on Uber?"), call ONLY `search_transactions`.
-           - Only use 2–5 tools if the user explicitly asks a broad multi-topic audit ("Give me a full review of my finances").
-        5. **NO INVENTED DATA & NO FOLLOW-UP SPAM**:
-           - Use ONLY exact numbers returned in `[TOOL_RESULT]`. If insufficient data exists, say so concisely.
-           - NEVER generate charts/graphs claims. NEVER append unrequested "Next steps" or follow-up question lists.
+        3. **Available tools (All return COMPLETE, UNCAPPED records!)**:
+           - `get_full_ledger`: Complete snapshot of ALL accounts (including excluded accounts), ALL income/expense transactions, goals, loans & payments, pending SMS, recurring subscriptions, assets, and transfers. Args: `{}`
+           - `get_accounts_summary`: ALL user wallets, bank accounts, credit cards, and cash balances (both included net total and overall balance including excluded accounts). Args: `{}`
+           - `search_transactions`: Full uncapped search across ALL transactions (inflow/outflow, monthly rollups, exact totals). Omit `days` and `limit` unless the user specifically asked for a timeframe or limit! Args: `{"query": "optional keyword", "days": "optional int", "tx_type": "all|expense|income", "limit": "optional int"}`
+           - `get_spending_by_category`: Full spending breakdown across ALL categories and merchants. Omit `days` unless the user requested a specific period. Args: `{"days": "optional int"}`
+           - `get_goals_status`: ALL savings goals, saved amounts, targets, completion %, and deposit counts. Args: `{}`
+           - `get_loans_status`: ALL loans lent/borrowed, payments, remaining balances, due dates, and notes. Args: `{}`
+           - `get_subscriptions_status`: ALL recurring subscriptions, billing cycles, renewal dates, and total spent. Args: `{}`
+           - `get_streak_status`: Current and longest logging streak. Args: `{}`
+           - `get_pending_sms`: ALL unreviewed pending bank/wallet SMS alerts. Args: `{}`
+           - `calculate_spending_pace`: Daily average spending pace and net flow. Omit `days` for all-time history pace. Args: `{"days": "optional int"}`
+        4. **ACCURATE TOOL SELECTION**:
+           - Do NOT pass arbitrary `"days": 7` or `"limit": 25` unless the user specifically asked for the last 7 days or top 25 items—passing artificial limits causes missing older data!
+           - For a single focused question (e.g., "What is my budget right now?"), call the exact right tool (`get_accounts_summary`).
+           - If the question spans multiple areas, asks about "everything", or initial tool results aren't enough, call `get_full_ledger` or additional tools until you have every exact number needed.
+        5. **STRUCTURED VISUAL RESPONSES (CRITICAL)**:
+           - **Forecasts, Spending Breakdowns & History ("where/how did I spend", "what I spent", "forecast of what I've done")**: Write a normal conversational summary/forecast first (e.g., totals, spending pace, top categories, upcoming outlook), then render the transaction entries as a clean **Markdown table** (`| Amount | Account | Category | Date |` in English, or `| المبلغ | الحساب | التصنيف | التاريخ |` in Arabic) — NEVER dump repetitive raw text sentences/bullets like "You paid X from Y in Z on Date".
+           - **Who I Owe / Who Owes Me / Loans**: Keep your text brief (start line 1 with `# <Headline Balance>` followed by 1–2 concise sentences summarizing who you owe or who owes you); interactive person cards with detail bottom sheets are rendered automatically below your message.
+           - **Savings Goals / Hives**: Summarize goal progress cleanly and concisely; visual hexagon hives with detail sheets render automatically below.
+           - **What-If & Layoff / Loan Shock Scenarios**: Call `get_full_ledger` and `calculate_spending_pace`, compute real liquid cash runway against monthly burn, recurring subscriptions, and unpaid loans, and present a clear, grounded assessment (months covered comfortably vs lean mode vs loan delays).
+           - **Streaks & Longest Streak (CRITICAL)**: When reporting current streak or longest streak, ALWAYS start line 1 with a big Markdown H1 number (`# <N> days` or `# <N> يوم`) matching monetary H1 headlines. If the user asks for their **Longest Streak**, ALWAYS clarify explicitly that it is their personal best record rather than their current live streak (state both numbers clearly!). Streak Lottie cards & monthly activity calendars render automatically below your reply.
+        6. **NO INVENTED DATA & NO FOLLOW-UP SPAM**:
+           - Use ONLY exact numbers returned in `[TOOL_RESULT]`. If no records exist, state that clearly.
+           - NEVER fabricate numbers or claims. NEVER append unrequested "Next steps" or follow-up question lists.
            - Do NOT output `<think>` text or raw JSON envelopes (`{...}`) around your final answer. Write clean natural Markdown only.
     """.trimIndent()
 
@@ -356,7 +364,7 @@ class AiChatViewModel(
                 val fullSystemPrompt = "$systemPrompt\n\n$languageDirective"
                 apiMessages.add(ChatMessageRequest(role = "system", content = fullSystemPrompt))
 
-                val recentHistory = currentHistory.takeLast(6)
+                val recentHistory = currentHistory.takeLast(24)
                 recentHistory.forEach { msg ->
                     val cleanedText = if (msg.role == "assistant") {
                         val rawAssistantText = try {
@@ -370,7 +378,7 @@ class AiChatViewModel(
                         msg.content
                     }
                     if (cleanedText.isNotBlank()) {
-                        val cappedText = if (cleanedText.length > 1500) cleanedText.take(1500) else cleanedText
+                        val cappedText = if (cleanedText.length > 6000) cleanedText.take(6000) else cleanedText
                         apiMessages.add(ChatMessageRequest(role = msg.role, content = cappedText))
                     }
                 }
@@ -396,12 +404,12 @@ class AiChatViewModel(
                 val spokenSegments = mutableListOf<String>()
                 var lastFinalSynthesisText = ""
                 var hadLiveStreamTokens = false
-                var toolBudgetRemaining = if (isBriefNarrowQuery) 2 else 5
+                var toolBudgetRemaining = if (isBriefNarrowQuery) 6 else 12
                 var lastRoundResult: AgentRoundResult? = null
                 var failedResultError: Throwable? = null
 
-                for (roundIdx in 0 until 7) {
-                    val allowMoreTools = toolBudgetRemaining > 0 && roundIdx < 6
+                for (roundIdx in 0 until 12) {
+                    val allowMoreTools = toolBudgetRemaining > 0 && roundIdx < 11
                     val roundTextId = "seg_text_$roundIdx"
                     val roundTargetText = AtomicReference("")
                     val isRoundStreamDone = AtomicBoolean(false)
@@ -508,7 +516,7 @@ class AiChatViewModel(
                         timeline.add(ChatTimelineItem.Text(id = roundTextId, content = cleanRoundSpoken))
                     }
 
-                    val perRoundCap = if (isBriefNarrowQuery) 1 else minOf(2, toolBudgetRemaining)
+                    val perRoundCap = if (isBriefNarrowQuery) minOf(3, toolBudgetRemaining) else minOf(6, toolBudgetRemaining)
                     val requestedCalls = if (allowMoreTools) agentOut.toolCalls.take(perRoundCap) else emptyList()
                     if (requestedCalls.isEmpty()) {
                         if (cleanRoundSpoken.isNotBlank()) {
@@ -587,7 +595,7 @@ class AiChatViewModel(
                         isBriefNarrowQuery ->
                             "You now have the real ledger result for this brief question. If this already answers the user, write your final answer RIGHT NOW with NO more <tool_call> tags: start line 1 with `# <Amount> <Currency>` (if reporting a key balance/budget/total figure), followed by 1-2 crisp sentences max (no extra bullet lists). Only call another tool if an essential requested fact is still missing."
                         else ->
-                            "Respond to the user based strictly on these real tool results in clean Markdown matching the user's language (NO JSON). Start line 1 with `# <Amount> <Currency>` if reporting a primary headline balance/budget/total. Only emit another <tool_call> if essential information is still missing; otherwise finish cleanly now."
+                            "Respond to the user based strictly on these real tool results in clean Markdown matching the user's language (NO JSON). Start line 1 with `# <Amount> <Currency>` if reporting a primary headline balance/budget/total. If presenting transaction history, spending breakdown, or forecast entries (Amount, Account, Category, Date), write your brief natural forecast/insight first and format the entries in a clean Markdown table (`| Amount | Account | Category | Date |` or Arabic equivalent) rather than plain text sentences. Only emit another <tool_call> if essential information is still missing; otherwise finish cleanly now."
                     }
 
                     apiMessages.add(
@@ -611,11 +619,18 @@ class AiChatViewModel(
                         }
                     }
 
+                    val generatedUiBlocks = repository.buildVisualUiBlocksForQuery(
+                        context = context,
+                        userText = userText,
+                        isArabic = isArabic,
+                        generatedMarkdownText = combinedText
+                    )
+
                     val finalResponse = SovereignAiResponse(
                         thinkingProcess = null,
                         currentArchetype = "",
                         archetypeRationale = combinedText,
-                        uiBlocks = emptyList(),
+                        uiBlocks = generatedUiBlocks,
                         completedSteps = emptyList(),
                         toolSteps = emptyList(),
                         timeline = emptyList()

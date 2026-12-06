@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.*
 import kotlinx.coroutines.delay
@@ -182,25 +184,19 @@ fun AccountsScreen(
 
     val progress = if (monthlyBudget > 0) (totalSpent / monthlyBudget).toFloat().coerceIn(0f, 1f) else 0f
 
-    // New calculations for Redesigned Header
-    val lastMonthStart = remember(selectedMonth, selectedYear) {
-        Calendar.getInstance().apply {
-            set(Calendar.YEAR, selectedYear)
-            set(Calendar.MONTH, selectedMonth)
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, -1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-        }.timeInMillis
+    // Compare strictly against the immediate previous calendar month (not all prior months)
+    val (lastMonthStart, lastMonthEnd) = remember(selectedMonth, selectedYear) {
+        computePreviousMonthRange(selectedYear = selectedYear, selectedMonth = selectedMonth)
     }
-    val lastMonthEnd = monthStart
 
     val lastMonthSpent = remember(allTransactions, selectedAccountId, lastMonthStart, lastMonthEnd, excludedAccountIds) {
-        allTransactions.filter { tx ->
-            val matchesAccount = if (selectedAccountId == null) !excludedAccountIds.contains(tx.account_id) else (tx.account_id == selectedAccountId)
-            val matchesTime = tx.timestamp in lastMonthStart until lastMonthEnd
-            matchesAccount && tx.amount < 0
-        }.sumOf { -it.amount }
+        computeSpentInRange(
+            transactions = allTransactions,
+            selectedAccountId = selectedAccountId,
+            excludedAccountIds = excludedAccountIds,
+            rangeStart = lastMonthStart,
+            rangeEnd = lastMonthEnd
+        )
     }
 
     val spendingTrend = totalSpent - lastMonthSpent
@@ -294,17 +290,18 @@ fun AccountsScreen(
                         )
                         .statusBarsPadding()
                 ) {
-                    // Background Chart Visualization
+                    // Background Chart Visualization (positioned in bottom half of hero for clear visibility)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(260.dp)
+                            .height(130.dp)
                             .align(Alignment.BottomCenter)
                     ) {
                         BackgroundSpendingChart(
                             transactions = filteredTransactions,
                             monthStart = monthStart,
-                            monthEnd = monthEnd
+                            monthEnd = monthEnd,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
 
@@ -489,7 +486,7 @@ fun AccountsScreen(
                     )
                 }
 
-                // Linked Subscriptions for selected account/wallet
+                // Minimalist & Responsive Linked Subscriptions card for selected account/wallet
                 if (selectedAccountId != null && linkedSubsForAccount.isNotEmpty()) {
                     val totalSubMonthly = linkedSubsForAccount.sumOf { sub ->
                         when (sub.billingCycle.uppercase()) {
@@ -498,78 +495,160 @@ fun AccountsScreen(
                             else -> sub.amount
                         }
                     }
-                    val namesList = linkedSubsForAccount.joinToString(", ") { it.name }
+                    val namesList = linkedSubsForAccount.joinToString(" · ") { it.name }
+                    val formattedSubTotal = if (isBalanceVisible) {
+                        val currCode = selectedAccount?.currency?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
+                        stringResource(
+                            R.string.sub_monthly_estimate_format,
+                            "${String.format(Locale.getDefault(), "%,.0f", totalSubMonthly)}$currCode"
+                        )
+                    } else {
+                        stringResource(R.string.sub_monthly_estimate_format, "••••")
+                    }
+                    val fontScale = LocalDensity.current.fontScale
+
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
-                            .padding(top = 16.dp),
-                        shape = RoundedCornerShape(20.dp),
+                            .padding(top = 14.dp)
+                            .testTag("linked_subscriptions_card"),
+                        shape = RoundedCornerShape(16.dp),
                         color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        shadowElevation = 1.dp
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            val cardWidth = maxWidth
+                            val isCompact = cardWidth < 305.dp || fontScale >= 1.2f
+                            val isVeryCompact = cardWidth < 250.dp || (cardWidth < 305.dp && fontScale >= 1.3f)
+
+                            val iconBoxSize = if (isCompact) 30.dp else 34.dp
+                            val iconSize = if (isCompact) 16.dp else 18.dp
+                            val titleSize = when {
+                                isVeryCompact -> 12.sp
+                                isCompact -> 13.sp
+                                else -> 14.sp
+                            }
+                            val badgeSize = when {
+                                isVeryCompact -> 9.5.sp
+                                isCompact -> 10.sp
+                                else -> 11.sp
+                            }
+                            val subtitleSize = when {
+                                isVeryCompact -> 11.sp
+                                isCompact -> 11.5.sp
+                                else -> 12.sp
+                            }
+                            val amountSize = when {
+                                isVeryCompact -> 12.sp
+                                isCompact -> 12.5.sp
+                                else -> 13.5.sp
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(PinkPrimary.copy(alpha = 0.12f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.EventRepeat,
-                                            contentDescription = null,
-                                            tint = PinkPrimary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = stringResource(R.string.sub_linked_subscriptions_title),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NavyDark
+                                Box(
+                                    modifier = Modifier
+                                        .size(iconBoxSize)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(PinkPrimary.copy(alpha = 0.10f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EventRepeat,
+                                        contentDescription = stringResource(R.string.sub_linked_subscriptions_title),
+                                        tint = PinkPrimary,
+                                        modifier = Modifier.size(iconSize)
                                     )
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = PinkPrimary.copy(alpha = 0.1f)
+
+                                Spacer(modifier = Modifier.width(if (isCompact) 10.dp else 12.dp))
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.active_count, linkedSubsForAccount.size),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PinkPrimary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.sub_linked_subscriptions_title),
+                                            fontSize = titleSize,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NavyDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = PinkPrimary.copy(alpha = 0.10f)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.active_count, linkedSubsForAccount.size),
+                                                fontSize = badgeSize,
+                                                fontWeight = FontWeight.Bold,
+                                                color = PinkPrimary,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .widthIn(max = cardWidth * 0.36f)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+
+                                    if (isVeryCompact) {
+                                        Text(
+                                            text = formattedSubTotal,
+                                            fontSize = amountSize,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = NavyDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = namesList,
+                                            fontSize = subtitleSize,
+                                            color = TextLight,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = namesList,
+                                                fontSize = subtitleSize,
+                                                color = TextLight,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = formattedSubTotal,
+                                                fontSize = amountSize,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = NavyDark,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.sub_wallet_commits_format,
-                                    "${String.format(Locale.getDefault(), "%,.0f", totalSubMonthly)} ${selectedAccount?.currency ?: ""}",
-                                    linkedSubsForAccount.size
-                                ),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = NavyDark
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = namesList,
-                                fontSize = 12.sp,
-                                color = TextLight,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
@@ -1599,7 +1678,8 @@ private fun MorphingButton(
 private fun BackgroundSpendingChart(
     transactions: List<AccountTransaction>,
     monthStart: Long,
-    monthEnd: Long
+    monthEnd: Long,
+    modifier: Modifier = Modifier
 ) {
     val dailySpending = remember(transactions, monthStart, monthEnd) {
         val map = mutableMapOf<Int, Double>()
@@ -1631,25 +1711,25 @@ private fun BackgroundSpendingChart(
     val isRtl = layoutDirection == LayoutDirection.Rtl
 
     androidx.compose.foundation.Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(200.dp)
-            .graphicsLayer { alpha = 0.15f } // Subtly blended into background
+        modifier = modifier
+            .graphicsLayer { alpha = 0.24f } // Blended softly in bottom half of hero for comfortable visibility
     ) {
         if (dailySpending.isEmpty()) return@Canvas
         
         val maxVal = dailySpending.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
         val width = size.width
         val height = size.height
+        val bottomInset = 2.dp.toPx()
+        val usableHeight = (height - bottomInset).coerceAtLeast(1f)
         val stepX = width / (dailySpending.size - 1).coerceAtLeast(1)
         
         val path = androidx.compose.ui.graphics.Path()
         dailySpending.forEachIndexed { index, value ->
             val x = if (isRtl) width - (index * stepX) else index * stepX
-            val y = height - (value.toFloat() / maxVal.toFloat() * height * 0.8f)
+            val y = height - bottomInset - (value.toFloat() / maxVal.toFloat() * usableHeight * 0.85f)
             if (index == 0) path.moveTo(x, y) else {
                 val prevX = if (isRtl) width - ((index - 1) * stepX) else (index - 1) * stepX
-                val prevY = height - (dailySpending[index - 1].toFloat() / maxVal.toFloat() * height * 0.8f)
+                val prevY = height - bottomInset - (dailySpending[index - 1].toFloat() / maxVal.toFloat() * usableHeight * 0.85f)
                 
                 // Use cubicTo for a smoother "wave" look instead of straight lineTo
                 path.cubicTo(
@@ -1691,4 +1771,40 @@ private fun BackgroundSpendingChart(
         )
     }
 }
+
+internal fun computePreviousMonthRange(selectedYear: Int, selectedMonth: Int): Pair<Long, Long> {
+    val endCal = Calendar.getInstance().apply {
+        set(Calendar.YEAR, selectedYear)
+        set(Calendar.MONTH, selectedMonth)
+        set(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val startCal = (endCal.clone() as Calendar).apply {
+        add(Calendar.MONTH, -1)
+    }
+    return startCal.timeInMillis to endCal.timeInMillis
+}
+
+internal fun computeSpentInRange(
+    transactions: List<AccountTransaction>,
+    selectedAccountId: String?,
+    excludedAccountIds: Set<String>,
+    rangeStart: Long,
+    rangeEnd: Long
+): Double {
+    return transactions.filter { tx ->
+        if (tx.is_deleted || tx.amount >= 0) return@filter false
+        val matchesAccount = if (selectedAccountId == null) {
+            !excludedAccountIds.contains(tx.account_id)
+        } else {
+            tx.account_id == selectedAccountId
+        }
+        val matchesTime = tx.timestamp in rangeStart until rangeEnd
+        matchesAccount && matchesTime
+    }.sumOf { -it.amount }
+}
+
 

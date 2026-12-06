@@ -222,14 +222,14 @@ fun SpendingVelocityContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = if (isCompactW) 8.dp else 12.dp),
+                .padding(horizontal = if (isCompactW) 4.dp else 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top bar with Back and Share action buttons
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                    .padding(top = 8.dp, start = 8.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -302,7 +302,7 @@ fun SpendingVelocityContent(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 12.dp)
                     .testTag("velocity_headline_amount")
             )
 
@@ -315,7 +315,7 @@ fun SpendingVelocityContent(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 12.dp)
                     .testTag("velocity_headline_subtitle")
             )
 
@@ -345,7 +345,7 @@ fun SpendingVelocityContent(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .padding(bottom = if (isCompactH) 10.dp else 16.dp, start = 8.dp, end = 8.dp)
+                    .padding(bottom = if (isCompactH) 10.dp else 16.dp, start = 12.dp, end = 12.dp)
                     .testTag("velocity_footer_caption")
             )
         }
@@ -368,39 +368,46 @@ private fun PixelMatrixCumulativeChart(
         if (w <= 0f || h <= 0f) return@Canvas
 
         val cols = data.columnsCount.coerceAtLeast(1)
-        val labelHeadroom = (36f * fontScale).dp.toPx()
+        val labelHeadroom = (34f * fontScale).dp.toPx()
         val chartH = (h - labelHeadroom).coerceAtLeast(1f)
 
-        // Compute cell size by width first with crisp spacing so squares stay distinct and well-separated,
-        // and adapt rowsCount so the pixel matrix fills the available height cleanly like the reference photo.
+        // Size square pixels across the full width with tight dark grid spacing (matching reference photo)
         val rawSlotW = w / cols.toFloat()
-        val gap = (rawSlotW * 0.15f).coerceIn(1.5.dp.toPx(), 2.8.dp.toPx())
-        val rowsByHeight = ((chartH + gap) / ((rawSlotW - gap).coerceAtLeast(1f) + gap)).toInt().coerceIn(18, 34)
-        val rows = min(data.rowsCount.coerceAtLeast(18), rowsByHeight).coerceAtLeast(14)
+        val gap = (rawSlotW * 0.13f).coerceIn(1.4.dp.toPx(), 2.2.dp.toPx())
+        val cellByW = ((w - gap * (cols - 1)) / cols.toFloat()).coerceAtLeast(1f)
+        val rowsByHeight = ((chartH + gap) / (cellByW + gap)).toInt().coerceIn(18, 28)
+        val rows = min(data.rowsCount.coerceAtLeast(22), rowsByHeight).coerceAtLeast(16)
 
         val cellSize = min(
-            (w - gap * (cols - 1)) / cols.toFloat(),
+            cellByW,
             (chartH - gap * (rows - 1)) / rows.toFloat()
         ).coerceAtLeast(1f)
         val actualGridW = cols * cellSize + (cols - 1) * gap
         val originLeft = (w - actualGridW) / 2f
         val originBottom = h
-        val cornerR = (cellSize * 0.08f).coerceAtLeast(0.8.dp.toPx())
+        val cornerR = (cellSize * 0.10f).coerceAtLeast(1.dp.toPx())
 
-        // Vertical orange intensity gradient: subtly merges at row 0 and brightens toward the top
-        val bottomRustFade = Color(0xFF220E08)
-        val lowerRust = Color(0xFF6B230B)
-        val midOrange = Color(0xFFC84511)
-        val topBright = Color(0xFFFF6B2C)
+        // Warm ember-orange cumulative gradient (matching reference screenshot)
+        val emberBase = Color(0xFF6E240B)
+        val lowerOrange = Color(0xFFA63A11)
+        val midOrange = Color(0xFFD94F15)
+        val topBright = Color(0xFFFF6626)
         val peakHighlight = Color(0xFFFF451C)
 
-        // Vertical inactive benchmark gradient: invisible near row 0, gradually stepping up in luminance toward top
-        val benchBottomFade = Color(0xFF19191B)
-        val benchTopShade = Color(0xFF323237)
+        // Clearly visible charcoal-gray empty boxes for benchmark/pace silhouette
+        val bgMatte = Color(0xFF161618)
+        val benchBase = Color(0xFF2A2A2E)
+        val benchTop = Color(0xFF37373C)
 
         val hasBenchmark = data.benchmarkFullTotal > 0.0
         val benchRowsList = IntArray(cols) { col ->
-            computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+            if (hasBenchmark) {
+                computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+            } else {
+                // Logical steady-pace baseline silhouette when no prior period data exists yet
+                val pace = (col + 1).toDouble() / cols.toDouble()
+                (pace * rows * 0.88).toInt().coerceIn(1, rows - 2)
+            }
         }
         val activeRowsList = IntArray(cols) { col ->
             if (col <= data.activeCutoffIndex) {
@@ -408,48 +415,34 @@ private fun PixelMatrixCumulativeChart(
             } else 0
         }
 
-        // 1. Draw ONLY unlit benchmark cells strictly under the benchmark contour (empty areas remain 100% invisible)
-        if (hasBenchmark) {
-            for (col in 0 until cols) {
-                val cellX = originLeft + col * (cellSize + gap)
-                val benchR = benchRowsList[col]
-                val activeR = activeRowsList[col]
-                if (benchR <= activeR) continue
+        // 1. Draw visible gray empty boxes above active bars & across remaining period columns
+        for (col in 0 until cols) {
+            val cellX = originLeft + col * (cellSize + gap)
+            val benchR = benchRowsList[col]
+            val activeR = activeRowsList[col]
+            if (benchR <= activeR) continue
 
-                for (r in activeR until benchR) {
-                    val cellBottom = originBottom - r * (cellSize + gap)
-                    val cellTop = cellBottom - cellSize
-                    val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
-                    val stepShade = lerp(benchBottomFade, benchTopShade, t.pow(0.85f))
-                    drawRoundRect(
-                        color = stepShade,
-                        topLeft = Offset(cellX, cellTop),
-                        size = Size(cellSize, cellSize),
-                        cornerRadius = CornerRadius(cornerR, cornerR)
-                    )
+            for (r in activeR until benchR) {
+                val cellBottom = originBottom - r * (cellSize + gap)
+                val cellTop = cellBottom - cellSize
+                val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
+                val bottomFadeAlpha = when (r) {
+                    0 -> 0.38f
+                    1 -> 0.72f
+                    else -> 1f
                 }
+                val grayShade = lerp(benchBase, benchTop, t.pow(0.75f))
+                val finalGray = lerp(bgMatte, grayShade, bottomFadeAlpha)
+                drawRoundRect(
+                    color = finalGray,
+                    topLeft = Offset(cellX, cellTop),
+                    size = Size(cellSize, cellSize),
+                    cornerRadius = CornerRadius(cornerR, cornerR)
+                )
             }
-
-            // Subtle stepped benchmark contour along the benchmark skyline
-            val contourPath = Path()
-            for (col in 0 until cols) {
-                val cellX = originLeft + col * (cellSize + gap)
-                val benchY = originBottom - benchRowsList[col] * (cellSize + gap)
-                if (col == 0) {
-                    contourPath.moveTo(cellX, benchY)
-                } else {
-                    contourPath.lineTo(cellX, benchY)
-                }
-                contourPath.lineTo(cellX + cellSize + gap, benchY)
-            }
-            drawPath(
-                path = contourPath,
-                color = Color(0xFF3E3E44).copy(alpha = 0.65f),
-                style = Stroke(width = 0.9.dp.toPx())
-            )
         }
 
-        // 2. Lit cumulative columns (bottom-up vertical rust -> bright orange gradient + peak glow)
+        // 2. Lit cumulative orange pixel columns + glowing peak highlight
         var peakCenter: Offset? = null
         val cutoff = data.activeCutoffIndex.coerceIn(0, cols - 1)
         for (col in 0..cutoff) {
@@ -459,20 +452,26 @@ private fun PixelMatrixCumulativeChart(
                 val cellBottom = originBottom - r * (cellSize + gap)
                 val cellTop = cellBottom - cellSize
                 val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
-                val cellColor = when {
-                    t < 0.28f -> lerp(bottomRustFade, lowerRust, t / 0.28f)
-                    t < 0.68f -> lerp(lowerRust, midOrange, (t - 0.28f) / 0.40f)
+                val rawOrange = when {
+                    t < 0.30f -> lerp(emberBase, lowerOrange, t / 0.30f)
+                    t < 0.68f -> lerp(lowerOrange, midOrange, (t - 0.30f) / 0.38f)
                     else -> lerp(midOrange, topBright, (t - 0.68f) / 0.32f)
                 }
+                val bottomFadeAlpha = when (r) {
+                    0 -> 0.35f
+                    1 -> 0.68f
+                    else -> 1f
+                }
+                val cellColor = lerp(bgMatte, rawOrange, bottomFadeAlpha)
 
                 val isPeakTopCell = col == cutoff && r == litR - 1
                 if (isPeakTopCell) {
                     val center = Offset(cellX + cellSize / 2f, cellTop + cellSize / 2f)
                     peakCenter = center
-                    val glowRadius = cellSize * 2.2f
+                    val glowRadius = cellSize * 2.4f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0xA6FF4500), Color.Transparent),
+                            colors = listOf(Color(0xB8FF4500), Color.Transparent),
                             center = center,
                             radius = glowRadius
                         ),
@@ -496,14 +495,15 @@ private fun PixelMatrixCumulativeChart(
             }
         }
 
-        // 3. Floating Benchmark ("Apr: $9,567") and Active ("May: $9,256") labels
+        // 3. Floating Benchmark ("Apr: $9,567") and Active ("May: $9,256") labels with collision guard
+        var benchLabelBounds: androidx.compose.ui.geometry.Rect? = null
         if (hasBenchmark) {
             val benchTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.benchmarkFullTotal)}"
             val benchText = "${data.benchmarkLabelPrefix}: $benchTotalStr"
             val measuredBench = textMeasurer.measure(
                 text = benchText,
                 style = TextStyle(
-                    color = Color(0xFF71717A),
+                    color = Color(0xFF7A7A82),
                     fontSize = (12.5f * fontScale).sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -515,6 +515,12 @@ private fun PixelMatrixCumulativeChart(
             drawText(
                 textLayoutResult = measuredBench,
                 topLeft = Offset(benchX, benchTopY)
+            )
+            benchLabelBounds = androidx.compose.ui.geometry.Rect(
+                left = benchX,
+                top = benchTopY,
+                right = benchX + measuredBench.size.width,
+                bottom = benchTopY + measuredBench.size.height
             )
         }
 
@@ -529,10 +535,22 @@ private fun PixelMatrixCumulativeChart(
             )
         )
         val rawPeakX = peakCenter?.x ?: (originLeft + cutoff * (cellSize + gap) + cellSize / 2f)
-        val activeX = (rawPeakX - measuredActive.size.width / 2f)
+        var activeX = (rawPeakX - measuredActive.size.width / 2f)
             .coerceIn(originLeft, (originLeft + actualGridW - measuredActive.size.width).coerceAtLeast(originLeft))
         val rawPeakTopY = (peakCenter?.y ?: originBottom) - cellSize / 2f - measuredActive.size.height - 8.dp.toPx()
-        val activeY = rawPeakTopY.coerceAtLeast(2.dp.toPx())
+        var activeY = rawPeakTopY.coerceAtLeast(2.dp.toPx())
+
+        if (benchLabelBounds != null) {
+            val activeRight = activeX + measuredActive.size.width
+            val activeBottom = activeY + measuredActive.size.height
+            val overlapsX = activeRight > benchLabelBounds.left - 8.dp.toPx() && activeX < benchLabelBounds.right
+            val overlapsY = activeBottom > benchLabelBounds.top - 4.dp.toPx() && activeY < benchLabelBounds.bottom + 4.dp.toPx()
+            if (overlapsX && overlapsY) {
+                activeX = (benchLabelBounds.left - measuredActive.size.width - 10.dp.toPx())
+                    .coerceAtLeast(originLeft)
+            }
+        }
+
         drawText(
             textLayoutResult = measuredActive,
             topLeft = Offset(activeX, activeY)

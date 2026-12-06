@@ -105,38 +105,46 @@ object SpendingVelocityShareHelper {
         canvas.drawText(subtitleText, width / 2f, amountY + 62f, subPaint)
 
         // Pixel-Matrix Grid Area
-        val gridLeft = 40f
-        val gridRight = width - 40f
-        val gridTop = 415f
-        val gridBottom = 1215f
+        val gridLeft = 24f
+        val gridRight = width - 24f
+        val gridTop = 410f
+        val gridBottom = 1218f
         val cols = data.columnsCount.coerceAtLeast(1)
-        val rows = data.rowsCount.coerceAtLeast(1)
 
         val availW = gridRight - gridLeft
         val availH = gridBottom - gridTop
-        val gap = (availW / cols.toFloat() * 0.15f).coerceIn(4f, 7f)
+        val gap = (availW / cols.toFloat() * 0.13f).coerceIn(4f, 6.5f)
+        val cellByW = (availW - gap * (cols - 1)) / cols.toFloat()
+        val rowsByH = ((availH + gap) / (cellByW + gap)).toInt().coerceIn(18, 28)
+        val rows = minOf(max(data.rowsCount, 22), rowsByH).coerceAtLeast(16)
         val cellSize = minOf(
-            (availW - gap * (cols - 1)) / cols.toFloat(),
+            cellByW,
             (availH - gap * (rows - 1)) / rows.toFloat()
         )
         val actualGridW = cols * cellSize + (cols - 1) * gap
         val offsetX = (width - actualGridW) / 2f
         val originBottom = gridBottom
 
-        val bottomRustFade = Color.parseColor("#220E08")
-        val lowerRust = Color.parseColor("#6B230B")
-        val midOrange = Color.parseColor("#C84511")
-        val topBright = Color.parseColor("#FF6B2C")
+        val bgMatte = Color.parseColor("#161618")
+        val emberBase = Color.parseColor("#6E240B")
+        val lowerOrange = Color.parseColor("#A63A11")
+        val midOrange = Color.parseColor("#D94F15")
+        val topBright = Color.parseColor("#FF6626")
         val peakHighlight = Color.parseColor("#FF451C")
-        val benchBottomFade = Color.parseColor("#19191B")
-        val benchTopShade = Color.parseColor("#323237")
+        val benchBase = Color.parseColor("#2A2A2E")
+        val benchTop = Color.parseColor("#37373C")
 
         val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val cellRadius = max(2.5f, cellSize * 0.08f)
+        val cellRadius = max(2.8f, cellSize * 0.10f)
 
         val hasBenchmark = data.benchmarkFullTotal > 0.0
         val benchRowsList = IntArray(cols) { col ->
-            computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+            if (hasBenchmark) {
+                computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+            } else {
+                val pace = (col + 1).toDouble() / cols.toDouble()
+                (pace * rows * 0.88).toInt().coerceIn(1, rows - 2)
+            }
         }
         val activeRowsList = IntArray(cols) { col ->
             if (col <= data.activeCutoffIndex) {
@@ -144,46 +152,31 @@ object SpendingVelocityShareHelper {
             } else 0
         }
 
-        // Draw ONLY unlit benchmark silhouette cells (empty areas remain 100% invisible)
-        if (hasBenchmark) {
-            for (col in 0 until cols) {
-                val cellX = offsetX + col * (cellSize + gap)
-                val benchR = benchRowsList[col]
-                val activeR = activeRowsList[col]
-                if (benchR <= activeR) continue
+        // Draw visible charcoal-gray empty boxes above active bars & across remaining period columns
+        for (col in 0 until cols) {
+            val cellX = offsetX + col * (cellSize + gap)
+            val benchR = benchRowsList[col]
+            val activeR = activeRowsList[col]
+            if (benchR <= activeR) continue
 
-                for (r in activeR until benchR) {
-                    val cellBottom = originBottom - r * (cellSize + gap)
-                    val cellTop = cellBottom - cellSize
-                    val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
-                    cellPaint.color = ColorUtils.blendARGB(benchBottomFade, benchTopShade, t.pow(0.85f))
-                    canvas.drawRoundRect(
-                        RectF(cellX, cellTop, cellX + cellSize, cellBottom),
-                        cellRadius,
-                        cellRadius,
-                        cellPaint
-                    )
+            for (r in activeR until benchR) {
+                val cellBottom = originBottom - r * (cellSize + gap)
+                val cellTop = cellBottom - cellSize
+                val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
+                val bottomFadeAlpha = when (r) {
+                    0 -> 0.38f
+                    1 -> 0.72f
+                    else -> 1f
                 }
+                val grayShade = ColorUtils.blendARGB(benchBase, benchTop, t.pow(0.75f))
+                cellPaint.color = ColorUtils.blendARGB(bgMatte, grayShade, bottomFadeAlpha)
+                canvas.drawRoundRect(
+                    RectF(cellX, cellTop, cellX + cellSize, cellBottom),
+                    cellRadius,
+                    cellRadius,
+                    cellPaint
+                )
             }
-
-            // Subtle stepped benchmark contour line
-            val contourPath = Path()
-            for (col in 0 until cols) {
-                val cellX = offsetX + col * (cellSize + gap)
-                val benchY = originBottom - benchRowsList[col] * (cellSize + gap)
-                if (col == 0) {
-                    contourPath.moveTo(cellX, benchY)
-                } else {
-                    contourPath.lineTo(cellX, benchY)
-                }
-                contourPath.lineTo(cellX + cellSize + gap, benchY)
-            }
-            val contourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(165, 62, 62, 68)
-                style = Paint.Style.STROKE
-                strokeWidth = 2.2f
-            }
-            canvas.drawPath(contourPath, contourPaint)
         }
 
         // Draw lit orange gradient cells + peak glow
@@ -195,11 +188,17 @@ object SpendingVelocityShareHelper {
                 val cellBottom = originBottom - r * (cellSize + gap)
                 val cellTop = cellBottom - cellSize
                 val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
-                val gradColor = when {
-                    t < 0.28f -> ColorUtils.blendARGB(bottomRustFade, lowerRust, t / 0.28f)
-                    t < 0.68f -> ColorUtils.blendARGB(lowerRust, midOrange, (t - 0.28f) / 0.40f)
+                val rawOrange = when {
+                    t < 0.30f -> ColorUtils.blendARGB(emberBase, lowerOrange, t / 0.30f)
+                    t < 0.68f -> ColorUtils.blendARGB(lowerOrange, midOrange, (t - 0.30f) / 0.38f)
                     else -> ColorUtils.blendARGB(midOrange, topBright, (t - 0.68f) / 0.32f)
                 }
+                val bottomFadeAlpha = when (r) {
+                    0 -> 0.35f
+                    1 -> 0.68f
+                    else -> 1f
+                }
+                val gradColor = ColorUtils.blendARGB(bgMatte, rawOrange, bottomFadeAlpha)
 
                 val isPeakTopCell = col == data.activeCutoffIndex && r == litR - 1
                 if (isPeakTopCell) {
@@ -208,13 +207,13 @@ object SpendingVelocityShareHelper {
                     peakCellCenter = cx to cy
                     val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         shader = RadialGradient(
-                            cx, cy, cellSize * 2.2f,
-                            intArrayOf(Color.parseColor("#A6FF4500"), Color.parseColor("#00FF4500")),
+                            cx, cy, cellSize * 2.4f,
+                            intArrayOf(Color.parseColor("#B8FF4500"), Color.parseColor("#00FF4500")),
                             floatArrayOf(0f, 1f),
                             Shader.TileMode.CLAMP
                         )
                     }
-                    canvas.drawCircle(cx, cy, cellSize * 2.2f, glowPaint)
+                    canvas.drawCircle(cx, cy, cellSize * 2.4f, glowPaint)
                     cellPaint.color = peakHighlight
                 } else {
                     cellPaint.color = gradColor
@@ -229,21 +228,25 @@ object SpendingVelocityShareHelper {
         }
 
         // Benchmark & Active Labels ("Apr: $9,567" / "May: $9,256")
+        var benchLabelLeft = Float.MAX_VALUE
+        var benchLabelY = 0f
         if (hasBenchmark) {
             val benchTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.benchmarkFullTotal)}"
             val benchLabel = "${data.benchmarkLabelPrefix}: $benchTotalStr"
             val maxBenchCol = benchRowsList.indices.maxByOrNull { benchRowsList[it] } ?: (cols - 1)
-            val benchPeakY = originBottom - benchRowsList[maxBenchCol] * (cellSize + gap) - 22f
+            val benchPeakY = originBottom - benchRowsList[maxBenchCol] * (cellSize + gap) - 20f
             val benchLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#71717A")
+                color = Color.parseColor("#7A7A82")
                 textSize = 31f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 textAlign = Paint.Align.RIGHT
             }
+            benchLabelY = max(gridTop - 24f, benchPeakY)
+            benchLabelLeft = gridRight - benchLabelPaint.measureText(benchLabel)
             canvas.drawText(
                 benchLabel,
                 gridRight,
-                max(gridTop - 24f, benchPeakY),
+                benchLabelY,
                 benchLabelPaint
             )
         }
@@ -258,12 +261,16 @@ object SpendingVelocityShareHelper {
         }
         val activeTextW = activeLabelPaint.measureText(activeLabel)
         val rawPeakX = peakCellCenter?.first ?: (offsetX + data.activeCutoffIndex * (cellSize + gap) + cellSize / 2f)
-        val clampedPeakX = rawPeakX.coerceIn(offsetX + activeTextW / 2f, offsetX + actualGridW - activeTextW / 2f)
+        var clampedPeakX = rawPeakX.coerceIn(offsetX + activeTextW / 2f, offsetX + actualGridW - activeTextW / 2f)
         val rawPeakY = (peakCellCenter?.second ?: originBottom) - cellSize - 24f
+        val activeDrawY = max(gridTop - 6f, rawPeakY)
+        if (hasBenchmark && clampedPeakX + activeTextW / 2f > benchLabelLeft - 18f && kotlin.math.abs(activeDrawY - benchLabelY) < 42f) {
+            clampedPeakX = max(offsetX + activeTextW / 2f, benchLabelLeft - 24f - activeTextW / 2f)
+        }
         canvas.drawText(
             activeLabel,
             clampedPeakX,
-            max(gridTop - 6f, rawPeakY),
+            activeDrawY,
             activeLabelPaint
         )
 

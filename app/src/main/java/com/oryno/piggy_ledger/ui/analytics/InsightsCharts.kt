@@ -146,40 +146,6 @@ fun SpentCapsuleBarChart(
                 strokeWidth = 1.2.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
             )
-
-            val avgFormatted = if (isPrivacyMode) {
-                "$avgPrefix $currencySymbol•••"
-            } else {
-                val formatted = if (avgValue >= 100) {
-                    String.format(Locale.getDefault(), "%,.0f", avgValue)
-                } else {
-                    String.format(Locale.getDefault(), "%,.1f", avgValue)
-                }
-                "$avgPrefix $currencySymbol$formatted"
-            }
-            val badgeStyle = TextStyle(
-                fontSize = if (compactMode) 9.sp else 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = InsightsPalette.SecondaryText
-            )
-            val measuredBadge = textMeasurer.measure(avgFormatted, badgeStyle)
-            val padH = 8.dp.toPx()
-            val padV = 3.dp.toPx()
-            val badgeW = measuredBadge.size.width + padH * 2
-            val badgeH = measuredBadge.size.height + padV * 2
-            val badgeX = (w - badgeW - 2.dp.toPx()).coerceAtLeast(0f)
-            val badgeY = (avgY - badgeH - 3.dp.toPx()).coerceAtLeast(topPad)
-
-            drawRoundRect(
-                color = InsightsPalette.AvgBadgeBg,
-                topLeft = Offset(badgeX, badgeY),
-                size = Size(badgeW, badgeH),
-                cornerRadius = CornerRadius(badgeH / 2f, badgeH / 2f)
-            )
-            drawText(
-                textLayoutResult = measuredBadge,
-                topLeft = Offset(badgeX + padH, badgeY + padV)
-            )
         }
     }
 }

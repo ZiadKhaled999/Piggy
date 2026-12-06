@@ -22,14 +22,18 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import com.oryno.piggy_ledger.R
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -108,7 +112,11 @@ fun GoalDetailScreen(
         allTransactions.filter { it.goalId == goalId }
     }
     
+    val clipboardManager = LocalClipboardManager.current
     var showDepositDialog by remember { mutableStateOf(false) }
+    var showDeleteGoalSheet by remember { mutableStateOf(false) }
+    var confirmDeleteNameInput by remember { mutableStateOf("") }
+    val deleteSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberLazyListState()
     
@@ -208,13 +216,32 @@ fun GoalDetailScreen(
 
                 IconButton(
                     onClick = { viewModel.togglePrivacyMode(context) },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("goal_detail_privacy_toggle")
                 ) {
                     Icon(
                         painter = if (isPrivacyMode) painterResource(id = R.drawable.ic_eye_closed) else painterResource(id = R.drawable.ic_eye_open),
-                        contentDescription = "Toggle Privacy",
+                        contentDescription = stringResource(R.string.toggle_privacy_desc),
                         tint = NavyDark,
                         modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        confirmDeleteNameInput = ""
+                        showDeleteGoalSheet = true
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("delete_goal_button")
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_chat_delete),
+                        contentDescription = stringResource(R.string.delete_goal_title),
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -404,6 +431,131 @@ fun GoalDetailScreen(
             },
             onDismiss = { showDepositDialog = false }
         )
+    }
+
+    if (showDeleteGoalSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showDeleteGoalSheet = false
+                confirmDeleteNameInput = ""
+            },
+            sheetState = deleteSheetState,
+            containerColor = Color.White,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = NavyDark.copy(alpha = 0.2f)) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 36.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.delete_goal_title),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NavyDark
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = goal.name,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PinkPrimary
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(goal.name))
+                            com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.copied), Toast.LENGTH_SHORT)
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.sub_copy_name),
+                            tint = PinkPrimary.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = stringResource(R.string.delete_goal_warning),
+                    fontSize = 14.sp,
+                    color = TextLight,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Text(
+                    text = stringResource(R.string.delete_goal_confirm_hint),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NavyDark,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = confirmDeleteNameInput,
+                    onValueChange = { confirmDeleteNameInput = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("delete_goal_confirm_input"),
+                    placeholder = { Text(stringResource(R.string.delete_goal_confirm_placeholder)) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = NavyDark.copy(alpha = 0.1f)
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                val canDelete = confirmDeleteNameInput.trim() == goal.name.trim()
+
+                Button(
+                    onClick = {
+                        viewModel.deleteGoal(goal.id)
+                        com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_goal_deleted), Toast.LENGTH_SHORT)
+                        showDeleteGoalSheet = false
+                        confirmDeleteNameInput = ""
+                        onBack()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("confirm_delete_goal_button"),
+                    enabled = canDelete,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFF4D4D),
+                        disabledContainerColor = Color(0xFFFF4D4D).copy(alpha = 0.3f)
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete_button),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
     }
 }
 

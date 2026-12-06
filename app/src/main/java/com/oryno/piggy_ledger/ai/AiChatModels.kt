@@ -177,6 +177,199 @@ sealed class UiBlock {
         @Serializable
         data class GroupItem(val title: String = "", val value: String = "")
     }
+
+    @Serializable
+    @SerialName("TRANSACTIONS_TABLE")
+    data class TransactionsTableBlock(
+        val title: String = "",
+        val headers: List<String> = emptyList(),
+        val rows: List<TransactionRowItem> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class TransactionRowItem(
+            val amount: String = "",
+            val account: String = "",
+            val category: String = "",
+            val date: String = "",
+            @SerialName("is_expense") val isExpense: Boolean = true
+        )
+    }
+
+    @Serializable
+    @SerialName("LOAN_CONTACTS")
+    data class LoanContactsBlock(
+        val title: String = "",
+        @SerialName("initial_filter") val initialFilter: String = "ALL", // ALL, I_OWE, OWED_TO_ME
+        val contacts: List<LoanContactItem> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class LoanContactItem(
+            val name: String = "",
+            val direction: String = "OWED_TO_ME", // OWED_TO_ME or I_OWE
+            @SerialName("remaining_amount") val remainingAmount: String = "",
+            @SerialName("principal_amount") val principalAmount: String = "",
+            val currency: String = "",
+            @SerialName("logs_count") val logsCount: Int = 1,
+            @SerialName("all_paid") val allPaid: Boolean = false,
+            val entries: List<LoanEntryDetail> = emptyList()
+        )
+
+        @Serializable
+        data class LoanEntryDetail(
+            val principal: String = "",
+            val paid: String = "",
+            val remaining: String = "",
+            @SerialName("date_label") val dateLabel: String = "",
+            val note: String = "",
+            @SerialName("is_owed_to_me") val isOwedToMe: Boolean = true,
+            @SerialName("is_paid_off") val isPaidOff: Boolean = false
+        )
+    }
+
+    @Serializable
+    @SerialName("GOAL_HIVES")
+    data class GoalHivesBlock(
+        val title: String = "",
+        val goals: List<GoalHiveItem> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class GoalHiveItem(
+            @SerialName("goal_id") val goalId: String = "",
+            val title: String = "",
+            @SerialName("saved_amount") val savedAmount: Double = 0.0,
+            @SerialName("target_amount") val targetAmount: Double = 0.0,
+            @SerialName("currency_code") val currencyCode: String = "EGP",
+            @SerialName("progress_ratio") val progressRatio: Float = 0f,
+            @SerialName("is_open_savings") val isOpenSavings: Boolean = false,
+            @SerialName("is_completed") val isCompleted: Boolean = false,
+            @SerialName("palette_index") val paletteIndex: Int = 0,
+            val brief: String = "",
+            @SerialName("remaining_text") val remainingText: String = "",
+            @SerialName("deposits_count") val depositsCount: Int = 0,
+            val contributions: List<GoalContributionItem> = emptyList()
+        )
+
+        @Serializable
+        data class GoalContributionItem(
+            val amount: String = "",
+            val note: String = "",
+            @SerialName("date_label") val dateLabel: String = ""
+        )
+    }
+
+    @Serializable
+    @SerialName("INSIGHTS_CHART")
+    data class InsightsChartBlock(
+        @SerialName("chart_kind") val chartKind: String = "BUNDLE", // SPENT_BARS, INCOME_NET, CATEGORY_BREAKDOWN, BUNDLE
+        @SerialName("period_label") val periodLabel: String = "",
+        @SerialName("currency_symbol") val currencySymbol: String = "EGP ",
+        @SerialName("total_spent") val totalSpent: Double = 0.0,
+        @SerialName("avg_per_slot") val avgPerSlot: Double = 0.0,
+        @SerialName("trend_pct") val trendPct: Int? = null,
+        @SerialName("total_income") val totalIncome: Double = 0.0,
+        @SerialName("net_amount") val netAmount: Double = 0.0,
+        @SerialName("bar_points") val barPoints: List<BarPointData> = emptyList(),
+        @SerialName("income_net_points") val incomeNetPoints: List<IncomeNetData> = emptyList(),
+        val categories: List<CategorySliceData> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class BarPointData(
+            @SerialName("axis_label") val axisLabel: String = "",
+            @SerialName("show_axis_label") val showAxisLabel: Boolean = true,
+            @SerialName("full_date_label") val fullDateLabel: String = "",
+            val value: Double = 0.0
+        )
+
+        @Serializable
+        data class IncomeNetData(
+            val label: String = "",
+            val income: Double = 0.0,
+            val spent: Double = 0.0,
+            @SerialName("is_current") val isCurrent: Boolean = false
+        )
+
+        @Serializable
+        data class CategorySliceData(
+            val name: String = "",
+            val amount: Double = 0.0,
+            val percentage: Float = 0f,
+            @SerialName("color_argb") val colorArgb: Long = 0xFF60B59D,
+            @SerialName("tx_count") val txCount: Int = 0
+        )
+    }
+
+    @Serializable
+    @SerialName("ACCOUNT_LEADERBOARD")
+    data class AccountLeaderboardBlock(
+        val title: String = "",
+        val subtitle: String = "",
+        val accounts: List<AccountRankItem> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class AccountRankItem(
+            val rank: Int = 1,
+            @SerialName("account_id") val accountId: String = "",
+            val name: String = "",
+            val provider: String? = null,
+            @SerialName("account_type") val accountType: String = "CASH",
+            @SerialName("icon_color_hex") val iconColorHex: String = "#111827",
+            @SerialName("logo_url") val logoUrl: String? = null,
+            val currency: String = "EGP",
+            @SerialName("tx_count") val txCount: Int = 0,
+            @SerialName("expense_count") val expenseCount: Int = 0,
+            @SerialName("income_count") val incomeCount: Int = 0,
+            @SerialName("usage_share_pct") val usageSharePct: Float = 0f,
+            @SerialName("total_spent_formatted") val totalSpentFormatted: String = "",
+            @SerialName("total_income_formatted") val totalIncomeFormatted: String = "",
+            @SerialName("current_balance_formatted") val currentBalanceFormatted: String = "",
+            @SerialName("avg_tx_formatted") val avgTxFormatted: String = "",
+            @SerialName("top_category") val topCategory: String = "",
+            @SerialName("last_activity_date") val lastActivityDate: String = ""
+        )
+    }
+
+    @Serializable
+    @SerialName("SCENARIO_FORECAST")
+    data class ScenarioForecastBlock(
+        @SerialName("scenario_title") val scenarioTitle: String = "",
+        @SerialName("status_level") val statusLevel: String = "MODERATE", // COMFORTABLE, MODERATE, TIGHT, CRITICAL
+        @SerialName("headline_runway") val headlineRunway: String = "",
+        @SerialName("lean_runway") val leanRunway: String = "",
+        @SerialName("loan_stress_runway") val loanStressRunway: String = "",
+        @SerialName("liquid_cash_formatted") val liquidCashFormatted: String = "",
+        @SerialName("monthly_burn_formatted") val monthlyBurnFormatted: String = "",
+        @SerialName("monthly_subs_formatted") val monthlySubsFormatted: String = "",
+        @SerialName("loans_exposure_formatted") val loansExposureFormatted: String = "",
+        @SerialName("narrative_summary") val narrativeSummary: String = "",
+        @SerialName("action_items") val actionItems: List<String> = emptyList()
+    ) : UiBlock()
+
+    @Serializable
+    @SerialName("STREAK_HERO")
+    data class StreakHeroBlock(
+        @SerialName("current_streak") val currentStreak: Int = 0,
+        @SerialName("longest_streak") val longestStreak: Int = 0,
+        @SerialName("has_action_today") val hasActionToday: Boolean = false,
+        @SerialName("focus_mode") val focusMode: String = "CURRENT", // CURRENT or LONGEST
+        @SerialName("clarification_note") val clarificationNote: String = ""
+    ) : UiBlock()
+
+    @Serializable
+    @SerialName("STREAK_CALENDAR")
+    data class StreakCalendarBlock(
+        val title: String = "",
+        @SerialName("allow_navigation") val allowNavigation: Boolean = false,
+        val months: List<StreakMonthData> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class StreakMonthData(
+            val year: Int = 2026,
+            @SerialName("month_zero_based") val monthZeroBased: Int = 0,
+            @SerialName("month_title") val monthTitle: String = "",
+            @SerialName("action_dates") val actionDates: List<String> = emptyList(),
+            @SerialName("frozen_dates") val frozenDates: List<String> = emptyList()
+        )
+    }
 }
 
 // Groq API Models

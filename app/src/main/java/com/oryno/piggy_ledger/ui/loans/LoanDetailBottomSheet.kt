@@ -1,0 +1,815 @@
+package com.oryno.piggy_ledger.ui.loans
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.data.Loan
+import com.oryno.piggy_ledger.data.LoanType
+import com.oryno.piggy_ledger.ui.PiggyLedgerViewModel
+import com.oryno.piggy_ledger.ui.ToastUtil
+import com.oryno.piggy_ledger.ui.getCurrencySymbol
+import com.oryno.piggy_ledger.ui.theme.BlackAccent
+import com.oryno.piggy_ledger.ui.theme.NavyDark
+import com.oryno.piggy_ledger.ui.theme.PinkAccent
+import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.ui.theme.TextLight
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LoanDetailBottomSheet(
+    loan: Loan,
+    viewModel: PiggyLedgerViewModel,
+    appCurrency: String,
+    isPrivacyMode: Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var showTimeline by remember(loan.id) { mutableStateOf(false) }
+    var showDeleteConfirm by remember(loan.id) { mutableStateOf(false) }
+
+    val payments by viewModel.getPaymentsForLoan(loan.id).collectAsState(initial = emptyList())
+    val paidAmount = payments.sumOf { it.amount }
+    val remainingAmount = (loan.amount - paidAmount).coerceAtLeast(0.0)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = detailSheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .background(Color(0xFFE2E8F0), CircleShape)
+            )
+        }
+    ) {
+        if (showTimeline) {
+            LoanTimelineSheetContent(
+                loanId = loan.id,
+                payments = payments,
+                viewModel = viewModel,
+                appCurrency = appCurrency,
+                isPrivacyMode = isPrivacyMode,
+                onBackToDetails = { showTimeline = false }
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val typeText = if (loan.type == LoanType.LENT) {
+                    stringResource(R.string.owed_to_me)
+                } else {
+                    stringResource(R.string.i_owe_this)
+                }
+                val typeColor = if (loan.type == LoanType.LENT) PinkAccent else BlackAccent
+                val prefix = if (loan.type == LoanType.LENT) "+" else "-"
+                val currencySymbol = getCurrencySymbol(appCurrency)
+
+                Surface(
+                    color = typeColor.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        text = typeText,
+                        color = typeColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Text(
+                    text = if (isPrivacyMode) {
+                        "$prefix $currencySymbol••••••"
+                    } else {
+                        "$prefix $currencySymbol${String.format(Locale.US, "%.2f", remainingAmount)}"
+                    },
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Black,
+                    color = typeColor
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (isPrivacyMode) {
+                        stringResource(R.string.remaining_of_prefix, "$currencySymbol••••••")
+                    } else {
+                        stringResource(
+                            R.string.remaining_of_prefix,
+                            "$currencySymbol${String.format(Locale.US, "%.2f", loan.amount)}"
+                        )
+                    },
+                    fontSize = 13.sp,
+                    color = TextLight,
+                    fontWeight = FontWeight.Medium
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Logs Timeline Card
+                Surface(
+                    onClick = { showTimeline = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("loan_detail_timeline_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(typeColor.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = typeColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.logs_timeline),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = NavyDark
+                                )
+                                Text(
+                                    text = "${payments.size} ${if (payments.size == 1) "payment" else "payments"} recorded",
+                                    fontSize = 12.sp,
+                                    color = TextLight
+                                )
+                            }
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Color(0xFF94A3B8)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Card 1: Redesigned Person / Phone / Email / Social / Due Date Card (matching uploaded design)
+                val formattedDetailDeadline = remember(loan.deadline) {
+                    loan.deadline?.let { deadline ->
+                        try {
+                            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(deadline))
+                        } catch (_: Exception) {
+                            ""
+                        }
+                    }.orEmpty()
+                }
+                val dueDateDisplay = if (formattedDetailDeadline.isNotBlank()) {
+                    formattedDetailDeadline
+                } else {
+                    stringResource(R.string.open_no_due_date)
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("loan_detail_info_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    color = LoanInfoSurfaceColor
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp)
+                    ) {
+                        // Person row
+                        DetailInfoRow(
+                            label = stringResource(R.string.detail_label_person),
+                            value = loan.contactName
+                        )
+
+                        // Phone Number row (with copy icon)
+                        if (!loan.phone.isNullOrBlank()) {
+                            HorizontalDivider(
+                                color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                                thickness = 1.dp
+                            )
+                            val phoneCopiedMsg = stringResource(R.string.phone_copied_toast)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 15.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.phone_label),
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = LoanMutedSlateColor,
+                                    lineHeight = 19.sp,
+                                    modifier = Modifier
+                                        .weight(0.42f)
+                                        .padding(end = 12.dp)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.End,
+                                    modifier = Modifier.weight(0.58f)
+                                ) {
+                                    Text(
+                                        text = loan.phone,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LoanInkColor,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .testTag("loan_detail_copy_phone")
+                                            .clickable {
+                                                clipboardManager.setText(AnnotatedString(loan.phone))
+                                                ToastUtil.show(context, phoneCopiedMsg, Toast.LENGTH_SHORT)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = stringResource(R.string.copy_phone_desc),
+                                            tint = Color(0xFF94A3B8),
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Email row (if present)
+                        if (!loan.email.isNullOrBlank()) {
+                            HorizontalDivider(
+                                color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                                thickness = 1.dp
+                            )
+                            DetailInfoRow(
+                                label = stringResource(R.string.email_label),
+                                value = loan.email
+                            )
+                        }
+
+                        // Social row (if present)
+                        if (!loan.social.isNullOrBlank()) {
+                            HorizontalDivider(
+                                color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                                thickness = 1.dp
+                            )
+                            DetailInfoRow(
+                                label = stringResource(R.string.detail_label_social),
+                                value = loan.social
+                            )
+                        }
+
+                        HorizontalDivider(
+                            color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                            thickness = 1.dp
+                        )
+
+                        // Due Date row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 15.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.detail_label_due_date),
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = LoanMutedSlateColor,
+                                modifier = Modifier.padding(end = 12.dp)
+                            )
+                            Text(
+                                text = dueDateDisplay,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = LoanInkColor,
+                                textAlign = TextAlign.End
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Card 2: Redesigned Note Card (matching uploaded design)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("loan_detail_note_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    color = LoanInfoSurfaceColor
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = LoanMutedSlateColor,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.detail_label_note),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                                color = LoanMutedSlateColor
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = loan.note,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = LoanInkColor,
+                            lineHeight = 22.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!loan.isPaidOff) {
+                        Button(
+                            onClick = {
+                                viewModel.markLoanAsPaid(loan.id)
+                                ToastUtil.show(
+                                    context,
+                                    context.getString(R.string.toast_loan_closed),
+                                    Toast.LENGTH_SHORT
+                                )
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .weight(2f)
+                                .height(50.dp)
+                                .testTag("loan_detail_mark_paid_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (loan.type == LoanType.LENT) PinkAccent else NavyDark,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.mark_as_paid_off),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("loan_detail_delete_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFFEBEE),
+                            contentColor = Color(0xFFD32F2F)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chat_delete),
+                            contentDescription = null,
+                            tint = Color(0xFFD32F2F),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.delete_button),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFD32F2F),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (showDeleteConfirm) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFFFEBEE), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.delete_confirm_msg),
+                            color = Color(0xFFD32F2F),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row {
+                            Button(
+                                onClick = {
+                                    viewModel.deleteLoan(loan.id)
+                                    ToastUtil.show(
+                                        context,
+                                        context.getString(R.string.toast_loan_deleted),
+                                        Toast.LENGTH_SHORT
+                                    )
+                                    showDeleteConfirm = false
+                                    onDismiss()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                Text(stringResource(R.string.yes_btn), fontSize = 12.sp)
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Button(
+                                onClick = { showDeleteConfirm = false },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                Text(stringResource(R.string.no_btn), color = NavyDark, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 15.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Normal,
+            color = LoanMutedSlateColor,
+            modifier = Modifier.padding(end = 12.dp)
+        )
+        Text(
+            text = value,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = LoanInkColor,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+    }
+}
+
+@Composable
+private fun LoanTimelineSheetContent(
+    loanId: String,
+    payments: List<com.oryno.piggy_ledger.data.LoanPayment>,
+    viewModel: PiggyLedgerViewModel,
+    appCurrency: String,
+    isPrivacyMode: Boolean,
+    onBackToDetails: () -> Unit
+) {
+    val screenContext = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        var showAddPayment by remember { mutableStateOf(false) }
+
+        if (showAddPayment) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { showAddPayment = false },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(Color(0xFFF1F5F9), CircleShape)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = NavyDark)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    stringResource(R.string.add_payment),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = NavyDark
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            var payAmount by remember { mutableStateOf("") }
+            var payNote by remember { mutableStateOf("") }
+
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(
+                    value = payAmount,
+                    onValueChange = { if (it.all { c -> c.isDigit() || c == '.' }) payAmount = it },
+                    label = { Text(stringResource(R.string.payment_amount)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = Color(0xFFE2E8F0)
+                    ),
+                    leadingIcon = {
+                        Text(
+                            getCurrencySymbol(appCurrency),
+                            fontWeight = FontWeight.Bold,
+                            color = NavyDark,
+                            modifier = Modifier.padding(start = 16.dp)
+                        )
+                    }
+                )
+                OutlinedTextField(
+                    value = payNote,
+                    onValueChange = { payNote = it },
+                    label = { Text(stringResource(R.string.payment_note)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = Color(0xFFE2E8F0)
+                    )
+                )
+                Button(
+                    onClick = {
+                        val amt = payAmount
+                            .replace(getCurrencySymbol(appCurrency), "")
+                            .replace("$", "")
+                            .trim()
+                            .toDoubleOrNull() ?: 0.0
+                        if (amt > 0) {
+                            viewModel.addLoanPayment(loanId, amt, payNote.takeIf { it.isNotBlank() })
+                            ToastUtil.show(
+                                screenContext,
+                                screenContext.getString(R.string.toast_loan_payment_added),
+                                Toast.LENGTH_SHORT
+                            )
+                            showAddPayment = false
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text(stringResource(R.string.confirm_payment), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onBackToDetails,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(Color(0xFFF1F5F9), CircleShape)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = NavyDark)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.logs_timeline),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = NavyDark
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Button(
+                onClick = { showAddPayment = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PinkPrimary.copy(alpha = 0.12f),
+                    contentColor = PinkPrimary
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.add_payment), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            if (payments.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.ReceiptLong,
+                            contentDescription = null,
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.no_payments_yet),
+                            color = TextLight,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(payments) { payment ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                        .border(1.dp, Color(0xFFE2E8F0), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.AttachMoney,
+                                        contentDescription = null,
+                                        tint = PinkPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isPrivacyMode) {
+                                            "${getCurrencySymbol(appCurrency)}••••••"
+                                        } else {
+                                            "${getCurrencySymbol(appCurrency)}${String.format(Locale.US, "%.2f", payment.amount)}"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = NavyDark
+                                    )
+                                    if (!payment.note.isNullOrBlank()) {
+                                        Text(payment.note, fontSize = 13.sp, color = TextLight)
+                                    }
+                                    val sdf = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
+                                    Text(
+                                        text = sdf.format(Date(payment.timestamp)),
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF94A3B8),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                                IconButton(onClick = { viewModel.deleteLoanPayment(payment.id) }) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_chat_delete),
+                                        contentDescription = "Delete",
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

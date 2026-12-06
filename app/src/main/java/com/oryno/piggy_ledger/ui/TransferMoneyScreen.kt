@@ -22,24 +22,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.AccountType
-import com.oryno.piggy_ledger.data.JournalEntryEntity
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.data.PiggyLedgerRepository
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.ui.transfer.TransferViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,9 +70,10 @@ fun TransferMoneyScreen(
 
     val enteredAmount = uiState.amountText.toDoubleOrNull() ?: 0.0
     val isOverdraft = fromAccount != null &&
-            fromAccount.type != AccountType.CARD &&
-            fromAccount.type != AccountType.LIABILITY &&
-            enteredAmount > fromAccount.current_balance
+        fromAccount.type != AccountType.CARD &&
+        fromAccount.type != AccountType.LIABILITY &&
+        enteredAmount > fromAccount.current_balance
+    val hasEnoughAccounts = uiState.accounts.size >= 2
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -108,7 +107,10 @@ fun TransferMoneyScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("transfer_back_button")
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back_icon),
@@ -124,10 +126,11 @@ fun TransferMoneyScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Upper section: From / To Cards & Amount (Compact, non-scrolling)
+            // Upper section: Top card is ALWAYS Source (From), Second card is ALWAYS Destination (To)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -135,154 +138,67 @@ fun TransferMoneyScreen(
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // From & To Accounts Group
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // From Account Card
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showFromAccountPicker = true },
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                if (fromAccount != null) {
-                                    BrandLogo(
-                                        provider = fromAccount.provider ?: fromAccount.name,
-                                        accountType = fromAccount.type,
-                                        iconColorHex = fromAccount.icon_color,
-                                        logoUrl = fromAccount.logo_url,
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(PinkPrimary.copy(alpha = 0.1f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Default.AccountBalance, contentDescription = null, tint = PinkPrimary, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-
-                                Column {
-                                    Text(
-                                        text = fromAccount?.name ?: stringResource(R.string.select_account),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = NavyDark
-                                    )
-                                    Text(
-                                        text = if (fromAccount != null) "${String.format(Locale.getDefault(), "%,.2f", fromAccount.current_balance)} ${fromAccount.currency}" else stringResource(R.string.select_source_account),
-                                        fontSize = 11.sp,
-                                        color = TextLight
-                                    )
-                                }
-                            }
-
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextLight, modifier = Modifier.size(20.dp))
-                        }
-                    }
+                    // Top Card = SOURCE (FROM)
+                    TransferAccountSlotCard(
+                        roleLabel = stringResource(R.string.transfer_source_badge),
+                        roleAccentColor = PinkPrimary,
+                        account = fromAccount,
+                        fallbackSubtitle = stringResource(R.string.select_source_account),
+                        onClick = { showFromAccountPicker = true },
+                        modifier = Modifier.testTag("transfer_source_card")
+                    )
 
                     // Swap Button Row
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(28.dp),
+                            .height(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         IconButton(
                             onClick = {
-                                rotatedAngle += 180f
-                                viewModel.swapAccounts()
+                                if (hasEnoughAccounts) {
+                                    rotatedAngle += 180f
+                                    viewModel.swapAccounts()
+                                }
                             },
+                            enabled = hasEnoughAccounts,
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFEEF2FF))
+                                .background(
+                                    if (hasEnoughAccounts) Color(0xFFEEF2FF) else Color(0xFFF1F5F9)
+                                )
+                                .testTag("transfer_swap_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SwapVert,
-                                contentDescription = "Swap Accounts",
-                                tint = Color(0xFF4F46E5),
-                                modifier = Modifier.rotate(rotation).size(16.dp)
+                                contentDescription = stringResource(R.string.transfer_swap_desc),
+                                tint = if (hasEnoughAccounts) Color(0xFF4F46E5) else TextLight.copy(alpha = 0.5f),
+                                modifier = Modifier
+                                    .rotate(rotation)
+                                    .size(18.dp)
                             )
                         }
                     }
 
-                    // To Account Card
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showToAccountPicker = true },
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                if (toAccount != null) {
-                                    BrandLogo(
-                                        provider = toAccount.provider ?: toAccount.name,
-                                        accountType = toAccount.type,
-                                        iconColorHex = toAccount.icon_color,
-                                        logoUrl = toAccount.logo_url,
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(PinkPrimary.copy(alpha = 0.1f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Default.AccountBalance, contentDescription = null, tint = PinkPrimary, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-
-                                Column {
-                                    Text(
-                                        text = toAccount?.name ?: stringResource(R.string.select_account),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = NavyDark
-                                    )
-                                    Text(
-                                        text = if (toAccount != null) "${String.format(Locale.getDefault(), "%,.2f", toAccount.current_balance)} ${toAccount.currency}" else stringResource(R.string.select_target_account),
-                                        fontSize = 11.sp,
-                                        color = TextLight
-                                    )
-                                }
-                            }
-
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextLight, modifier = Modifier.size(20.dp))
-                        }
-                    }
+                    // Second Card = DESTINATION (TO)
+                    TransferAccountSlotCard(
+                        roleLabel = stringResource(R.string.transfer_destination_badge),
+                        roleAccentColor = Color(0xFF0F766E),
+                        account = toAccount,
+                        fallbackSubtitle = if (hasEnoughAccounts) {
+                            stringResource(R.string.select_target_account)
+                        } else {
+                            stringResource(R.string.transfer_need_two_accounts)
+                        },
+                        onClick = { showToAccountPicker = true },
+                        modifier = Modifier.testTag("transfer_destination_card")
+                    )
                 }
 
                 // Amount Display Card
@@ -314,10 +230,17 @@ fun TransferMoneyScreen(
                         )
                         if (isOverdraft) {
                             Text(
-                                text = "Insufficient funds",
+                                text = stringResource(R.string.transfer_insufficient_funds),
                                 fontSize = 11.sp,
                                 color = Color(0xFFEF4444),
                                 fontWeight = FontWeight.Bold
+                            )
+                        } else if (!hasEnoughAccounts) {
+                            Text(
+                                text = stringResource(R.string.transfer_need_two_accounts),
+                                fontSize = 11.sp,
+                                color = Color(0xFFD97706),
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -402,10 +325,16 @@ fun TransferMoneyScreen(
                                 onBack()
                             }
                         },
-                        enabled = !uiState.isSubmitting && !isOverdraft && enteredAmount > 0,
+                        enabled = !uiState.isSubmitting &&
+                            !isOverdraft &&
+                            enteredAmount > 0 &&
+                            fromAccount != null &&
+                            toAccount != null &&
+                            fromAccount.id != toAccount.id,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp),
+                            .height(48.dp)
+                            .testTag("transfer_confirm_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
                     ) {
@@ -425,9 +354,12 @@ fun TransferMoneyScreen(
     // Account Picker Modals
     if (showFromAccountPicker) {
         AccountPickerBottomSheet(
-            title = stringResource(R.string.select_account),
+            title = stringResource(R.string.select_source_account),
             accounts = uiState.accounts,
             selectedAccountId = uiState.fromAccountId,
+            otherSlotAccountId = uiState.toAccountId,
+            otherSlotTag = stringResource(R.string.transfer_current_dest_tag),
+            emptyMessage = stringResource(R.string.transfer_no_accounts_msg),
             onSelect = {
                 viewModel.selectFromAccount(it.id)
                 showFromAccountPicker = false
@@ -438,9 +370,16 @@ fun TransferMoneyScreen(
 
     if (showToAccountPicker) {
         AccountPickerBottomSheet(
-            title = stringResource(R.string.select_account),
+            title = stringResource(R.string.select_target_account),
             accounts = uiState.accounts,
             selectedAccountId = uiState.toAccountId,
+            otherSlotAccountId = uiState.fromAccountId,
+            otherSlotTag = stringResource(R.string.transfer_current_source_tag),
+            emptyMessage = if (uiState.accounts.size < 2) {
+                stringResource(R.string.transfer_need_two_accounts)
+            } else {
+                stringResource(R.string.transfer_no_accounts_msg)
+            },
             onSelect = {
                 viewModel.selectToAccount(it.id)
                 showToAccountPicker = false
@@ -450,12 +389,123 @@ fun TransferMoneyScreen(
     }
 }
 
+@Composable
+private fun TransferAccountSlotCard(
+    roleLabel: String,
+    roleAccentColor: Color,
+    account: Account?,
+    fallbackSubtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = roleAccentColor.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = roleLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = roleAccentColor,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = fallbackSubtitle,
+                    tint = TextLight,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (account != null) {
+                    BrandLogo(
+                        provider = account.provider ?: account.name,
+                        accountType = account.type,
+                        iconColorHex = account.icon_color,
+                        logoUrl = account.logo_url,
+                        modifier = Modifier.size(34.dp)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(roleAccentColor.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalance,
+                            contentDescription = null,
+                            tint = roleAccentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = account?.name ?: stringResource(R.string.select_account),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = NavyDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (account != null) {
+                            "${String.format(Locale.getDefault(), "%,.2f", account.current_balance)} ${account.currency}"
+                        } else {
+                            fallbackSubtitle
+                        },
+                        fontSize = 11.sp,
+                        color = TextLight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountPickerBottomSheet(
     title: String,
     accounts: List<Account>,
     selectedAccountId: String?,
+    otherSlotAccountId: String?,
+    otherSlotTag: String,
+    emptyMessage: String,
     onSelect: (Account) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -466,7 +516,8 @@ private fun AccountPickerBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Text(
                 text = title,
@@ -476,50 +527,90 @@ private fun AccountPickerBottomSheet(
             )
             Spacer(modifier = Modifier.height(14.dp))
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(accounts) { acc ->
-                    val isSelected = acc.id == selectedAccountId
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(acc) },
-                        color = if (isSelected) PinkPrimary.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, if (isSelected) PinkPrimary else Color(0xFFE2E8F0))
-                    ) {
-                        Row(
+            if (accounts.isEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Text(
+                        text = emptyMessage,
+                        fontSize = 13.sp,
+                        color = TextLight,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.heightIn(max = 380.dp)
+                ) {
+                    items(accounts, key = { it.id }) { acc ->
+                        val isSelected = acc.id == selectedAccountId
+                        val isOtherSlot = acc.id == otherSlotAccountId
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelect(acc) },
+                            color = if (isSelected) PinkPrimary.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, if (isSelected) PinkPrimary else Color(0xFFE2E8F0))
                         ) {
-                            BrandLogo(
-                                provider = acc.provider ?: acc.name,
-                                accountType = acc.type,
-                                iconColorHex = acc.icon_color,
-                                logoUrl = acc.logo_url,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = acc.name,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.5.sp,
-                                    color = NavyDark
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                BrandLogo(
+                                    provider = acc.provider ?: acc.name,
+                                    accountType = acc.type,
+                                    iconColorHex = acc.icon_color,
+                                    logoUrl = acc.logo_url,
+                                    modifier = Modifier.size(36.dp)
                                 )
-                                Text(
-                                    text = "${acc.type.name} • Available: ${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}",
-                                    fontSize = 12.sp,
-                                    color = TextLight
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = acc.name,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.5.sp,
+                                        color = NavyDark
+                                    )
+                                    Text(
+                                        text = "${acc.type.name} • ${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}",
+                                        fontSize = 12.sp,
+                                        color = TextLight
+                                    )
+                                }
+                                when {
+                                    isSelected -> Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = stringResource(R.string.selected_badge),
+                                        tint = PinkPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    isOtherSlot -> Surface(
+                                        color = Color(0xFFE2E8F0),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = otherSlotTag,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NavyDark,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }

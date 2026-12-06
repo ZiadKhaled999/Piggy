@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -187,9 +188,15 @@ private fun AssetHeroCard(
 
             Text(
                 text = stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.2f", valuation)),
-                fontSize = 32.sp,
+                fontSize = responsiveTextSize(
+                    baseSp = 32f,
+                    text = String.format(Locale.getDefault(), "%,.2f", valuation),
+                    minSp = 22f
+                ),
                 fontWeight = FontWeight.Black,
-                color = NavyDark
+                color = NavyDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(12.dp))

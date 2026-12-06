@@ -419,9 +419,12 @@ fun ResolveTransactionBottomSheetContent(
         ) {
             Text(
                 text = stringResource(R.string.pending_sms_detected),
-                fontSize = 18.sp,
+                fontSize = responsiveTextSize(18f, stringResource(R.string.pending_sms_detected), minSp = 14f),
                 fontWeight = FontWeight.ExtraBold,
-                color = NavyDark
+                color = NavyDark,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             IconButton(
                 onClick = onClose,

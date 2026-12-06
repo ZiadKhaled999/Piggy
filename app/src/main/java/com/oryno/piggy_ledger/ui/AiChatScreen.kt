@@ -3256,11 +3256,13 @@ fun FormattedMarkdownText(text: String) {
                             Text(
                                 text = parseAnnotatedString(block.text),
                                 color = Color(0xFF1A1917),
-                                fontSize = 31.sp,
+                                fontSize = responsiveTextSize(31f, block.text, minSp = 22f),
                                 lineHeight = 38.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Serif,
                                 letterSpacing = (-0.6).sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
                             )
                         } else {

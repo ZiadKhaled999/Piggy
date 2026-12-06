@@ -317,7 +317,7 @@ fun LoansScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = activeContactDisplayName,
-                                        fontSize = 24.sp,
+                                        fontSize = responsiveTextSize(24f, activeContactDisplayName, minSp = 18f),
                                         fontWeight = FontWeight.ExtraBold,
                                         color = LoanInkColor,
                                         maxLines = 1,
@@ -449,7 +449,7 @@ fun LoansScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.loans_payoffs_title),
-                                    fontSize = 26.sp,
+                                    fontSize = responsiveTextSize(26f, stringResource(R.string.loans_payoffs_title), minSp = 19f),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = LoanInkColor
                                 )

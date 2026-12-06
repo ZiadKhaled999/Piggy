@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -208,10 +209,17 @@ fun StreakAchievementsScreen(
             // Streak Title
             Text(
                 text = stringResource(R.string.streak_days_format, currentStreak),
-                fontSize = 30.sp,
+                fontSize = responsiveTextSize(
+                    baseSp = 30f,
+                    text = stringResource(R.string.streak_days_format, currentStreak),
+                    minSp = 22f
+                ),
                 fontWeight = FontWeight.Black,
                 color = Color(0xFF0F172A),
-                letterSpacing = (-0.5).sp
+                letterSpacing = (-0.5).sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(6.dp))

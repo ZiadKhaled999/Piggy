@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.buildAnnotatedString
@@ -452,9 +453,12 @@ fun GoalDetailScreen(
             ) {
                 Text(
                     text = stringResource(R.string.delete_goal_title),
-                    fontSize = 24.sp,
+                    fontSize = responsiveTextSize(24f, stringResource(R.string.delete_goal_title), minSp = 18f),
                     fontWeight = FontWeight.Bold,
-                    color = NavyDark
+                    color = NavyDark,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -466,9 +470,11 @@ fun GoalDetailScreen(
                 ) {
                     Text(
                         text = goal.name,
-                        fontSize = 20.sp,
+                        fontSize = responsiveTextSize(20f, goal.name, minSp = 15f),
                         fontWeight = FontWeight.SemiBold,
-                        color = PinkPrimary
+                        color = PinkPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
@@ -718,9 +724,15 @@ fun ProgressContent(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format("%.0f", totalSaved)}",
-                    fontSize = 28.sp,
+                    fontSize = responsiveTextSize(
+                        baseSp = 28f,
+                        text = if (isPrivacyMode) "••••••" else String.format("%.0f", totalSaved),
+                        minSp = 20f
+                    ),
                     fontWeight = FontWeight.Black,
-                    color = NavyDark
+                    color = NavyDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             

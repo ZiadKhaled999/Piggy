@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -520,10 +521,11 @@ fun Step0AmountScreen(
 
                 Text(
                     text = amountStr.ifEmpty { "0" },
-                    fontSize = 44.sp,
+                    fontSize = responsiveTextSize(44f, amountStr.ifEmpty { "0" }, minSp = 28f),
                     fontWeight = FontWeight.Black,
                     color = NavyDark,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1302,7 +1304,7 @@ fun CreateCustomCategoryBottomSheet(
 
                         // Rich Icon Grid
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(6),
+                            columns = GridCells.Adaptive(52.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier

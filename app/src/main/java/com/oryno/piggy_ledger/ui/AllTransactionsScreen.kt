@@ -577,9 +577,12 @@ fun AllTransactionsScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.filter_options),
-                        fontSize = 20.sp,
+                        fontSize = responsiveTextSize(20f, stringResource(R.string.filter_options), minSp = 16f),
                         fontWeight = FontWeight.Black,
-                        color = NavyDark
+                        color = NavyDark,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     TextButton(onClick = {
                         selectedAccountId = null
@@ -630,7 +633,9 @@ fun AllTransactionsScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
@@ -807,9 +812,16 @@ fun AllTransactionsScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = if (isPrivacyMode) "••••••" else "$amountSign$currencySymbolDetails $rawAmountStr",
-                        fontSize = 28.sp,
+                        fontSize = responsiveTextSize(
+                            baseSp = 28f,
+                            text = if (isPrivacyMode) "••••••" else "$amountSign$currencySymbolDetails $rawAmountStr",
+                            minSp = 20f
+                        ),
                         fontWeight = FontWeight.Black,
-                        color = amountColor
+                        color = amountColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(

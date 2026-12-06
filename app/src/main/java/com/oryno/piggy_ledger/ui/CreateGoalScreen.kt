@@ -1,6 +1,7 @@
 package com.oryno.piggy_ledger.ui
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.oryno.piggy_ledger.R
 
@@ -8,8 +9,10 @@ import com.oryno.piggy_ledger.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -36,6 +39,7 @@ fun CreateGoalScreen(
 ) {
     val context = LocalContext.current
     val currencySymbol = getCurrencySymbol(appCurrency)
+    val responsive = rememberResponsiveSpec()
     var goalName by remember { mutableStateOf("") }
     var targetAmount by remember { mutableStateOf("") }
     var isOpenedBalance by remember { mutableStateOf(false) }
@@ -43,8 +47,12 @@ fun CreateGoalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp)
             .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = responsive.horizontalPadding, vertical = 16.dp)
+            .testTag("create_goal_screen")
     ) {
         IconButton(
             onClick = onBack,
@@ -55,10 +63,10 @@ fun CreateGoalScreen(
         
         Spacer(modifier = Modifier.height(16.dp))
         
-        Text(stringResource(R.string.new_goal), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = NavyDark)
-        Text(stringResource(R.string.new_goal_subtitle), fontSize = 16.sp, color = TextLight)
+        Text(stringResource(R.string.new_goal), fontSize = responsive.sp(28f, min = 22f), fontWeight = FontWeight.ExtraBold, color = NavyDark)
+        Text(stringResource(R.string.new_goal_subtitle), fontSize = responsive.sp(16f, min = 13f), color = TextLight)
         
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 20.dp else 32.dp))
         
         OutlinedTextField(
             value = goalName,
@@ -66,7 +74,9 @@ fun CreateGoalScreen(
             label = { Text(stringResource(R.string.what_are_you_saving_for), fontWeight = FontWeight.Bold) },
             placeholder = { Text(stringResource(R.string.goal_name_placeholder)) },
             textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold, color = NavyDark, fontSize = 16.sp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("create_goal_name_field"),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedBorderColor = PinkPrimary.copy(alpha = 0.5f),
@@ -216,7 +226,9 @@ fun CreateGoalScreen(
                 placeholder = { Text(stringResource(R.string.zero_amount)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold, color = NavyDark, fontSize = 16.sp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("create_goal_amount_field"),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedBorderColor = PinkPrimary.copy(alpha = 0.5f),
@@ -249,7 +261,7 @@ fun CreateGoalScreen(
             }
         }
         
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 24.dp else 40.dp))
         
         Button(
             onClick = { 
@@ -271,7 +283,8 @@ fun CreateGoalScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp),
+                .height(60.dp)
+                .testTag("create_goal_submit"),
             shape = RoundedCornerShape(20.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
         ) {

@@ -256,7 +256,7 @@ fun PiggyProMembershipContent(
             Text(
                 text = styledHeadline,
                 color = Color(0xFF0F1115),
-                fontSize = 27.sp,
+                fontSize = responsiveTextSize(27f, styledHeadline.text, minSp = 20f),
                 lineHeight = 32.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.5).sp,

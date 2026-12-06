@@ -224,9 +224,11 @@ fun TransferMoneyScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (uiState.amountText.isEmpty()) "0.00" else uiState.amountText,
-                            fontSize = 28.sp,
+                            fontSize = responsiveTextSize(28f, uiState.amountText, minSp = 20f),
                             fontWeight = FontWeight.Black,
-                            color = if (isOverdraft) Color(0xFFEF4444) else NavyDark
+                            color = if (isOverdraft) Color(0xFFEF4444) else NavyDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (isOverdraft) {
                             Text(

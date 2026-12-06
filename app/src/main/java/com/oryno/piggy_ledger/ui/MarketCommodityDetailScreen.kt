@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -135,9 +136,15 @@ fun MarketCommodityDetailScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "${String.format(Locale.getDefault(), "%,.2f", currentRate)} ${stringResource(R.string.currency_egp)}/g",
-                            fontSize = 32.sp,
+                            fontSize = responsiveTextSize(
+                                baseSp = 32f,
+                                text = String.format(Locale.getDefault(), "%,.2f", currentRate),
+                                minSp = 22f
+                            ),
                             fontWeight = FontWeight.ExtraBold,
-                            color = NavyDark
+                            color = NavyDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(

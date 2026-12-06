@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
@@ -296,9 +297,11 @@ fun DashboardScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = userFullName,
-                            fontSize = 26.sp,
+                            fontSize = responsiveTextSize(26f, userFullName, minSp = 18f),
                             fontWeight = FontWeight.ExtraBold,
-                            color = NavyDark
+                            color = NavyDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -367,8 +370,14 @@ fun DashboardScreen(
                                 Text(
                                     text = if (isPrivacyMode) "${getCurrencySymbol(appCurrency)} ••••••" else "${getCurrencySymbol(appCurrency)}${String.format("%,.0f", totalSpent)}",
                                     color = NavyDark,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Black
+                                    fontSize = responsiveTextSize(
+                                        baseSp = 20f,
+                                        text = if (isPrivacyMode) "••••••" else String.format("%,.0f", totalSpent),
+                                        minSp = 14f
+                                    ),
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -388,8 +397,14 @@ fun DashboardScreen(
                                 Text(
                                     text = if (isPrivacyMode) "${getCurrencySymbol(appCurrency)} ••••••" else "${getCurrencySymbol(appCurrency)}${String.format("%,.0f", totalLoan)}",
                                     color = NavyDark,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Black
+                                    fontSize = responsiveTextSize(
+                                        baseSp = 20f,
+                                        text = if (isPrivacyMode) "••••••" else String.format("%,.0f", totalLoan),
+                                        minSp = 14f
+                                    ),
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1178,9 +1193,14 @@ fun VirtualCardsWidget(
                                     append(if (isPrivacyMode) "••••••" else String.format("%,.2f", currentBalanceToShow))
                                 },
                                 color = Color.White,
-                                fontSize = 34.sp,
+                                fontSize = responsiveTextSize(
+                                    baseSp = 34f,
+                                    text = if (isPrivacyMode) "••••••" else String.format("%,.2f", currentBalanceToShow)
+                                ),
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = 1.sp
+                                letterSpacing = 1.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Row(

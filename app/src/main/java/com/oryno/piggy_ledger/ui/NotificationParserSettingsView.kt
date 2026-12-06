@@ -127,9 +127,12 @@ fun NotificationParserSettingsView(
             Spacer(Modifier.width(4.dp))
             Text(
                 text = stringResource(R.string.notification_parser_title),
-                fontSize = 20.sp,
+                fontSize = responsiveTextSize(20f, stringResource(R.string.notification_parser_title), minSp = 15f),
                 fontWeight = FontWeight.Bold,
-                color = NavyDark
+                color = NavyDark,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 

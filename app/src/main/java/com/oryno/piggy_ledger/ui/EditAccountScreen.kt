@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
@@ -588,7 +589,10 @@ fun EditAccountScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             val currInfo = availableCurrencies.find { it.code == currency }
                             Text(
                                 text = currInfo?.flag ?: "🇪🇬",
@@ -599,7 +603,9 @@ fun EditAccountScreen(
                                 text = if (currInfo != null) "${currInfo.code} - ${currInfo.name}" else "EGP - Egyptian Pound",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = NavyDark
+                                color = NavyDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextLight)
@@ -820,9 +826,12 @@ fun EditAccountScreen(
             ) {
                 Text(
                     text = stringResource(R.string.delete_account_confirm_title),
-                    fontSize = 24.sp,
+                    fontSize = responsiveTextSize(24f, stringResource(R.string.delete_account_confirm_title), minSp = 18f),
                     fontWeight = FontWeight.Bold,
-                    color = NavyDark
+                    color = NavyDark,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -835,9 +844,13 @@ fun EditAccountScreen(
                 ) {
                     Text(
                         text = account?.name ?: "",
-                        fontSize = 20.sp,
+                        fontSize = responsiveTextSize(20f, account?.name ?: "", minSp = 15f),
                         fontWeight = FontWeight.SemiBold,
-                        color = PinkPrimary
+                        color = PinkPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(

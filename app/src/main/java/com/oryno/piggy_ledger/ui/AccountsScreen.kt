@@ -389,8 +389,14 @@ fun AccountsScreen(
                         Text(
                             text = if (isBalanceVisible) "$currencySymbol ${String.format(Locale.getDefault(), "%,.0f", totalSpent)}" else "$currencySymbol ••••••",
                             color = NavyDark,
-                            fontSize = 38.sp,
-                            fontWeight = FontWeight.Black
+                            fontSize = responsiveTextSize(
+                                baseSp = 38f,
+                                text = if (isBalanceVisible) String.format(Locale.getDefault(), "%,.0f", totalSpent) else "••••••",
+                                minSp = 26f
+                            ),
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -1245,7 +1251,7 @@ fun AccountsScreen(
                 )
 
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Adaptive(96.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()

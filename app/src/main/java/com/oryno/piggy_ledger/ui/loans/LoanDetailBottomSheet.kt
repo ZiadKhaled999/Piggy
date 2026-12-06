@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.oryno.piggy_ledger.ui.responsiveTextSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
@@ -138,9 +139,15 @@ internal fun LoanDetailBottomSheet(
                     } else {
                         "$prefix $currencySymbol${String.format(Locale.US, "%.2f", remainingAmount)}"
                     },
-                    fontSize = 34.sp,
+                    fontSize = responsiveTextSize(
+                        baseSp = 34f,
+                        text = if (isPrivacyMode) "••••••" else String.format(Locale.US, "%.2f", remainingAmount),
+                        minSp = 24f
+                    ),
                     fontWeight = FontWeight.Black,
-                    color = typeColor
+                    color = typeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(

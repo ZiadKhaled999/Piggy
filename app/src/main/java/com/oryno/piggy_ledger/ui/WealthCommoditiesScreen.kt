@@ -1187,11 +1187,17 @@ private fun SwipeableAssetCard(
                 ) {
                     Text(
                         text = String.format(Locale.getDefault(), "%,.0f", valuation),
-                        fontSize = 42.sp,
+                        fontSize = responsiveTextSize(
+                            baseSp = 42f,
+                            text = String.format(Locale.getDefault(), "%,.0f", valuation),
+                            minSp = 28f
+                        ),
                         fontWeight = FontWeight.Black,
                         color = Color.White,
                         lineHeight = 42.sp,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(

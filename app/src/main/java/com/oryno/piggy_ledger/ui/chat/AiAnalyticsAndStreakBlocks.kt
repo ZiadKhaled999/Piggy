@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.oryno.piggy_ledger.ui.responsiveTextSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieAnimation
@@ -626,9 +627,15 @@ fun StreakHeroCard(block: UiBlock.StreakHeroBlock) {
                     Text(
                         text = stringResource(R.string.ai_streak_days_unit, headlineDays),
                         color = Color(0xFF0F172A),
-                        fontSize = 30.sp,
+                        fontSize = responsiveTextSize(
+                            baseSp = 30f,
+                            text = stringResource(R.string.ai_streak_days_unit, headlineDays),
+                            minSp = 22f
+                        ),
                         fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.6).sp
+                        letterSpacing = (-0.6).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Surface(

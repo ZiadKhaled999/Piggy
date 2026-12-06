@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -282,9 +283,11 @@ fun SettingsScreen(
                 android.util.Log.d("SettingsScreen", "Showing SettingsMainContent")
                 Text(
                     stringResource(R.string.settings),
-                    fontSize = 32.sp,
+                    fontSize = responsiveTextSize(32f, stringResource(R.string.settings), minSp = 24f),
                     fontWeight = FontWeight.Bold,
-                    color = NavyDark
+                    color = NavyDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 
                 Spacer(modifier = Modifier.height(24.dp))

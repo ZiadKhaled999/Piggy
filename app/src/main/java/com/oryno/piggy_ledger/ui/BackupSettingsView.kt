@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -204,9 +205,12 @@ fun BackupSettingsView(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (isImportMode) stringResource(R.string.import_data_title) else stringResource(R.string.backup_data_title),
-                            fontSize = 20.sp,
+                            fontSize = responsiveTextSize(20f, if (isImportMode) stringResource(R.string.import_data_title) else stringResource(R.string.backup_data_title), minSp = 15f),
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color.White,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -237,10 +241,11 @@ fun BackupSettingsView(
                         // BIG WHITE TEXT for JSON / EXCEL / CSV
                         Text(
                             text = exportType,
-                            fontSize = 44.sp,
+                            fontSize = responsiveTextSize(44f, exportType, minSp = 32f),
                             fontWeight = FontWeight.Black,
                             color = Color.White,
-                            letterSpacing = 2.sp
+                            letterSpacing = 2.sp,
+                            maxLines = 1
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -907,7 +912,8 @@ fun ExportOptionRow(
             text = title,
             fontSize = 13.sp,
             color = NavyDark,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
         )
         Switch(
             checked = checked,

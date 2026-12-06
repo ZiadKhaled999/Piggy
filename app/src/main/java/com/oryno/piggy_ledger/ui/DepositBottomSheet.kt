@@ -20,9 +20,11 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -52,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +78,7 @@ fun DepositBottomSheet(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val responsive = rememberResponsiveSpec()
 
     var amountStr by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -156,10 +160,16 @@ fun DepositBottomSheet(
                         // Stamped Deposited Amount
                         Text(
                             text = "$currencySymbol ${String.format(Locale.US, "%,.2f", confirmedAmount)}",
-                            fontSize = 42.sp,
+                            fontSize = responsiveTextSize(
+                                baseSp = 42f,
+                                text = String.format(Locale.US, "%,.2f", confirmedAmount),
+                                minSp = 28f
+                            ),
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -200,7 +210,9 @@ fun DepositBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 24.dp)
                         .padding(top = 12.dp, bottom = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -214,7 +226,7 @@ fun DepositBottomSheet(
                             .background(Color(0xFFCBD5E1))
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 8.dp else 14.dp))
 
                     // 1. Top Header: Goal Name & Current Balance
                     Text(
@@ -225,7 +237,7 @@ fun DepositBottomSheet(
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 10.dp else 18.dp))
 
                     // 2. Hero Amount Display
                     val displayAmount = if (amountStr.isEmpty()) "0" else amountStr
@@ -233,11 +245,13 @@ fun DepositBottomSheet(
 
                     Text(
                         text = "$currencySymbol $displayAmount",
-                        fontSize = 44.sp,
+                        fontSize = responsiveTextSize(44f, displayAmount, minSp = 28f),
                         fontWeight = FontWeight.Bold,
                         color = amountColor,
                         textAlign = TextAlign.Center,
-                        letterSpacing = (-0.5).sp
+                        letterSpacing = (-0.5).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -330,7 +344,7 @@ fun DepositBottomSheet(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 12.dp else 20.dp))
 
                     // 4. Swipe Right to Confirm Area
                     SwipeRightToConfirmBar(
@@ -346,7 +360,7 @@ fun DepositBottomSheet(
                         }
                     )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 10.dp else 18.dp))
 
                     // 5. Sleek, Smooth Custom Numeric Keypad
                     CustomNumericKeypad(

@@ -310,10 +310,12 @@ fun AddLoanBottomSheet(
                         val prefix = if (isLent) "+" else "-"
                         Text(
                             text = "$prefix $currencySymbol ${String.format(Locale.US, "%,.2f", amount)}",
-                            fontSize = 40.sp,
+                            fontSize = responsiveTextSize(40f, String.format(Locale.US, "%,.2f", amount), minSp = 26f),
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -670,11 +672,13 @@ private fun StepOneAmountAndType(
 
         Text(
             text = "$currencySymbol $displayAmount",
-            fontSize = 42.sp,
+            fontSize = responsiveTextSize(42f, displayAmount, minSp = 27f),
             fontWeight = FontWeight.Bold,
             color = amountColor,
             textAlign = TextAlign.Center,
-            letterSpacing = (-0.5).sp
+            letterSpacing = (-0.5).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -1226,9 +1230,11 @@ private fun StepFiveReviewAndConfirm(
 
                 Text(
                     text = "$currencySymbol ${String.format(Locale.US, "%,.2f", amount)}",
-                    fontSize = 36.sp,
+                    fontSize = responsiveTextSize(36f, String.format(Locale.US, "%,.2f", amount), minSp = 24f),
                     fontWeight = FontWeight.ExtraBold,
-                    color = activeColor
+                    color = activeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 HorizontalDivider(color = activeColor.copy(alpha = 0.15f), thickness = 1.dp)

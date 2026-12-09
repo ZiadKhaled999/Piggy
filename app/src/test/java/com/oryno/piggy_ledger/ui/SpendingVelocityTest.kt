@@ -19,6 +19,7 @@ import com.oryno.piggy_ledger.ui.analytics.buildSpendingVelocityMatrixData
 import com.oryno.piggy_ledger.ui.analytics.VelocityBenchmarkMode
 import com.oryno.piggy_ledger.ui.analytics.computeInsightsWindow
 import com.oryno.piggy_ledger.ui.analytics.computeLitRows
+import com.oryno.piggy_ledger.ui.analytics.dailyVelocityQuoteResId
 import com.oryno.piggy_ledger.ui.theme.PiggyLedgerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h915dp")
@@ -320,6 +322,44 @@ class SpendingVelocityTest {
             excludeTransfers = false
         )
         assertEquals(1000.0, includedData.activeTotalSoFar, 0.01)
+    }
+
+    @Test
+    fun dailyVelocityQuote_cyclesAcrossConsecutiveDaysAndRepeats() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val dayMs = 86_400_000L
+        val q0 = dailyVelocityQuoteResId(0L, utc)
+        val q1 = dailyVelocityQuoteResId(dayMs, utc)
+        val q2 = dailyVelocityQuoteResId(2 * dayMs, utc)
+        val q3 = dailyVelocityQuoteResId(3 * dayMs, utc)
+
+        assertEquals(R.string.ai_quote_1, q0)
+        assertEquals(R.string.ai_quote_2, q1)
+        assertEquals(R.string.ai_quote_3, q2)
+        assertEquals(q0, q3)
+    }
+
+    @Test
+    fun spendingVelocityScreen_showsDailyQuoteInsteadOfTrackingYourPace() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val data = sampleVelocityData(activeTotal = 450.0, benchAtCutoff = 0.0, benchTotal = 0.0)
+        val expectedQuote = context.getString(dailyVelocityQuoteResId())
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                SpendingVelocityContent(
+                    data = data,
+                    currencySymbol = "$",
+                    isPrivacyMode = false,
+                    onBack = {},
+                    onShareClick = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(expectedQuote).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.velocity_spending_neutral)).assertDoesNotExist()
     }
 
     private fun sampleVelocityData(

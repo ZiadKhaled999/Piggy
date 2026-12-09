@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -154,8 +155,13 @@ fun AboutScreen(
     ) {
         val screenWidth = maxWidth
         val screenHeight = maxHeight
-        val isCompactWidth = screenWidth < 360.dp
-        val isCompactHeight = screenHeight < 650.dp
+        val responsive = remember(screenWidth, screenHeight) {
+            ResponsiveSpec(width = screenWidth, height = screenHeight)
+        }
+        val isTinyWidth = responsive.isTinyWidth
+        val isCompactWidth = responsive.isCompactWidth
+        val isCompactHeight = responsive.isCompactHeight
+        val isVeryCompactHeight = responsive.isVeryCompactHeight
 
         PinkLightStromalBackground(modifier = Modifier.fillMaxSize())
 
@@ -169,7 +175,10 @@ fun AboutScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(
+                        horizontal = if (isTinyWidth) 12.dp else 16.dp,
+                        vertical = if (isVeryCompactHeight) 6.dp else 10.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -186,7 +195,7 @@ fun AboutScreen(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back_icon),
                             tint = Color(0xFF0F172A),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(if (isTinyWidth) 20.dp else 22.dp)
                         )
                     }
                 }
@@ -197,24 +206,34 @@ fun AboutScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (isCompactWidth) 18.dp else 24.dp),
+                    .padding(horizontal = responsive.horizontalPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 18.dp))
+                Spacer(
+                    modifier = Modifier.height(
+                        when {
+                            isVeryCompactHeight -> 2.dp
+                            isCompactHeight -> 6.dp
+                            else -> 16.dp
+                        }
+                    )
+                )
 
                 // 1. Centered App Icon Hero
                 val logoSize = when {
-                    isCompactHeight -> 78.dp
-                    isCompactWidth -> 84.dp
+                    isVeryCompactHeight -> 64.dp
+                    isCompactHeight || isTinyWidth -> 74.dp
+                    isCompactWidth -> 82.dp
                     else -> 94.dp
                 }
+                val logoRadius = if (logoSize <= 74.dp) 20.dp else 24.dp
                 Box(
                     modifier = Modifier
                         .size(logoSize)
-                        .shadow(12.dp, RoundedCornerShape(24.dp), spotColor = Color(0xFFF43F5E).copy(alpha = 0.3f))
-                        .clip(RoundedCornerShape(24.dp))
+                        .shadow(12.dp, RoundedCornerShape(logoRadius), spotColor = Color(0xFFF43F5E).copy(alpha = 0.3f))
+                        .clip(RoundedCornerShape(logoRadius))
                         .background(Color.White)
-                        .border(2.dp, Color(0xFFFBCFE8), RoundedCornerShape(24.dp))
+                        .border(2.dp, Color(0xFFFBCFE8), RoundedCornerShape(logoRadius))
                         .testTag("about_app_logo"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -223,32 +242,38 @@ fun AboutScreen(
                         contentDescription = stringResource(R.string.app_name),
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(22.dp)),
+                            .clip(RoundedCornerShape((logoRadius.value - 2f).dp)),
                         contentScale = ContentScale.Crop
                     )
                 }
 
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 12.dp else 16.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 16.dp))
 
                 // 2. App Name
+                val appNameText = stringResource(R.string.app_name)
                 Text(
-                    text = stringResource(R.string.app_name),
+                    text = appNameText,
                     color = Color(0xFF0F172A),
-                    fontSize = if (isCompactWidth) 23.sp else 27.sp,
+                    fontSize = responsiveTextSize(27f, appNameText, minSp = 20f, maxSp = 27f),
+                    lineHeight = responsive.sp(32f, min = 24f, max = 33f),
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-0.4).sp,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 // 3. Version Line
                 Text(
                     text = stringResource(R.string.about_version_format, BuildConfig.VERSION_NAME),
                     color = Color(0xFF64748B),
-                    fontSize = if (isCompactWidth) 13.5.sp else 14.5.sp,
+                    fontSize = responsive.sp(14.5f, min = 12f, max = 14.5f),
                     fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 if (updateAvailableDetected) {
@@ -256,13 +281,13 @@ fun AboutScreen(
                     Text(
                         text = stringResource(R.string.about_update_available),
                         color = Color(0xFFBE185D),
-                        fontSize = 14.sp,
+                        fontSize = responsive.sp(14f, min = 12f, max = 14f),
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 14.dp else 18.dp))
+                Spacer(modifier = Modifier.height(if (isVeryCompactHeight) 10.dp else if (isCompactHeight) 14.dp else 18.dp))
 
                 // 4. "Check Updates" Pill CTA Button
                 Button(
@@ -290,9 +315,13 @@ fun AboutScreen(
                         contentColor = Color.White
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
-                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = if (isTinyWidth) 20.dp else 28.dp,
+                        vertical = if (isCompactHeight) 10.dp else 12.dp
+                    ),
                     modifier = Modifier
-                        .height(48.dp)
+                        .widthIn(min = if (isTinyWidth) 150.dp else 172.dp, max = 320.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("about_check_updates_button")
                 ) {
                     if (isCheckingUpdates) {
@@ -304,27 +333,40 @@ fun AboutScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.about_checking_updates),
-                            fontSize = if (isCompactWidth) 13.sp else 14.5.sp,
+                            fontSize = responsive.sp(14.5f, min = 12.5f, max = 14.5f),
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     } else {
                         Text(
                             text = stringResource(R.string.about_check_updates),
-                            fontSize = if (isCompactWidth) 14.sp else 15.5.sp,
+                            fontSize = responsive.sp(15.5f, min = 13f, max = 15.5f),
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 22.dp else 30.dp))
+                Spacer(
+                    modifier = Modifier.height(
+                        when {
+                            isVeryCompactHeight -> 16.dp
+                            isCompactHeight -> 20.dp
+                            else -> 28.dp
+                        }
+                    )
+                )
+
+                val cardRadius = if (isTinyWidth) 18.dp else 22.dp
+                val dividerPad = if (isTinyWidth) 14.dp else 18.dp
 
                 // 5. Card 1: Attribution & Official Site (matches upper card in reference hierarchy)
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(cardRadius),
                     color = Color.White.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, Color(0xFFFBCFE8).copy(alpha = 0.7f)),
                     shadowElevation = 1.dp,
@@ -337,7 +379,9 @@ fun AboutScreen(
                             icon = Icons.Outlined.Palette,
                             title = icons8Title,
                             subtitle = stringResource(R.string.about_icons8_subtitle),
+                            isTiny = isTinyWidth,
                             isCompact = isCompactWidth,
+                            responsive = responsive,
                             testTag = "about_icons8_row",
                             onClick = {
                                 webTarget = AboutWebTarget(
@@ -348,13 +392,15 @@ fun AboutScreen(
                         )
                         HorizontalDivider(
                             color = Color(0xFFF1F5F9),
-                            modifier = Modifier.padding(horizontal = 18.dp)
+                            modifier = Modifier.padding(horizontal = dividerPad)
                         )
                         AboutMenuRow(
                             icon = Icons.Outlined.Language,
                             title = websiteTitle,
                             subtitle = "piggyapp.top",
+                            isTiny = isTinyWidth,
                             isCompact = isCompactWidth,
+                            responsive = responsive,
                             testTag = "about_website_row",
                             onClick = {
                                 webTarget = AboutWebTarget(
@@ -366,11 +412,11 @@ fun AboutScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 14.dp))
 
                 // 6. Card 2: Privacy Policy, Terms of Service, Open Source Licenses (exact 3-row hierarchy)
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(cardRadius),
                     color = Color.White.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, Color(0xFFFBCFE8).copy(alpha = 0.7f)),
                     shadowElevation = 1.dp,
@@ -383,7 +429,9 @@ fun AboutScreen(
                             icon = Icons.Outlined.VerifiedUser,
                             title = privacyTitle,
                             subtitle = null,
+                            isTiny = isTinyWidth,
                             isCompact = isCompactWidth,
+                            responsive = responsive,
                             testTag = "about_privacy_policy_row",
                             onClick = {
                                 webTarget = AboutWebTarget(
@@ -394,13 +442,15 @@ fun AboutScreen(
                         )
                         HorizontalDivider(
                             color = Color(0xFFF1F5F9),
-                            modifier = Modifier.padding(horizontal = 18.dp)
+                            modifier = Modifier.padding(horizontal = dividerPad)
                         )
                         AboutMenuRow(
                             icon = Icons.Outlined.Description,
                             title = termsTitle,
                             subtitle = null,
+                            isTiny = isTinyWidth,
                             isCompact = isCompactWidth,
+                            responsive = responsive,
                             testTag = "about_terms_row",
                             onClick = {
                                 webTarget = AboutWebTarget(
@@ -411,29 +461,36 @@ fun AboutScreen(
                         )
                         HorizontalDivider(
                             color = Color(0xFFF1F5F9),
-                            modifier = Modifier.padding(horizontal = 18.dp)
+                            modifier = Modifier.padding(horizontal = dividerPad)
                         )
                         AboutMenuRow(
                             icon = Icons.Outlined.Code,
                             title = stringResource(R.string.open_source_licenses),
                             subtitle = null,
+                            isTiny = isTinyWidth,
                             isCompact = isCompactWidth,
+                            responsive = responsive,
                             testTag = "about_open_source_licenses_row",
                             onClick = { showOpenSourceLicenses = true }
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 16.dp else 24.dp))
 
                 // 7. Bottom Footer Attribution
                 Text(
                     text = "${stringResource(R.string.about_copyright)} • $icons8Title",
                     color = Color(0xFF94A3B8),
-                    fontSize = 12.sp,
+                    fontSize = responsive.sp(12f, min = 10.5f, max = 12f),
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(bottom = 20.dp)
+                    modifier = Modifier.padding(
+                        start = 8.dp,
+                        end = 8.dp,
+                        bottom = if (isCompactHeight) 14.dp else 20.dp
+                    )
                 )
             }
         }
@@ -450,6 +507,8 @@ fun AboutScreen(
                 showUpToDateSheet = false
             }
         }
+
+        val responsive = rememberResponsiveSpec()
 
         ModalBottomSheet(
             onDismissRequest = { showUpToDateSheet = false },
@@ -470,8 +529,12 @@ fun AboutScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                        .padding(
+                            horizontal = if (responsive.isCompactWidth) 18.dp else 24.dp,
+                            vertical = if (responsive.isCompactHeight) 14.dp else 20.dp
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -504,7 +567,7 @@ fun AboutScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(130.dp),
+                            .height(if (responsive.isCompactHeight) 96.dp else 130.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -512,12 +575,12 @@ fun AboutScreen(
                             contentDescription = stringResource(R.string.about_up_to_date_badge),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
-                                .size(124.dp)
+                                .size(if (responsive.isCompactHeight) 92.dp else 124.dp)
                                 .scale(1.1f)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 12.dp else 18.dp))
 
                     Surface(
                         shape = CircleShape,
@@ -537,21 +600,21 @@ fun AboutScreen(
                             Text(
                                 text = stringResource(R.string.about_up_to_date_badge),
                                 color = Color(0xFFBE185D),
-                                fontSize = 12.sp,
+                                fontSize = responsive.sp(12f, min = 11f, max = 12.5f),
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
                         text = stringResource(R.string.about_up_to_date_headline),
                         color = Color(0xFF0F1115),
-                        fontSize = 22.sp,
+                        fontSize = responsive.sp(22f, min = 18f, max = 22f),
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
-                        lineHeight = 28.sp,
+                        lineHeight = responsive.sp(28f, min = 23f, max = 28f),
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
@@ -560,13 +623,13 @@ fun AboutScreen(
                     Text(
                         text = stringResource(R.string.about_up_to_date_desc, BuildConfig.VERSION_NAME),
                         color = Color(0xFF475569),
-                        fontSize = 14.5.sp,
-                        lineHeight = 21.sp,
+                        fontSize = responsive.sp(14.5f, min = 12.5f, max = 14.5f),
+                        lineHeight = responsive.sp(21f, min = 18f, max = 21f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 10.dp else 16.dp))
                 }
             }
         }
@@ -578,7 +641,9 @@ private fun AboutMenuRow(
     icon: ImageVector,
     title: String,
     subtitle: String?,
+    isTiny: Boolean,
     isCompact: Boolean,
+    responsive: ResponsiveSpec,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -587,14 +652,31 @@ private fun AboutMenuRow(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
-            .padding(horizontal = if (isCompact) 16.dp else 20.dp, vertical = if (isCompact) 14.dp else 16.dp)
+            .padding(
+                horizontal = when {
+                    isTiny -> 12.dp
+                    isCompact -> 15.dp
+                    else -> 20.dp
+                },
+                vertical = when {
+                    isTiny -> 11.dp
+                    isCompact -> 13.dp
+                    else -> 16.dp
+                }
+            )
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(if (isCompact) 36.dp else 40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(
+                    when {
+                        isTiny -> 34.dp
+                        isCompact -> 36.dp
+                        else -> 40.dp
+                    }
+                )
+                .clip(RoundedCornerShape(if (isTiny) 10.dp else 12.dp))
                 .background(Color(0xFFFFEEF4)),
             contentAlignment = Alignment.Center
         ) {
@@ -602,19 +684,26 @@ private fun AboutMenuRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = Color(0xFFBE185D),
-                modifier = Modifier.size(if (isCompact) 18.dp else 20.dp)
+                modifier = Modifier.size(
+                    when {
+                        isTiny -> 17.dp
+                        isCompact -> 18.dp
+                        else -> 20.dp
+                    }
+                )
             )
         }
 
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(if (isTiny) 10.dp else 14.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 color = Color(0xFF0F172A),
-                fontSize = if (isCompact) 14.5.sp else 16.sp,
+                fontSize = responsive.sp(16f, min = 13.5f, max = 16f),
+                lineHeight = responsive.sp(21f, min = 17.5f, max = 21.5f),
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
@@ -622,20 +711,21 @@ private fun AboutMenuRow(
                 Text(
                     text = subtitle,
                     color = Color(0xFF64748B),
-                    fontSize = if (isCompact) 11.5.sp else 12.5.sp,
-                    maxLines = 1,
+                    fontSize = responsive.sp(12.5f, min = 11f, max = 12.5f),
+                    lineHeight = responsive.sp(17f, min = 15f, max = 17.5f),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(if (isTiny) 6.dp else 8.dp))
 
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = Color(0xFF94A3B8),
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(if (isTiny) 18.dp else 20.dp)
         )
     }
 }

@@ -81,6 +81,7 @@ import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityShareHelper
 import com.oryno.piggy_ledger.ui.analytics.VelocityBenchmarkMode
 import com.oryno.piggy_ledger.ui.analytics.buildSpendingVelocityMatrixData
 import com.oryno.piggy_ledger.ui.analytics.computeLitRows
+import com.oryno.piggy_ledger.ui.analytics.dailyVelocityQuoteResId
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
@@ -215,8 +216,10 @@ fun SpendingVelocityContent(
         data.periodRangeLabel
     }
 
+    val isNeutralQuote = data.benchmarkMode == VelocityBenchmarkMode.NONE || data.benchmarkFullTotal <= 0.0
+    val dailyQuoteRes = remember { dailyVelocityQuoteResId() }
     val footerText = when {
-        data.benchmarkMode == VelocityBenchmarkMode.NONE || data.benchmarkFullTotal <= 0.0 -> stringResource(R.string.velocity_spending_neutral)
+        isNeutralQuote -> stringResource(dailyQuoteRes)
         data.activeTotalSoFar <= data.benchmarkTotalAtCutoff -> stringResource(R.string.velocity_spending_less)
         else -> stringResource(R.string.velocity_spending_more)
     }
@@ -488,17 +491,18 @@ fun SpendingVelocityContent(
 
             Spacer(modifier = Modifier.height(if (isCompactH) 6.dp else 10.dp))
 
-            // Bottom Comparison Insight Caption ("You're spending less...")
+            // Bottom Comparison Insight Caption or Daily Motivational Quote
             Text(
                 text = footerText,
                 color = Color(0xFFA1A1AA),
-                fontSize = (18f * widthScale).sp,
+                fontSize = ((if (isNeutralQuote) 13.5f else 18f) * widthScale).sp,
+                lineHeight = ((if (isNeutralQuote) 18.5f else 22f) * widthScale).sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = if (isNeutralQuote) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .padding(bottom = if (isCompactH) 8.dp else 12.dp, start = 12.dp, end = 12.dp)
+                    .padding(bottom = if (isCompactH) 8.dp else 12.dp, start = 16.dp, end = 16.dp)
                     .testTag("velocity_footer_caption")
             )
         }

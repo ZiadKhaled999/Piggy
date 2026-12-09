@@ -39,6 +39,8 @@ class AiChatAndGoalOverviewUiTest {
 
         composeRule.onNodeWithTag("ai_welcome_headline").assertIsDisplayed()
         composeRule.onNodeWithText("Ziad", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_inspirational_quote").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.ai_quote_1)).assertDoesNotExist()
         composeRule.onNodeWithText(
             context.getString(R.string.ai_welcome_headline)
         ).assertDoesNotExist()

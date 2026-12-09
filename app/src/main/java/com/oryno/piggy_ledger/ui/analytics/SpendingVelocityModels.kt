@@ -1,10 +1,12 @@
 package com.oryno.piggy_ledger.ui.analytics
 
+import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.AccountTransaction
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -347,4 +349,19 @@ fun buildSpendingVelocityMatrixData(
         bucketSpends = currBucketSums.toList(),
         bucketDateRanges = bucketDateRanges
     )
+}
+
+fun dailyVelocityQuoteResId(
+    nowMillis: Long = System.currentTimeMillis(),
+    timeZone: TimeZone = TimeZone.getDefault()
+): Int {
+    val quotes = listOf(
+        R.string.ai_quote_1,
+        R.string.ai_quote_2,
+        R.string.ai_quote_3
+    )
+    val localEpochDays = (nowMillis + timeZone.getOffset(nowMillis)) / 86_400_000L
+    val count = quotes.size.toLong()
+    val index = (((localEpochDays % count) + count) % count).toInt()
+    return quotes[index]
 }

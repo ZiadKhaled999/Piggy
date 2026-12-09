@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -501,6 +503,8 @@ fun OpenSourceLicensesScreen(
 
     var selectedLibrary by remember { mutableStateOf<OpenSourceLibrary?>(null) }
 
+    val responsive = rememberResponsiveSpec()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -518,7 +522,10 @@ fun OpenSourceLicensesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(
+                        horizontal = if (responsive.isTinyWidth) 12.dp else 16.dp,
+                        vertical = if (responsive.isVeryCompactHeight) 6.dp else 10.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -535,25 +542,25 @@ fun OpenSourceLicensesScreen(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back_icon),
                             tint = Color(0xFF0F172A),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(if (responsive.isTinyWidth) 20.dp else 22.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(if (responsive.isTinyWidth) 10.dp else 12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.open_source_licenses),
                         color = Color(0xFF0F172A),
-                        fontSize = 20.sp,
+                        fontSize = responsive.sp(20f, min = 16.5f, max = 20f),
                         fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = stringResource(R.string.about_licenses_subtitle),
                         color = Color(0xFF475569),
-                        fontSize = 12.5.sp,
-                        maxLines = 1,
+                        fontSize = responsive.sp(12.5f, min = 11f, max = 12.5f),
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -561,8 +568,11 @@ fun OpenSourceLicensesScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(
+                    horizontal = responsive.horizontalPadding,
+                    vertical = if (responsive.isCompactHeight) 8.dp else 12.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(if (responsive.isTinyWidth) 8.dp else 10.dp)
             ) {
                 items(APP_OPEN_SOURCE_LIBRARIES, key = { it.name }) { lib ->
                     Surface(
@@ -577,14 +587,17 @@ fun OpenSourceLicensesScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(
+                                    horizontal = if (responsive.isTinyWidth) 12.dp else 16.dp,
+                                    vertical = if (responsive.isTinyWidth) 12.dp else 14.dp
+                                ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = lib.name,
                                     color = Color(0xFF0F172A),
-                                    fontSize = 14.5.sp,
+                                    fontSize = responsive.sp(14.5f, min = 13f, max = 14.5f),
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -593,8 +606,8 @@ fun OpenSourceLicensesScreen(
                                 Text(
                                     text = "${lib.author} • ${lib.version}",
                                     color = Color(0xFF64748B),
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
+                                    fontSize = responsive.sp(12f, min = 11f, max = 12f),
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -648,8 +661,12 @@ fun OpenSourceLicensesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .padding(
+                        horizontal = if (responsive.isCompactWidth) 18.dp else 24.dp,
+                        vertical = if (responsive.isCompactHeight) 14.dp else 20.dp
+                    )
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -659,13 +676,13 @@ fun OpenSourceLicensesScreen(
                         Text(
                             text = lib.name,
                             color = Color(0xFF0F172A),
-                            fontSize = 18.sp,
+                            fontSize = responsive.sp(18f, min = 15.5f, max = 18f),
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = "${lib.author} (${lib.licenseType})",
                             color = Color(0xFFBE185D),
-                            fontSize = 12.5.sp,
+                            fontSize = responsive.sp(12.5f, min = 11f, max = 12.5f),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -696,7 +713,14 @@ fun OpenSourceLicensesScreen(
                     border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp)
+                        .heightIn(
+                            min = 140.dp,
+                            max = when {
+                                responsive.isVeryCompactHeight -> 180.dp
+                                responsive.isCompactHeight -> 230.dp
+                                else -> 320.dp
+                            }
+                        )
                 ) {
                     Text(
                         text = lib.licenseText,
@@ -705,7 +729,7 @@ fun OpenSourceLicensesScreen(
                         lineHeight = 17.sp,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                             .padding(14.dp)
                     )
@@ -724,20 +748,23 @@ fun OpenSourceLicensesScreen(
                     color = Color(0xFFBE185D),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = lib.url.removePrefix("https://"),
                             color = Color.White,
-                            fontSize = 13.5.sp,
+                            fontSize = responsive.sp(13.5f, min = 12f, max = 13.5f),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(

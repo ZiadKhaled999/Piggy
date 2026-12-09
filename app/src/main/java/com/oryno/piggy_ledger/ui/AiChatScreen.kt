@@ -2520,18 +2520,6 @@ fun EmptyChatState(
         }
     }
 
-    val quoteResIds = remember {
-        listOf(R.string.ai_quote_1, R.string.ai_quote_2, R.string.ai_quote_3)
-    }
-    var quoteIndex by remember { mutableIntStateOf(dayOfYear % quoteResIds.size) }
-
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            delay(6500L)
-            quoteIndex = (quoteIndex + 1) % quoteResIds.size
-        }
-    }
-
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(600)) + slideInVertically(tween(600)) { it / 4 },
@@ -2570,39 +2558,8 @@ fun EmptyChatState(
                     .testTag("ai_welcome_headline")
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Inspirational Quotes Strip
-            AnimatedContent(
-                targetState = quoteIndex,
-                transitionSpec = {
-                    (fadeIn(tween(450)) + slideInVertically { it / 4 }) togetherWith
-                        (fadeOut(tween(300)) + slideOutVertically { -it / 4 })
-                },
-                label = "InspirationalQuote"
-            ) { activeIdx ->
-                Surface(
-                    onClick = { quoteIndex = (quoteIndex + 1) % quoteResIds.size },
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFF6F3EE),
-                    border = BorderStroke(1.dp, AiLightBorder),
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .testTag("ai_inspirational_quote")
-                ) {
-                    Text(
-                        text = stringResource(quoteResIds[activeIdx]),
-                        color = AiTextSecondary,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
-            }
-
             if (!isLimitReached) {
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 // Row 1 Infinite Looping Slider
                 val row1Pills = remember {

@@ -15,6 +15,9 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
 import com.oryno.piggy_ledger.R
@@ -273,19 +276,39 @@ object SpendingVelocityShareHelper {
             activeLabelPaint
         )
 
-        // Bottom pacing caption ("You're spending less...")
+        // Bottom pacing caption ("You're spending less...") or daily quote
+        val isNeutralQuote = data.benchmarkMode == VelocityBenchmarkMode.NONE || data.benchmarkFullTotal <= 0.0
         val footerText = when {
-            data.benchmarkFullTotal <= 0.0 -> context.getString(R.string.velocity_spending_neutral)
+            isNeutralQuote -> context.getString(dailyVelocityQuoteResId())
             data.activeTotalSoFar <= data.benchmarkTotalAtCutoff -> context.getString(R.string.velocity_spending_less)
             else -> context.getString(R.string.velocity_spending_more)
         }
-        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#A1A1AA")
-            textSize = 36f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            textAlign = Paint.Align.CENTER
+        if (isNeutralQuote) {
+            val quoteTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#A1A1AA")
+                textSize = 27f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
+            val maxTextW = (width - 112).coerceAtLeast(100)
+            val layout = StaticLayout.Builder
+                .obtain(footerText, 0, footerText.length, quoteTextPaint, maxTextW)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(2)
+                .build()
+            canvas.save()
+            val textTop = height - 42f - layout.height
+            canvas.translate(56f, textTop)
+            layout.draw(canvas)
+            canvas.restore()
+        } else {
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#A1A1AA")
+                textSize = 36f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(footerText, width / 2f, height - 56f, footerPaint)
         }
-        canvas.drawText(footerText, width / 2f, height - 56f, footerPaint)
 
         return bitmap
     }

@@ -1293,13 +1293,6 @@ fun DrawerSettingsContent(
                         }
                     ),
                     DrawerMenuItem(
-                        title = stringResource(R.string.sync_diagnostics_title),
-                        onClick = {
-                            onClose()
-                            appNavController.navigate(Screen.Settings(SettingsMode.SYNC_DIAGNOSTICS.name))
-                        }
-                    ),
-                    DrawerMenuItem(
                         title = stringResource(R.string.security),
                         onClick = {
                             onClose()

@@ -181,7 +181,6 @@ import androidx.compose.material.icons.filled.Search
 
 import androidx.compose.material.icons.filled.Tag
 
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Fingerprint
@@ -254,7 +253,6 @@ fun SettingsScreen(
     val usesShellPadding = settingsMode != SettingsMode.PRO &&
         settingsMode != SettingsMode.PROFILE &&
         settingsMode != SettingsMode.BACKUP &&
-        settingsMode != SettingsMode.SYNC_DIAGNOSTICS &&
         settingsMode != SettingsMode.FEEDBACK &&
         settingsMode != SettingsMode.RATING &&
         settingsMode != SettingsMode.BIOMETRIC_LOCK &&
@@ -366,14 +364,6 @@ fun SettingsMainContent(
             title = stringResource(R.string.backup_data),
             iconRes = R.drawable.img_settings_backup,
             onClick = { onModeChange(SettingsMode.BACKUP) }
-        )
-
-        SettingsItem(
-            title = stringResource(R.string.sync_diagnostics_title),
-            iconRes = null,
-            iconVector = Icons.Default.CloudSync,
-            onClick = { onModeChange(SettingsMode.SYNC_DIAGNOSTICS) },
-            modifier = Modifier.testTag("settings_sync_diagnostics_item")
         )
 
         SettingsItem(
@@ -516,14 +506,6 @@ fun DetailSettingsView(
                     reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.GATED_TAP
                 )
             }
-        )
-        return
-    }
-
-    if (mode == SettingsMode.SYNC_DIAGNOSTICS) {
-        SyncDiagnosticsView(
-            viewModel = viewModel,
-            onBack = onBack
         )
         return
     }

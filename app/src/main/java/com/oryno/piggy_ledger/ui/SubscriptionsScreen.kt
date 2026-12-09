@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,8 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -51,12 +57,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.Account
@@ -4409,17 +4423,194 @@ private fun PayNowConfirmationBottomSheet(
     }
 }
 
+private const val BUBBLE_MIN_SPEED = 0.65f
+private const val BUBBLE_MAX_SPEED = 14.0f
+private const val BUBBLE_DAMPING = 0.985f
+private const val BUBBLE_RESTITUTION = 0.9f
+private const val BUBBLE_COLLISION_PASSES = 6
+
 private class BubbleBody(
     val subscription: SubscriptionEntity,
+    val radiusDp: Float,
     val radiusPx: Float,
+    val mass: Float,
+    val fallbackColor: Color,
     initX: Float,
     initY: Float,
     var vx: Float,
-    var vy: Float,
-    val isUrgent: Boolean
+    var vy: Float
 ) {
     var x by mutableFloatStateOf(initX)
     var y by mutableFloatStateOf(initY)
+    var isDragging by mutableStateOf(false)
+}
+
+private fun resolveBubbleFallbackColor(name: String): Color {
+    val clean = name.trim().lowercase(Locale.ROOT)
+    return when {
+        clean.contains("adobe") -> Color(0xFFFF3B30)
+        clean.contains("netflix") -> Color(0xFFE50914)
+        clean.contains("chatgpt") || clean.contains("openai") -> Color(0xFF10A37F)
+        clean.contains("apple") -> Color(0xFF1D1D1F)
+        clean.contains("youtube") -> Color(0xFFFF2D55)
+        clean.contains("spotify") -> Color(0xFF1DB954)
+        clean.contains("icloud") -> Color(0xFF007AFF)
+        clean.contains("notion") -> Color(0xFF2F3437)
+        clean.contains("prime") || clean.contains("amazon") -> Color(0xFF00A8E1)
+        clean.contains("playstation") -> Color(0xFF003791)
+        clean.contains("duolingo") -> Color(0xFF58CC02)
+        clean.contains("xbox") -> Color(0xFF107C10)
+        else -> {
+            val palette = listOf(
+                Color(0xFFFF3B30),
+                Color(0xFFE50914),
+                Color(0xFF10A37F),
+                Color(0xFF1D1D1F),
+                Color(0xFFFF2D55),
+                Color(0xFF1DB954),
+                Color(0xFF007AFF),
+                Color(0xFF2F3437),
+                Color(0xFF00A8E1),
+                Color(0xFF003791),
+                Color(0xFF58CC02),
+                Color(0xFF107C10)
+            )
+            val idx = ((clean.hashCode() % palette.size) + palette.size) % palette.size
+            palette[idx]
+        }
+    }
+}
+
+private fun computeBubbleRadiusDp(
+    price: Double,
+    minPrice: Double,
+    maxPrice: Double,
+    minDimDp: Float
+): Float {
+    val denom = (maxPrice - minPrice).let { if (it == 0.0) 1.0 else it }
+    val t = ((price - minPrice) / denom).coerceIn(0.0, 1.0)
+    val minR = max(30f, minDimDp * 0.055f)
+    val maxR = max(58f, minDimDp * 0.105f)
+    return (minR + sqrt(t).toFloat() * (maxR - minR)).roundToInt().toFloat()
+}
+
+private fun enforceBubbleWalls(
+    node: BubbleBody,
+    stageWidth: Float,
+    stageHeight: Float
+) {
+    if (stageWidth <= 0f || stageHeight <= 0f) return
+    if (node.x - node.radiusPx < 0f) {
+        node.x = node.radiusPx
+        if (!node.isDragging) node.vx = abs(node.vx)
+    } else if (node.x + node.radiusPx > stageWidth) {
+        node.x = (stageWidth - node.radiusPx).coerceAtLeast(node.radiusPx)
+        if (!node.isDragging) node.vx = -abs(node.vx)
+    }
+
+    if (node.y - node.radiusPx < 0f) {
+        node.y = node.radiusPx
+        if (!node.isDragging) node.vy = abs(node.vy)
+    } else if (node.y + node.radiusPx > stageHeight) {
+        node.y = (stageHeight - node.radiusPx).coerceAtLeast(node.radiusPx)
+        if (!node.isDragging) node.vy = -abs(node.vy)
+    }
+}
+
+private fun resolveAllBubbleCollisions(
+    nodes: List<BubbleBody>,
+    stageWidth: Float,
+    stageHeight: Float,
+    applyVelocityImpulse: Boolean
+) {
+    val count = nodes.size
+    for (pass in 0 until BUBBLE_COLLISION_PASSES) {
+        for (i in 0 until count) {
+            val a = nodes[i]
+            for (j in i + 1 until count) {
+                val b = nodes[j]
+                var dx = b.x - a.x
+                var dy = b.y - a.y
+                var dist = hypot(dx, dy)
+                val minDist = a.radiusPx + b.radiusPx
+
+                if (dist < minDist) {
+                    if (dist < 0.0001f) {
+                        dx = 1f
+                        dy = 0f
+                        dist = 1f
+                    }
+
+                    val nx = dx / dist
+                    val ny = dy / dist
+                    val overlap = minDist - dist
+
+                    // Step A: Positional Separation (respects grabbed bubble)
+                    if (a.isDragging && !b.isDragging) {
+                        b.x += nx * overlap
+                        b.y += ny * overlap
+                        // If neighbor is pinned against a wall, push dragged bubble back
+                        enforceBubbleWalls(b, stageWidth, stageHeight)
+                        val newDx = b.x - a.x
+                        val newDy = b.y - a.y
+                        val newDist = hypot(newDx, newDy)
+                        if (newDist < minDist && newDist > 0.0001f) {
+                            val rem = minDist - newDist
+                            a.x -= (newDx / newDist) * rem
+                            a.y -= (newDy / newDist) * rem
+                        }
+                    } else if (b.isDragging && !a.isDragging) {
+                        a.x -= nx * overlap
+                        a.y -= ny * overlap
+                        enforceBubbleWalls(a, stageWidth, stageHeight)
+                        val newDx = b.x - a.x
+                        val newDy = b.y - a.y
+                        val newDist = hypot(newDx, newDy)
+                        if (newDist < minDist && newDist > 0.0001f) {
+                            val rem = minDist - newDist
+                            b.x += (newDx / newDist) * rem
+                            b.y += (newDy / newDist) * rem
+                        }
+                    } else {
+                        val half = overlap * 0.5f
+                        a.x -= nx * half
+                        a.y -= ny * half
+                        b.x += nx * half
+                        b.y += ny * half
+                    }
+
+                    // Step B: Mass-weighted elastic bounce on the first pass
+                    if (applyVelocityImpulse && pass == 0) {
+                        val rvx = b.vx - a.vx
+                        val rvy = b.vy - a.vy
+                        val velAlongNormal = rvx * nx + rvy * ny
+
+                        if (velAlongNormal < 0f) {
+                            val invMassA = if (a.isDragging) 0f else 1f / a.mass
+                            val invMassB = if (b.isDragging) 0f else 1f / b.mass
+                            val invMassSum = invMassA + invMassB
+
+                            if (invMassSum > 0f) {
+                                val impulse = -(1f + BUBBLE_RESTITUTION) * velAlongNormal / invMassSum
+                                val impulseX = impulse * nx
+                                val impulseY = impulse * ny
+
+                                if (!a.isDragging) {
+                                    a.vx -= impulseX * invMassA
+                                    a.vy -= impulseY * invMassA
+                                }
+                                if (!b.isDragging) {
+                                    b.vx += impulseX * invMassB
+                                    b.vy += impulseY * invMassB
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            enforceBubbleWalls(a, stageWidth, stageHeight)
+        }
+    }
 }
 
 @Composable
@@ -4431,187 +4622,151 @@ private fun PhysicsBubbleDashboard(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val densityPx = density.density
 
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
 
-    val now = remember { System.currentTimeMillis() }
-    val threeDaysMillis = remember { TimeUnit.DAYS.toMillis(3) }
-
     val boardHeight = remember(spec.availableWidth) {
         (spec.availableWidth * 1.12f).coerceIn(340.dp, 500.dp)
     }
-    val minRadiusDp = remember(spec.availableWidth) {
-        (spec.availableWidth * 0.095f).coerceIn(32.dp, 44.dp)
-    }
-    val maxRadiusDp = remember(spec.availableWidth) {
-        (spec.availableWidth * 0.21f).coerceIn(68.dp, 102.dp)
-    }
-
-    val minRadiusPx = remember(density, minRadiusDp) { with(density) { minRadiusDp.toPx() } }
-    val maxRadiusPx = remember(density, maxRadiusDp) { with(density) { maxRadiusDp.toPx() } }
 
     var draggedBubbleId by remember { mutableStateOf<String?>(null) }
     var topBubbleId by remember { mutableStateOf<String?>(null) }
 
-    val subIdsKey = remember(subscriptions) { subscriptions.map { it.id }.sorted().joinToString(",") }
+    val subSignature = remember(subscriptions) {
+        subscriptions.joinToString("|") { "${it.id}:${it.amount}:${it.logoUrl.orEmpty()}:${it.name}" }
+    }
     val hasDimensions = containerWidthPx > 0f && containerHeightPx > 0f
 
-    val bubbles = remember(subIdsKey, hasDimensions, minRadiusPx, maxRadiusPx) {
+    val bubbles = remember(subSignature, hasDimensions, densityPx) {
         if (!hasDimensions || subscriptions.isEmpty()) {
             mutableStateListOf<BubbleBody>()
         } else {
-            val minCost = subscriptions.minOfOrNull { it.amount } ?: 1.0
-            val maxCost = subscriptions.maxOfOrNull { it.amount } ?: 100.0
-            val costRange = (maxCost - minCost).coerceAtLeast(1.0)
+            val widthDp = containerWidthPx / densityPx
+            val heightDp = containerHeightPx / densityPx
+            val minDimDp = min(widthDp, heightDp)
+            val minPrice = subscriptions.minOf { it.amount }
+            val maxPrice = subscriptions.maxOf { it.amount }
 
-            val centerX = containerWidthPx / 2f
-            val centerY = containerHeightPx / 2f
+            val pad12 = 12f * densityPx
+            val pad24 = 24f * densityPx
+            val gap6 = 6f * densityPx
+            val minSpan10 = 10f * densityPx
 
-            val list = mutableStateListOf<BubbleBody>()
-            val count = subscriptions.size
+            val nodes = mutableStateListOf<BubbleBody>()
+            subscriptions.forEach { sub ->
+                val rDp = computeBubbleRadiusDp(sub.amount, minPrice, maxPrice, minDimDp)
+                val rPx = rDp * densityPx
+                val mass = rPx * rPx
 
-            subscriptions.forEachIndexed { index, sub ->
-                val normCost = ((sub.amount - minCost) / costRange).coerceIn(0.0, 1.0).toFloat()
-                val radius = minRadiusPx + (normCost * (maxRadiusPx - minRadiusPx))
+                var x = containerWidthPx / 2f
+                var y = containerHeightPx / 2f
 
-                val angle = index * (2f * Math.PI / count.coerceAtLeast(1)).toFloat() + (Random.nextFloat() * 0.2f)
-                val dist = (index * 22f + 30f).coerceAtMost(containerWidthPx.coerceAtMost(containerHeightPx) * 0.35f)
+                // Find a non-overlapping initial spawn coordinate (up to 250 attempts)
+                for (attempt in 0 until 250) {
+                    val spanX = max(minSpan10, containerWidthPx - 2f * rPx - pad24)
+                    val spanY = max(minSpan10, containerHeightPx - 2f * rPx - pad24)
+                    val candidateX = (rPx + pad12 + Random.nextFloat() * spanX)
+                        .coerceIn(rPx, max(rPx, containerWidthPx - rPx))
+                    val candidateY = (rPx + pad12 + Random.nextFloat() * spanY)
+                        .coerceIn(rPx, max(rPx, containerHeightPx - rPx))
 
-                val initX = (centerX + Math.cos(angle.toDouble()).toFloat() * dist).coerceIn(radius, containerWidthPx - radius)
-                val initY = (centerY + Math.sin(angle.toDouble()).toFloat() * dist).coerceIn(radius, containerHeightPx - radius)
+                    var overlaps = false
+                    for (j in 0 until nodes.size) {
+                        val other = nodes[j]
+                        if (hypot(candidateX - other.x, candidateY - other.y) < rPx + other.radiusPx + gap6) {
+                            overlaps = true
+                            break
+                        }
+                    }
+                    if (!overlaps || attempt == 249) {
+                        x = candidateX
+                        y = candidateY
+                        break
+                    }
+                }
 
-                val randomAngle = (Random.nextFloat() * 2f * Math.PI).toFloat()
-                val initialSpeed = 50f + Random.nextFloat() * 45f
-                val initVx = Math.cos(randomAngle.toDouble()).toFloat() * initialSpeed
-                val initVy = Math.sin(randomAngle.toDouble()).toFloat() * initialSpeed
+                // Random non-zero screensaver velocity
+                val angle = Random.nextFloat() * 2f * Math.PI.toFloat()
+                val speed = (BUBBLE_MIN_SPEED + Random.nextFloat() * 0.55f) * densityPx
+                var vx = cos(angle) * speed
+                var vy = sin(angle) * speed
+                if (abs(vx) < 0.15f * densityPx) vx = (if (vx >= 0f) 1f else -1f) * 0.35f * densityPx
+                if (abs(vy) < 0.15f * densityPx) vy = (if (vy >= 0f) 1f else -1f) * 0.35f * densityPx
 
-                val isUrgent = sub.isActive && (sub.nextRenewalDate - now) <= threeDaysMillis
-
-                list.add(
+                nodes.add(
                     BubbleBody(
                         subscription = sub,
-                        radiusPx = radius,
-                        initX = initX,
-                        initY = initY,
-                        vx = initVx,
-                        vy = initVy,
-                        isUrgent = isUrgent
+                        radiusDp = rDp,
+                        radiusPx = rPx,
+                        mass = mass,
+                        fallbackColor = resolveBubbleFallbackColor(sub.name),
+                        initX = x,
+                        initY = y,
+                        vx = vx,
+                        vy = vy
                     )
                 )
             }
-            list
+            nodes
         }
     }
 
-    LaunchedEffect(subIdsKey, hasDimensions) {
+    LaunchedEffect(bubbles, containerWidthPx, containerHeightPx) {
+        if (containerWidthPx <= 0f || containerHeightPx <= 0f || bubbles.isEmpty()) return@LaunchedEffect
+        bubbles.forEach { enforceBubbleWalls(it, containerWidthPx, containerHeightPx) }
+        resolveAllBubbleCollisions(bubbles, containerWidthPx, containerHeightPx, applyVelocityImpulse = false)
+    }
+
+    LaunchedEffect(subSignature, hasDimensions) {
         if (!hasDimensions || bubbles.isEmpty()) return@LaunchedEffect
         var lastNanos = System.nanoTime()
 
+        val minSpeedPx = BUBBLE_MIN_SPEED * densityPx
+
         while (isActive) {
             withFrameNanos { currentNanos ->
-                val dt = ((currentNanos - lastNanos) / 1_000_000_000f).coerceIn(0.008f, 0.033f)
+                val dtNanos = (currentNanos - lastNanos).coerceAtLeast(1_000_000L)
                 lastNanos = currentNanos
+                val frameScale = (dtNanos / 16_666_667f).coerceIn(0.25f, 2.0f)
 
-                val restitution = 0.90f
-                val width = containerWidthPx
-                val height = containerHeightPx
-                val minSpeed = 50f
-                val maxSpeed = 160f
+                for (i in 0 until bubbles.size) {
+                    val n = bubbles[i]
+                    if (n.isDragging) continue
 
-                // 1. Continuous Position Update & Wall Collision
-                for (b in bubbles) {
-                    if (b.subscription.id == draggedBubbleId) continue
-
-                    b.x += b.vx * dt
-                    b.y += b.vy * dt
-
-                    // Strict Wall Collision with clamping (Zero-sticking)
-                    if (b.x - b.radiusPx < 0f) {
-                        b.x = b.radiusPx
-                        b.vx = Math.abs(b.vx)
-                    } else if (b.x + b.radiusPx > width) {
-                        b.x = width - b.radiusPx
-                        b.vx = -Math.abs(b.vx)
+                    // Gentle damping for high-speed throws, clamped to MIN_SPEED forever
+                    var speed = hypot(n.vx, n.vy)
+                    if (speed > minSpeedPx) {
+                        val damp = BUBBLE_DAMPING.pow(frameScale)
+                        n.vx *= damp
+                        n.vy *= damp
+                        speed = hypot(n.vx, n.vy)
                     }
 
-                    if (b.y - b.radiusPx < 0f) {
-                        b.y = b.radiusPx
-                        b.vy = Math.abs(b.vy)
-                    } else if (b.y + b.radiusPx > height) {
-                        b.y = height - b.radiusPx
-                        b.vy = -Math.abs(b.vy)
-                    }
-
-                    // Autonomous Drift Speed Floor (Windows Screensaver style - constant speed)
-                    val speed = sqrt(b.vx * b.vx + b.vy * b.vy)
-                    val targetSpeed = (minSpeed + maxSpeed) / 2f
-                    if (speed > 0.001f) {
-                        val scale = targetSpeed / speed
-                        b.vx *= scale
-                        b.vy *= scale
-                    } else {
-                        val angle = (Random.nextFloat() * 2f * Math.PI).toFloat()
-                        b.vx = Math.cos(angle.toDouble()).toFloat() * targetSpeed
-                        b.vy = Math.sin(angle.toDouble()).toFloat() * targetSpeed
-                    }
-                }
-
-                // 2. Rigid-Body Bubble-to-Bubble Collision (Step A: Positional Correction + Step B: Velocity Bounce)
-                val size = bubbles.size
-                for (i in 0 until size) {
-                    val b1 = bubbles[i]
-                    for (j in i + 1 until size) {
-                        val b2 = bubbles[j]
-
-                        val dx = b2.x - b1.x
-                        val dy = b2.y - b1.y
-                        val distSq = dx * dx + dy * dy
-                        val minDist = b1.radiusPx + b2.radiusPx
-
-                        if (distSq < minDist * minDist && distSq > 0.0001f) {
-                            val dist = sqrt(distSq)
-                            val overlap = minDist - dist
-                            val nx = dx / dist
-                            val ny = dy / dist
-
-                            val is1Dragged = b1.subscription.id == draggedBubbleId
-                            val is2Dragged = b2.subscription.id == draggedBubbleId
-
-                            // Step A: Positional Correction (Guarantees no visual overlapping)
-                            val w1 = if (is1Dragged) 0f else if (is2Dragged) 1f else 0.5f
-                            val w2 = if (is2Dragged) 0f else if (is1Dragged) 1f else 0.5f
-
-                            if (!is1Dragged) {
-                                b1.x -= nx * overlap * w1
-                                b1.y -= ny * overlap * w1
-                            }
-                            if (!is2Dragged) {
-                                b2.x += nx * overlap * w2
-                                b2.y += ny * overlap * w2
-                            }
-
-                            // Step B: Elastic Velocity Bounce (Strict reflection)
-                            val rvx = b2.vx - b1.vx
-                            val rvy = b2.vy - b1.vy
-                            val velAlongNormal = rvx * nx + rvy * ny
-
-                            if (velAlongNormal < 0f) {
-                                // Perfectly elastic collision normal reflection
-                                val impulse = -(2f) * velAlongNormal / (1f/b1.radiusPx + 1f/b2.radiusPx)
-                                
-                                if (!is1Dragged) {
-                                    b1.vx -= nx * (impulse / b1.radiusPx)
-                                    b1.vy -= ny * (impulse / b1.radiusPx)
-                                }
-                                if (!is2Dragged) {
-                                    b2.vx += nx * (impulse / b2.radiusPx)
-                                    b2.vy += ny * (impulse / b2.radiusPx)
-                                }
-                            }
+                    if (speed < minSpeedPx) {
+                        if (speed < 0.0001f) {
+                            val angle = Random.nextFloat() * 2f * Math.PI.toFloat()
+                            n.vx = cos(angle) * minSpeedPx
+                            n.vy = sin(angle) * minSpeedPx
+                        } else {
+                            val scale = minSpeedPx / speed
+                            n.vx *= scale
+                            n.vy *= scale
                         }
                     }
+
+                    n.x += n.vx * frameScale
+                    n.y += n.vy * frameScale
+                    enforceBubbleWalls(n, containerWidthPx, containerHeightPx)
                 }
+
+                resolveAllBubbleCollisions(
+                    nodes = bubbles,
+                    stageWidth = containerWidthPx,
+                    stageHeight = containerHeightPx,
+                    applyVelocityImpulse = true
+                )
             }
         }
     }
@@ -4625,7 +4780,7 @@ private fun PhysicsBubbleDashboard(
                 containerWidthPx = size.width.toFloat()
                 containerHeightPx = size.height.toFloat()
             },
-        color = Color(0xFFF8FAFC),
+        color = Color(0xFFF5F5F7),
         shape = RoundedCornerShape(spec.dp(24f, min = 18f)),
         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
         shadowElevation = 2.dp
@@ -4660,29 +4815,41 @@ private fun PhysicsBubbleDashboard(
                 }
             }
         } else {
+            val minSpeedPx = BUBBLE_MIN_SPEED * densityPx
+            val maxSpeedPx = BUBBLE_MAX_SPEED * densityPx
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(bubbles) {
+                    .testTag("subscriptions_bubble_stage")
+                    .pointerInput(bubbles, containerWidthPx, containerHeightPx) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val startPos = down.position
-                            val startTime = System.currentTimeMillis()
+                            val startTimeNanos = System.nanoTime()
 
                             val touchedBubble = bubbles.findLast { b ->
-                                val dx = down.position.x - b.x
-                                val dy = down.position.y - b.y
+                                val dx = startPos.x - b.x
+                                val dy = startPos.y - b.y
                                 (dx * dx + dy * dy) <= (b.radiusPx * b.radiusPx)
                             }
 
                             if (touchedBubble != null) {
+                                down.consume()
+                                touchedBubble.isDragging = true
+                                touchedBubble.vx = 0f
+                                touchedBubble.vy = 0f
                                 draggedBubbleId = touchedBubble.subscription.id
                                 topBubbleId = touchedBubble.subscription.id
 
-                                var lastPos = startPos
-                                var lastTime = startTime
-                                var velX = 0f
-                                var velY = 0f
+                                val dragOffsetX = touchedBubble.x - startPos.x
+                                val dragOffsetY = touchedBubble.y - startPos.y
+                                var lastX = touchedBubble.x
+                                var lastY = touchedBubble.y
+                                var lastMoveTimeNanos = startTimeNanos
+                                var throwVx = 0f
+                                var throwVy = 0f
+                                var lastPointerPos = startPos
                                 var totalMoved = 0f
 
                                 do {
@@ -4690,36 +4857,67 @@ private fun PhysicsBubbleDashboard(
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                     if (change.pressed) {
                                         val currentPos = change.position
-                                        val currentTime = System.currentTimeMillis()
-                                        val dtSec = ((currentTime - lastTime).coerceAtLeast(1L)) / 1000f
+                                        totalMoved += hypot(
+                                            currentPos.x - lastPointerPos.x,
+                                            currentPos.y - lastPointerPos.y
+                                        )
+                                        lastPointerPos = currentPos
 
-                                        val dx = currentPos.x - lastPos.x
-                                        val dy = currentPos.y - lastPos.y
+                                        val targetX = currentPos.x + dragOffsetX
+                                        val targetY = currentPos.y + dragOffsetY
 
-                                        totalMoved += sqrt(dx * dx + dy * dy)
+                                        val nowNanos = System.nanoTime()
+                                        val dtMs = max(8f, (nowNanos - lastMoveTimeNanos) / 1_000_000f)
+                                        val frameScale = 16.67f / dtMs
 
-                                        touchedBubble.x = currentPos.x.coerceIn(touchedBubble.radiusPx, containerWidthPx - touchedBubble.radiusPx)
-                                        touchedBubble.y = currentPos.y.coerceIn(touchedBubble.radiusPx, containerHeightPx - touchedBubble.radiusPx)
+                                        throwVx = (targetX - lastX) * frameScale * 0.75f
+                                        throwVy = (targetY - lastY) * frameScale * 0.75f
 
-                                        velX = (dx / dtSec).coerceIn(-3000f, 3000f)
-                                        velY = (dy / dtSec).coerceIn(-3000f, 3000f)
+                                        touchedBubble.x = targetX
+                                        touchedBubble.y = targetY
 
-                                        lastPos = currentPos
-                                        lastTime = currentTime
+                                        // Resolve collisions immediately during drag so bubbles never overlap
+                                        resolveAllBubbleCollisions(
+                                            nodes = bubbles,
+                                            stageWidth = containerWidthPx,
+                                            stageHeight = containerHeightPx,
+                                            applyVelocityImpulse = true
+                                        )
+
+                                        lastX = touchedBubble.x
+                                        lastY = touchedBubble.y
+                                        lastMoveTimeNanos = nowNanos
                                         change.consume()
                                     } else {
                                         break
                                     }
                                 } while (true)
 
-                                val totalTime = System.currentTimeMillis() - startTime
+                                val totalTimeMs = (System.nanoTime() - startTimeNanos) / 1_000_000f
+                                touchedBubble.isDragging = false
                                 draggedBubbleId = null
 
-                                if (totalTime < 250 && totalMoved < 14.dp.toPx()) {
+                                if (totalTimeMs < 250f && totalMoved < 14.dp.toPx()) {
                                     onSubscriptionClick(touchedBubble.subscription)
                                 } else {
-                                    touchedBubble.vx = velX * 0.85f
-                                    touchedBubble.vy = velY * 0.85f
+                                    val idleTimeMs = (System.nanoTime() - lastMoveTimeNanos) / 1_000_000f
+                                    if (idleTimeMs < 90f) {
+                                        val speed = hypot(throwVx, throwVy)
+                                        if (speed > maxSpeedPx) {
+                                            val scale = maxSpeedPx / speed
+                                            throwVx *= scale
+                                            throwVy *= scale
+                                        }
+                                        touchedBubble.vx = throwVx
+                                        touchedBubble.vy = throwVy
+                                    }
+
+                                    // Guarantee continuous drift even on zero-velocity release
+                                    if (hypot(touchedBubble.vx, touchedBubble.vy) < minSpeedPx) {
+                                        val angle = Random.nextFloat() * 2f * Math.PI.toFloat()
+                                        touchedBubble.vx = cos(angle) * minSpeedPx
+                                        touchedBubble.vy = sin(angle) * minSpeedPx
+                                    }
                                 }
                             }
                         }
@@ -4729,21 +4927,14 @@ private fun PhysicsBubbleDashboard(
                     val isTop = b.subscription.id == topBubbleId
                     val isDragged = b.subscription.id == draggedBubbleId
 
-                    val radiusDp = with(density) { b.radiusPx.toDp() }
-                    val diameterDp = radiusDp * 2f
-                    val logoSizeDp = (radiusDp * 0.72f).coerceIn(18.dp, 46.dp)
-                    val initialFont = (radiusDp.value * 0.24f).coerceIn(11f, 18f).sp
-                    val priceFont = (radiusDp.value * 0.145f).coerceIn(8.5f, 13f).sp
+                    val rDp = b.radiusDp
+                    val diameterDp = (rDp * 2f).dp
+                    val clipDiameterDp = ((rDp - 1f).coerceAtLeast(1f) * 2f).dp
+                    val logoBoxDp = ceil(rDp * 2.04f).dp
+                    val initialFontSp = max(16, (rDp * 0.72f).roundToInt()).sp
+                    val initialChar = b.subscription.name.trim().take(1).uppercase(Locale.ROOT)
 
-                    val (bgColor, borderColor, priceColor) = remember(b.subscription, b.isUrgent) {
-                        if (b.isUrgent) {
-                            Triple(Color(0xFFFFE4E6), Color(0xFFFB7185), Color(0xFFE11D48))
-                        } else {
-                            Triple(Color(0xFFF1F5F9), Color(0xFFCBD5E1), NavyDark)
-                        }
-                    }
-
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .offset {
                                 IntOffset(
@@ -4752,56 +4943,131 @@ private fun PhysicsBubbleDashboard(
                                 )
                             }
                             .size(diameterDp)
-                            .zIndex(if (isDragged) 10f else if (isTop) 5f else 1f),
-                        shape = CircleShape,
-                        color = bgColor,
-                        border = BorderStroke(if (b.isUrgent) 2.dp else 1.2.dp, borderColor),
-                        shadowElevation = 6.dp
+                            .zIndex(if (isDragged) 10f else if (isTop) 5f else 1f)
+                            .testTag("subscription_bubble_${b.subscription.id}"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        // Soft Apple spatial elevation shadow + clean white spherical gradient base
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r = size.minDimension / 2f
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val dyOffset = 8.dp.toPx()
+                            val blurRadius = 10.dp.toPx()
+
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    0.0f to Color.Black.copy(alpha = 0.08f),
+                                    0.72f to Color.Black.copy(alpha = 0.04f),
+                                    1.0f to Color.Transparent,
+                                    center = Offset(cx, cy + dyOffset),
+                                    radius = r + blurRadius
+                                ),
+                                radius = r + blurRadius,
+                                center = Offset(cx, cy + dyOffset)
+                            )
+
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    0.00f to Color(0xFFFFFFFF),
+                                    0.75f to Color(0xFFFAFAFC),
+                                    1.00f to Color(0xFFEFEFF4),
+                                    center = Offset(size.width * 0.35f, size.height * 0.28f),
+                                    radius = size.minDimension * 0.72f
+                                ),
+                                radius = r,
+                                center = Offset(cx, cy)
+                            )
+                        }
+
+                        // Full-bleed edge-to-edge logo clipped cleanly to (r - 1) circle
+                        Box(
+                            modifier = Modifier
+                                .size(clipDiameterDp)
+                                .clip(CircleShape),
+                            contentAlignment = Alignment.Center
                         ) {
-                            if (!b.subscription.logoUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(b.subscription.logoUrl)
-                                        .crossfade(true)
-                                        .build(),
-                                    contentDescription = b.subscription.name,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .size(logoSizeDp)
-                                        .clip(CircleShape)
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(logoSizeDp)
-                                        .clip(CircleShape)
-                                        .background(Color.White),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = b.subscription.name.take(1).uppercase(),
-                                        fontWeight = FontWeight.Black,
-                                        color = PinkPrimary,
-                                        fontSize = initialFont
+                            Box(
+                                modifier = Modifier
+                                    .requiredSize(logoBoxDp)
+                                    .background(Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val fallbackComposable: @Composable () -> Unit = {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(b.fallbackColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = initialChar,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = initialFontSp,
+                                            letterSpacing = (-0.03).em,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                if (!b.subscription.logoUrl.isNullOrBlank()) {
+                                    SubcomposeAsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(b.subscription.logoUrl)
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = b.subscription.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                        loading = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.White)
+                                            )
+                                        },
+                                        error = {
+                                            fallbackComposable()
+                                        }
                                     )
+                                } else {
+                                    fallbackComposable()
                                 }
                             }
+                        }
 
-                            Spacer(modifier = Modifier.height(2.dp))
+                        // Subtle top specular highlight + dimmed gray boundary ring
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r = size.minDimension / 2f
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
 
-                            Text(
-                                text = "${String.format(Locale.getDefault(), "%,.2f", b.subscription.amount)} ${b.subscription.currency}",
-                                fontSize = priceFont,
-                                fontWeight = FontWeight.Bold,
-                                color = priceColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                            val sheenCx = cx
+                            val sheenCy = cy - r * 0.44f
+                            val sheenRx = r * 0.62f
+                            val sheenRy = r * 0.34f
+                            val sheenTop = sheenCy - sheenRy
+                            val sheenBottom = sheenCy + sheenRy
+
+                            drawOval(
+                                brush = Brush.verticalGradient(
+                                    0.00f to Color.White.copy(alpha = 0.55f),
+                                    0.55f to Color.White.copy(alpha = 0.0f),
+                                    1.00f to Color.White.copy(alpha = 0.0f),
+                                    startY = sheenTop,
+                                    endY = sheenBottom
+                                ),
+                                topLeft = Offset(sheenCx - sheenRx, sheenTop),
+                                size = Size(sheenRx * 2f, sheenRy * 2f)
+                            )
+
+                            drawCircle(
+                                color = Color.Black.copy(alpha = 0.14f),
+                                radius = (r - 0.5.dp.toPx()).coerceAtLeast(1f),
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 1.25.dp.toPx())
                             )
                         }
                     }

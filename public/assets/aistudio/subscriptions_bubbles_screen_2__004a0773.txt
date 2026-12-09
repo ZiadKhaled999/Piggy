@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subscriptions - Apple-Inspired Bubbles</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- D3.js for smooth, organic bubble layout -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: [
+                            '-apple-system',
+                            'BlinkMacSystemFont',
+                            '"SF Pro Display"',
+                            '"SF Pro Text"',
+                            '"Helvetica Neue"',
+                            'Inter',
+                            'sans-serif'
+                        ]
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        body {
+            background-color: #F5F5F7;
+            color: #1D1D1F;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Apple frosted glass header */
+        .ios-navbar {
+            background: rgba(245, 245, 247, 0.82);
+            backdrop-filter: saturate(180%) blur(20px);
+            -webkit-backdrop-filter: saturate(180%) blur(20px);
+        }
+
+        /* Apple soft elevated card */
+        .ios-card {
+            background: #FFFFFF;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+        }
+
+        /* Smooth interactive bubble */
+        .bubble-node {
+            cursor: grab;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            transition: filter 0.2s ease;
+        }
+        .bubble-node:active {
+            cursor: grabbing;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden bg-[#F5F5F7] flex flex-col">
+
+    <!-- Full-Screen Clean Bubble Stage -->
+    <main class="w-full h-full flex-1 relative overflow-hidden">
+        <div id="bubble-stage" class="w-full h-full"></div>
+    </main>
+
+    <script>
+        // Helper to fetch crisp high-res app logos from logo.dev
+        function getLogoUrl(domain) {
+            return `https://img.logo.dev/${domain}?token=pk_X-1ZO13GSgeOoUrIuJ6GMQ&size=256&format=png`;
+        }
+
+        // Curated Apple-palette subscription bubbles with official domains for logo.dev
+        const subscriptions = [
+            { id: 1, name: "Adobe CC", domain: "adobe.com", price: 34.99, color: "#FF3B30" },
+            { id: 2, name: "Netflix", domain: "netflix.com", price: 22.99, color: "#E50914" },
+            { id: 3, name: "ChatGPT", domain: "openai.com", price: 20.00, color: "#10A37F" },
+            { id: 4, name: "Apple One", domain: "apple.com", price: 19.95, color: "#1D1D1F" },
+            { id: 5, name: "YouTube", domain: "youtube.com", price: 13.99, color: "#FF2D55" },
+            { id: 6, name: "Spotify", domain: "spotify.com", price: 11.99, color: "#1DB954" },
+            { id: 7, name: "iCloud+", domain: "icloud.com", price: 9.99, color: "#007AFF" },
+            { id: 8, name: "Notion", domain: "notion.so", price: 8.00, color: "#2F3437" },
+            { id: 9, name: "Prime Video", domain: "primevideo.com", price: 14.99, color: "#00A8E1" },
+            { id: 10, name: "PlayStation Plus", domain: "playstation.com", price: 17.99, color: "#003791" },
+            { id: 11, name: "Duolingo", domain: "duolingo.com", price: 12.99, color: "#58CC02" },
+            { id: 12, name: "Xbox Game Pass", domain: "xbox.com", price: 19.99, color: "#107C10" }
+        ];
+
+        // Physics engine state and constants
+        let physicsNodes = [];
+        let stageWidth = 0;
+        let stageHeight = 0;
+        let animFrameId = null;
+
+        const MIN_SPEED = 0.65;
+        const MAX_SPEED = 14.0;
+        const DAMPING = 0.985;
+        const RESTITUTION = 0.9;
+        const COLLISION_PASSES = 6;
+
+        // Calculate proportional radius from subscription price
+        function computeRadius(price, minDim) {
+            const minPrice = Math.min(...subscriptions.map(s => s.price));
+            const maxPrice = Math.max(...subscriptions.map(s => s.price));
+            const t = (price - minPrice) / (maxPrice - minPrice || 1);
+            const minR = Math.max(30, minDim * 0.055);
+            const maxR = Math.max(58, minDim * 0.105);
+            return Math.round(minR + Math.sqrt(t) * (maxR - minR));
+        }
+
+        // Initialize non-overlapping bubble positions and random drift velocities
+        function initPhysicsNodes(width, height) {
+            const minDim = Math.min(width, height);
+            const nodes = [];
+
+            subscriptions.forEach(sub => {
+                const r = computeRadius(sub.price, minDim);
+                const mass = r * r;
+                let x = width / 2;
+                let y = height / 2;
+
+                // Find a non-overlapping initial spawn coordinate
+                for (let attempt = 0; attempt < 250; attempt++) {
+                    const candidateX = r + 12 + Math.random() * Math.max(10, width - 2 * r - 24);
+                    const candidateY = r + 12 + Math.random() * Math.max(10, height - 2 * r - 24);
+                    let overlaps = false;
+
+                    for (let j = 0; j < nodes.length; j++) {
+                        const dx = candidateX - nodes[j].x;
+                        const dy = candidateY - nodes[j].y;
+                        if (Math.hypot(dx, dy) < r + nodes[j].r + 6) {
+                            overlaps = true;
+                            break;
+                        }
+                    }
+
+                    if (!overlaps || attempt === 249) {
+                        x = candidateX;
+                        y = candidateY;
+                        break;
+                    }
+                }
+
+                // Random non-zero screensaver velocity
+                const angle = Math.random() * Math.PI * 2;
+                const speed = MIN_SPEED + Math.random() * 0.55;
+                let vx = Math.cos(angle) * speed;
+                let vy = Math.sin(angle) * speed;
+                if (Math.abs(vx) < 0.15) vx = (vx >= 0 ? 1 : -1) * 0.35;
+                if (Math.abs(vy) < 0.15) vy = (vy >= 0 ? 1 : -1) * 0.35;
+
+                nodes.push({
+                    ...sub,
+                    r,
+                    mass,
+                    x,
+                    y,
+                    vx,
+                    vy,
+                    isDragging: false,
+                    el: null
+                });
+            });
+
+            return nodes;
+        }
+
+        // Strict wall clamping so bubbles bounce cleanly without sticking
+        function enforceWalls(node) {
+            if (node.x - node.r < 0) {
+                node.x = node.r;
+                if (!node.isDragging) node.vx = Math.abs(node.vx);
+            } else if (node.x + node.r > stageWidth) {
+                node.x = stageWidth - node.r;
+                if (!node.isDragging) node.vx = -Math.abs(node.vx);
+            }
+
+            if (node.y - node.r < 0) {
+                node.y = node.r;
+                if (!node.isDragging) node.vy = Math.abs(node.vy);
+            } else if (node.y + node.r > stageHeight) {
+                node.y = stageHeight - node.r;
+                if (!node.isDragging) node.vy = -Math.abs(node.vy);
+            }
+        }
+
+        // Multi-pass rigid-body solver: guarantees zero overlap even while dragging
+        function resolveAllCollisions(applyVelocityImpulse) {
+            for (let pass = 0; pass < COLLISION_PASSES; pass++) {
+                for (let i = 0; i < physicsNodes.length; i++) {
+                    const a = physicsNodes[i];
+                    for (let j = i + 1; j < physicsNodes.length; j++) {
+                        const b = physicsNodes[j];
+                        let dx = b.x - a.x;
+                        let dy = b.y - a.y;
+                        let dist = Math.hypot(dx, dy);
+                        const minDist = a.r + b.r;
+
+                        if (dist < minDist) {
+                            if (dist < 0.0001) {
+                                dx = 1;
+                                dy = 0;
+                                dist = 1;
+                            }
+
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            const overlap = minDist - dist;
+
+                            // Step A: Positional Separation (respects grabbed bubble)
+                            if (a.isDragging && !b.isDragging) {
+                                b.x += nx * overlap;
+                                b.y += ny * overlap;
+                                // If neighbor is pinned against a wall, push dragged bubble back
+                                enforceWalls(b);
+                                const newDx = b.x - a.x;
+                                const newDy = b.y - a.y;
+                                const newDist = Math.hypot(newDx, newDy);
+                                if (newDist < minDist && newDist > 0.0001) {
+                                    const rem = minDist - newDist;
+                                    a.x -= (newDx / newDist) * rem;
+                                    a.y -= (newDy / newDist) * rem;
+                                }
+                            } else if (b.isDragging && !a.isDragging) {
+                                a.x -= nx * overlap;
+                                a.y -= ny * overlap;
+                                enforceWalls(a);
+                                const newDx = b.x - a.x;
+                                const newDy = b.y - a.y;
+                                const newDist = Math.hypot(newDx, newDy);
+                                if (newDist < minDist && newDist > 0.0001) {
+                                    const rem = minDist - newDist;
+                                    b.x += (newDx / newDist) * rem;
+                                    b.y += (newDy / newDist) * rem;
+                                }
+                            } else {
+                                const half = overlap * 0.5;
+                                a.x -= nx * half;
+                                a.y -= ny * half;
+                                b.x += nx * half;
+                                b.y += ny * half;
+                            }
+
+                            // Step B: Mass-weighted elastic bounce on the first pass
+                            if (applyVelocityImpulse && pass === 0) {
+                                const rvx = b.vx - a.vx;
+                                const rvy = b.vy - a.vy;
+                                const velAlongNormal = rvx * nx + rvy * ny;
+
+                                if (velAlongNormal < 0) {
+                                    const invMassA = a.isDragging ? 0 : 1 / a.mass;
+                                    const invMassB = b.isDragging ? 0 : 1 / b.mass;
+                                    const invMassSum = invMassA + invMassB;
+
+                                    if (invMassSum > 0) {
+                                        const impulse = -(1 + RESTITUTION) * velAlongNormal / invMassSum;
+                                        const impulseX = impulse * nx;
+                                        const impulseY = impulse * ny;
+
+                                        if (!a.isDragging) {
+                                            a.vx -= impulseX * invMassA;
+                                            a.vy -= impulseY * invMassA;
+                                        }
+                                        if (!b.isDragging) {
+                                            b.vx += impulseX * invMassB;
+                                            b.vy += impulseY * invMassB;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    enforceWalls(a);
+                }
+            }
+        }
+
+        // Pointer drag and throw interaction handlers
+        function attachPointerHandlers(element, node) {
+            let dragOffsetX = 0;
+            let dragOffsetY = 0;
+            let lastMoveTime = 0;
+            let lastX = 0;
+            let lastY = 0;
+            let throwVx = 0;
+            let throwVy = 0;
+
+            element.addEventListener("pointerdown", (e) => {
+                e.preventDefault();
+                element.setPointerCapture(e.pointerId);
+
+                node.isDragging = true;
+                node.vx = 0;
+                node.vy = 0;
+                throwVx = 0;
+                throwVy = 0;
+
+                const stageRect = document.getElementById("bubble-stage").getBoundingClientRect();
+                const pointerX = e.clientX - stageRect.left;
+                const pointerY = e.clientY - stageRect.top;
+
+                dragOffsetX = node.x - pointerX;
+                dragOffsetY = node.y - pointerY;
+                lastX = node.x;
+                lastY = node.y;
+                lastMoveTime = performance.now();
+            });
+
+            element.addEventListener("pointermove", (e) => {
+                if (!node.isDragging) return;
+                e.preventDefault();
+
+                const stageRect = document.getElementById("bubble-stage").getBoundingClientRect();
+                const pointerX = e.clientX - stageRect.left;
+                const pointerY = e.clientY - stageRect.top;
+
+                const targetX = pointerX + dragOffsetX;
+                const targetY = pointerY + dragOffsetY;
+
+                const now = performance.now();
+                const dt = Math.max(8, now - lastMoveTime);
+                const frameScale = 16.67 / dt;
+
+                throwVx = (targetX - lastX) * frameScale * 0.75;
+                throwVy = (targetY - lastY) * frameScale * 0.75;
+
+                node.x = targetX;
+                node.y = targetY;
+
+                // Resolve collisions immediately during drag so bubbles never overlap
+                resolveAllCollisions(true);
+                syncDOMPositions();
+
+                lastX = node.x;
+                lastY = node.y;
+                lastMoveTime = now;
+            });
+
+            const endDrag = (e) => {
+                if (!node.isDragging) return;
+                node.isDragging = false;
+
+                try {
+                    element.releasePointerCapture(e.pointerId);
+                } catch (_) {}
+
+                const idleTime = performance.now() - lastMoveTime;
+                if (idleTime < 90) {
+                    const speed = Math.hypot(throwVx, throwVy);
+                    if (speed > MAX_SPEED) {
+                        const scale = MAX_SPEED / speed;
+                        throwVx *= scale;
+                        throwVy *= scale;
+                    }
+                    node.vx = throwVx;
+                    node.vy = throwVy;
+                }
+
+                // Guarantee continuous drift even on zero-velocity release
+                if (Math.hypot(node.vx, node.vy) < MIN_SPEED) {
+                    const angle = Math.random() * Math.PI * 2;
+                    node.vx = Math.cos(angle) * MIN_SPEED;
+                    node.vy = Math.sin(angle) * MIN_SPEED;
+                }
+            };
+
+            element.addEventListener("pointerup", endDrag);
+            element.addEventListener("pointercancel", endDrag);
+        }
+
+        // Sync SVG transforms with current physics coordinates
+        function syncDOMPositions() {
+            for (let i = 0; i < physicsNodes.length; i++) {
+                const n = physicsNodes[i];
+                if (n.el) {
+                    n.el.setAttribute("transform", `translate(${n.x.toFixed(2)}, ${n.y.toFixed(2)})`);
+                }
+            }
+        }
+
+        // Continuous 60fps rigid-body physics loop
+        function stepPhysics() {
+            for (let i = 0; i < physicsNodes.length; i++) {
+                const n = physicsNodes[i];
+                if (n.isDragging) continue;
+
+                // Gentle damping for high-speed throws, clamped to MIN_SPEED forever
+                let speed = Math.hypot(n.vx, n.vy);
+                if (speed > MIN_SPEED) {
+                    n.vx *= DAMPING;
+                    n.vy *= DAMPING;
+                    speed = Math.hypot(n.vx, n.vy);
+                }
+
+                if (speed < MIN_SPEED) {
+                    if (speed < 0.0001) {
+                        const angle = Math.random() * Math.PI * 2;
+                        n.vx = Math.cos(angle) * MIN_SPEED;
+                        n.vy = Math.sin(angle) * MIN_SPEED;
+                    } else {
+                        const scale = MIN_SPEED / speed;
+                        n.vx *= scale;
+                        n.vy *= scale;
+                    }
+                }
+
+                n.x += n.vx;
+                n.y += n.vy;
+                enforceWalls(n);
+            }
+
+            resolveAllCollisions(true);
+            syncDOMPositions();
+            animFrameId = requestAnimationFrame(stepPhysics);
+        }
+
+        // Build SVG scene and launch physics engine
+        function renderBubbles() {
+            if (animFrameId) {
+                cancelAnimationFrame(animFrameId);
+                animFrameId = null;
+            }
+
+            const container = document.getElementById("bubble-stage");
+            container.innerHTML = "";
+
+            stageWidth = container.clientWidth || window.innerWidth;
+            stageHeight = container.clientHeight || window.innerHeight;
+
+            physicsNodes = initPhysicsNodes(stageWidth, stageHeight);
+
+            const svg = d3.select("#bubble-stage")
+                .append("svg")
+                .attr("width", stageWidth)
+                .attr("height", stageHeight)
+                .attr("viewBox", `0 0 ${stageWidth} ${stageHeight}`)
+                .style("display", "block")
+                .style("touch-action", "none");
+
+            const defs = svg.append("defs");
+
+            // Soft Apple spatial elevation shadow
+            const filter = defs.append("filter")
+                .attr("id", "apple-bubble-shadow")
+                .attr("x", "-30%")
+                .attr("y", "-30%")
+                .attr("width", "160%")
+                .attr("height", "160%");
+            filter.append("feDropShadow")
+                .attr("dx", "0")
+                .attr("dy", "8")
+                .attr("stdDeviation", "10")
+                .attr("flood-color", "#000000")
+                .attr("flood-opacity", "0.08");
+
+            // Radial & linear gradients for clean white Apple-inspired sphere look
+            physicsNodes.forEach(node => {
+                const radGrad = defs.append("radialGradient")
+                    .attr("id", `grad-${node.id}`)
+                    .attr("cx", "35%")
+                    .attr("cy", "28%")
+                    .attr("r", "72%");
+
+                radGrad.append("stop")
+                    .attr("offset", "0%")
+                    .attr("stop-color", "#FFFFFF");
+
+                radGrad.append("stop")
+                    .attr("offset", "75%")
+                    .attr("stop-color", "#FAFAFC");
+
+                radGrad.append("stop")
+                    .attr("offset", "100%")
+                    .attr("stop-color", "#EFEFF4");
+
+                // Circular clipPath so the logo stays strictly inside the bubble
+                defs.append("clipPath")
+                    .attr("id", `clip-${node.id}`)
+                    .append("circle")
+                    .attr("r", node.r - 1);
+            });
+
+            // Soft top glass specular sheen
+            const sheenGrad = defs.append("linearGradient")
+                .attr("id", "glass-sheen")
+                .attr("x1", "0%")
+                .attr("y1", "0%")
+                .attr("x2", "0%")
+                .attr("y2", "100%");
+            sheenGrad.append("stop")
+                .attr("offset", "0%")
+                .attr("stop-color", "#FFFFFF")
+                .attr("stop-opacity", "0.55");
+            sheenGrad.append("stop")
+                .attr("offset", "55%")
+                .attr("stop-color", "#FFFFFF")
+                .attr("stop-opacity", "0.0");
+
+            // Create interactive bubble groups
+            const bubbleGroups = svg.selectAll("g.bubble-node")
+                .data(physicsNodes)
+                .enter()
+                .append("g")
+                .attr("class", "bubble-node")
+                .attr("transform", d => `translate(${d.x.toFixed(2)}, ${d.y.toFixed(2)})`)
+                .each(function(d) {
+                    d.el = this;
+                    attachPointerHandlers(this, d);
+                });
+
+            // Clean white spherical base with soft spatial shadow
+            bubbleGroups.append("circle")
+                .attr("r", d => d.r)
+                .attr("fill", d => `url(#grad-${d.id})`)
+                .attr("filter", "url(#apple-bubble-shadow)");
+            // Full-bleed edge-to-edge logo.dev emblem clipped cleanly to every circle
+            bubbleGroups.append("foreignObject")
+                .attr("x", d => -d.r)
+                .attr("y", d => -d.r)
+                .attr("width", d => d.r * 2)
+                .attr("height", d => d.r * 2)
+                .attr("clip-path", d => `url(#clip-${d.id})`)
+                .style("pointer-events", "none")
+                .append("xhtml:div")
+                .style("width", "100%")
+                .style("height", "100%")
+                .style("display", "flex")
+                .style("align-items", "center")
+                .style("justify-content", "center")
+                .html(d => {
+                    // Every logo scales edge-to-edge across the full 2*r circle with a slight bleed to prevent hairline gaps
+                    const logoBox = Math.ceil(d.r * 2.04);
+                    const fontSize = Math.max(16, Math.round(d.r * 0.72));
+                    const initial = d.name.charAt(0).toUpperCase();
+                    return `
+                        <div style="width:${logoBox}px;height:${logoBox}px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#FFFFFF;">
+                            <img
+                                src="${getLogoUrl(d.domain)}"
+                                alt="${d.name}"
+                                draggable="false"
+                                style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;user-select:none;"
+                                onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+                            />
+                            <span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;background:${d.color};color:#FFFFFF;font-weight:700;font-size:${fontSize}px;letter-spacing:-0.03em;">
+                                ${initial}
+                            </span>
+                        </div>
+                    `;
+                });
+
+            // Subtle top specular highlight
+            bubbleGroups.append("ellipse")
+                .attr("cx", 0)
+                .attr("cy", d => -d.r * 0.44)
+                .attr("rx", d => d.r * 0.62)
+                .attr("ry", d => d.r * 0.34)
+                .attr("fill", "url(#glass-sheen)")
+                .style("pointer-events", "none");
+
+            // Dimmed gray boundary ring for crisp separation on light backgrounds
+            bubbleGroups.append("circle")
+                .attr("r", d => d.r - 0.5)
+                .attr("fill", "none")
+                .attr("stroke", "rgba(0, 0, 0, 0.14)")
+                .attr("stroke-width", "1.25")
+                .style("pointer-events", "none");
+
+            // Start continuous 60fps physics loop
+            animFrameId = requestAnimationFrame(stepPhysics);
+        }
+
+        // Re-adapt stage on window resize while keeping bubbles inside bounds
+        window.addEventListener("resize", () => {
+            const container = document.getElementById("bubble-stage");
+            if (!container) return;
+            stageWidth = container.clientWidth || window.innerWidth;
+            stageHeight = container.clientHeight || window.innerHeight;
+
+            const svg = d3.select("#bubble-stage svg");
+            if (!svg.empty()) {
+                svg.attr("width", stageWidth)
+                   .attr("height", stageHeight)
+                   .attr("viewBox", `0 0 ${stageWidth} ${stageHeight}`);
+            }
+
+            physicsNodes.forEach(enforceWalls);
+            resolveAllCollisions(false);
+            syncDOMPositions();
+        });
+
+        window.addEventListener("DOMContentLoaded", renderBubbles);
+    </script>
+</body>
+</html>

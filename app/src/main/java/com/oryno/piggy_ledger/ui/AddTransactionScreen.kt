@@ -114,6 +114,9 @@ fun resolveCategoryDisplayName(rawKey: String): String {
         return stringResource(R.string.category_other)
     }
     val cleaned = cleanCategoryKey(rawKey)
+    if (cleaned.equals("loans", ignoreCase = true)) {
+        return stringResource(R.string.nav_loans)
+    }
     val catItem = categoriesList.find { 
         it.key.equals(rawKey, ignoreCase = true) || 
         it.key.equals("cat_$cleaned", ignoreCase = true) ||
@@ -180,7 +183,7 @@ fun AddTransactionScreen(
     var selectedTimestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var applyInstaPayFee by remember { mutableStateOf(false) }
 
-    val allCategories = remember { mutableStateListOf<TransactionCategory>().apply { addAll(categoriesList.filter { it.key != "cat_transfer" }) } }
+    val allCategories = remember { mutableStateListOf<TransactionCategory>().apply { addAll(categoriesList.filter { it.key != "cat_transfer" && it.key != "transfer" }) } }
     var showCreateCategorySheet by remember { mutableStateOf(false) }
     var showCategoryPaywallSheet by remember { mutableStateOf(false) }
 
@@ -344,8 +347,10 @@ fun AddTransactionScreen(
                                             finalAmt -= feeAmt
                                         }
                                         val categoryKey = selectedCategory?.key ?: "cat_other"
-                                        val descText = txDescription.trim()
-                                        val finalMerchant = "$categoryKey|$descText"
+                                        val combinedNote = listOf(txDescription.trim(), txHint.trim())
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" • ")
+                                        val finalMerchant = "$categoryKey|$combinedNote"
 
                                         viewModel.addAccountTransaction(
                                             sourceAccountId,

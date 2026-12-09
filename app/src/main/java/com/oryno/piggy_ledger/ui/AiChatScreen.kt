@@ -140,12 +140,23 @@ import com.oryno.piggy_ledger.ai.UiBlock
 import com.oryno.piggy_ledger.data.AiChatMessage
 import com.oryno.piggy_ledger.data.AiConversation
 import com.oryno.piggy_ledger.ui.chat.AccountLeaderboardCard
+import com.oryno.piggy_ledger.ui.chat.AiCollapsibleComponentCard
+import com.oryno.piggy_ledger.ui.chat.CommodityLivePurityChartCard
 import com.oryno.piggy_ledger.ui.chat.GoalHivesCard
 import com.oryno.piggy_ledger.ui.chat.InsightsChartCard
+import com.oryno.piggy_ledger.ui.chat.InvestmentsTableCard
 import com.oryno.piggy_ledger.ui.chat.LoanContactsCard
 import com.oryno.piggy_ledger.ui.chat.ScenarioForecastCard
 import com.oryno.piggy_ledger.ui.chat.StreakCalendarCard
 import com.oryno.piggy_ledger.ui.chat.StreakHeroCard
+import com.oryno.piggy_ledger.ui.chat.SubscriptionCardsBlockView
+import com.oryno.piggy_ledger.ui.chat.UiMarkdownCodeIcon
+import com.oryno.piggy_ledger.ui.chat.UiMarkdownNoteIcon
+import com.oryno.piggy_ledger.ui.chat.UiMarkdownProgressIcon
+import com.oryno.piggy_ledger.ui.chat.UiMarkdownStatIcon
+import com.oryno.piggy_ledger.ui.chat.UiMarkdownStepsIcon
+import com.oryno.piggy_ledger.ui.chat.UiMarkdownTableIcon
+import com.oryno.piggy_ledger.ui.chat.resolveAiBlockHeaderMeta
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -3009,13 +3020,16 @@ fun ChatMessageItem(
                 }
 
                 SelectionContainer(
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        enabled = charCount < mainAnswerText.length
-                    ) {
-                        charCount = mainAnswerText.length
-                        onAnimationComplete()
+                    modifier = if (charCount < mainAnswerText.length) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            charCount = mainAnswerText.length
+                            onAnimationComplete()
+                        }
+                    } else {
+                        Modifier
                     }
                 ) {
                     Column {
@@ -3024,38 +3038,117 @@ fun ChatMessageItem(
                             Spacer(modifier = Modifier.height(6.dp))
                         }
 
-                        // Render legacy UI Blocks if present
-                        decodedResponse?.uiBlocks?.forEach { block ->
-                            when (block) {
-                                is UiBlock.KpiCardBlock -> KpiCard(block)
-                                is UiBlock.StreakStatusBlock -> StreakStatus(block)
-                                is UiBlock.MetricGridBlock -> MetricGrid(block)
-                                is UiBlock.InteractiveChartBlock -> InteractiveChart(block)
-                                is UiBlock.ReflectivePollBlock -> ReflectivePoll(block)
-                                is UiBlock.LedgerItemBlock -> LedgerItem(block)
-                                is UiBlock.ConnectionErrorBlock -> ConnectionErrorCard(
-                                    title = block.title,
-                                    message = block.message,
-                                    actionText = block.actionPayload,
-                                    onRetryClick = { onCtaClick("RETRY_LAST") }
-                                )
-                                is UiBlock.ActionBannerBlock -> ActionBanner(
-                                    block = block,
-                                    onUpgradeClick = onNavigateToPaywall,
-                                    onRetryClick = { onCtaClick("RETRY_LAST") }
-                                )
-                                is UiBlock.HighlightTextBlock -> HighlightedText(block)
-                                is UiBlock.GroupBlock -> GroupBlockRenderer(block)
-                                is UiBlock.TransactionsTableBlock -> TransactionsTableCard(block)
-                                is UiBlock.LoanContactsBlock -> LoanContactsCard(block)
-                                is UiBlock.GoalHivesBlock -> GoalHivesCard(block)
-                                is UiBlock.InsightsChartBlock -> InsightsChartCard(block)
-                                is UiBlock.AccountLeaderboardBlock -> AccountLeaderboardCard(block)
-                                is UiBlock.ScenarioForecastBlock -> ScenarioForecastCard(block)
-                                is UiBlock.StreakHeroBlock -> StreakHeroCard(block)
-                                is UiBlock.StreakCalendarBlock -> StreakCalendarCard(block)
+                        // Render AI UI Blocks — every component is collapsible and expandable
+                        val uiBlocks = decodedResponse?.uiBlocks.orEmpty()
+                        if (uiBlocks.isNotEmpty()) {
+                            val blockExpandedMap = remember(message.id) { mutableStateMapOf<Int, Boolean>() }
+                            val collapsibleIndices = remember(uiBlocks) {
+                                uiBlocks.mapIndexedNotNull { idx, b ->
+                                    if (b is UiBlock.ConnectionErrorBlock) null else idx
+                                }
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            if (collapsibleIndices.size >= 2) {
+                                val allCollapsed = collapsibleIndices.all { idx ->
+                                    blockExpandedMap[idx] == false
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 4.dp),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            val targetExpanded = allCollapsed
+                                            collapsibleIndices.forEach { idx ->
+                                                blockExpandedMap[idx] = targetExpanded
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color(0xFFF3F0EA),
+                                        border = BorderStroke(1.dp, AiLightBorder),
+                                        modifier = Modifier
+                                            .heightIn(min = 36.dp)
+                                            .testTag("ai_blocks_toggle_all")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = if (allCollapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                                                contentDescription = null,
+                                                tint = AiTextSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (allCollapsed) {
+                                                    stringResource(R.string.ai_expand_all)
+                                                } else {
+                                                    stringResource(R.string.ai_collapse_all)
+                                                },
+                                                color = AiTextPrimary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFamily = FontFamily.SansSerif
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            uiBlocks.forEachIndexed { index, block ->
+                                if (block is UiBlock.ConnectionErrorBlock) {
+                                    ConnectionErrorCard(
+                                        title = block.title,
+                                        message = block.message,
+                                        actionText = block.actionPayload,
+                                        onRetryClick = { onCtaClick("RETRY_LAST") }
+                                    )
+                                } else {
+                                    val meta = resolveAiBlockHeaderMeta(block, index)
+                                    val isExpanded = blockExpandedMap[index] ?: true
+                                    AiCollapsibleComponentCard(
+                                        title = meta.title,
+                                        summary = meta.summary,
+                                        icon = meta.icon,
+                                        accentColor = meta.accentColor,
+                                        expanded = isExpanded,
+                                        onToggle = { blockExpandedMap[index] = !isExpanded },
+                                        testTagKey = "${message.id}_block_${meta.key}"
+                                    ) {
+                                        when (block) {
+                                            is UiBlock.KpiCardBlock -> KpiCard(block)
+                                            is UiBlock.StreakStatusBlock -> StreakStatus(block)
+                                            is UiBlock.MetricGridBlock -> MetricGrid(block)
+                                            is UiBlock.InteractiveChartBlock -> InteractiveChart(block)
+                                            is UiBlock.ReflectivePollBlock -> ReflectivePoll(block)
+                                            is UiBlock.LedgerItemBlock -> LedgerItem(block)
+                                            is UiBlock.ConnectionErrorBlock -> Unit
+                                            is UiBlock.ActionBannerBlock -> ActionBanner(
+                                                block = block,
+                                                onUpgradeClick = onNavigateToPaywall,
+                                                onRetryClick = { onCtaClick("RETRY_LAST") }
+                                            )
+                                            is UiBlock.HighlightTextBlock -> HighlightedText(block)
+                                            is UiBlock.GroupBlock -> GroupBlockRenderer(block)
+                                            is UiBlock.TransactionsTableBlock -> TransactionsTableCard(block)
+                                            is UiBlock.LoanContactsBlock -> LoanContactsCard(block)
+                                            is UiBlock.GoalHivesBlock -> GoalHivesCard(block)
+                                            is UiBlock.InsightsChartBlock -> InsightsChartCard(block)
+                                            is UiBlock.AccountLeaderboardBlock -> AccountLeaderboardCard(block)
+                                            is UiBlock.ScenarioForecastBlock -> ScenarioForecastCard(block)
+                                            is UiBlock.StreakHeroBlock -> StreakHeroCard(block)
+                                            is UiBlock.StreakCalendarBlock -> StreakCalendarCard(block)
+                                            is UiBlock.InvestmentsTableBlock -> InvestmentsTableCard(block)
+                                            is UiBlock.CommodityLiveChartBlock -> CommodityLivePurityChartCard(block)
+                                            is UiBlock.SubscriptionCardsBlock -> SubscriptionCardsBlockView(block)
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
                         }
                     }
                 }
@@ -3204,26 +3297,64 @@ fun FormattedMarkdownText(text: String) {
         typography = editorialTypography
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            blocks.forEach { block ->
+            blocks.forEachIndexed { index, block ->
                 when (block) {
                     is MarkdownBlock.CodeBlock -> {
-                        RenderCodeBlock(
-                            language = block.language,
-                            code = block.code,
-                            onCopy = {
-                                clipboardManager.setText(AnnotatedString(block.code))
-                                Toast.makeText(context, context.getString(R.string.code_copied_to_clipboard), Toast.LENGTH_SHORT).show()
-                            }
-                        )
+                        val langTitle = block.language.uppercase().ifBlank { stringResource(R.string.ai_comp_code_snippet) }
+                        AiCollapsibleComponentCard(
+                            title = langTitle,
+                            summary = null,
+                            icon = UiMarkdownCodeIcon,
+                            accentColor = Color(0xFF1A73E8),
+                            defaultExpanded = true,
+                            testTagKey = "md_code_$index"
+                        ) {
+                            RenderCodeBlock(
+                                language = block.language,
+                                code = block.code,
+                                onCopy = {
+                                    clipboardManager.setText(AnnotatedString(block.code))
+                                    Toast.makeText(context, context.getString(R.string.code_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     }
                     is MarkdownBlock.CustomProgress -> {
-                        RenderProgressCard(block)
+                        val pct = if (block.max > 0f) ((block.value / block.max) * 100).toInt().coerceIn(0, 100) else 0
+                        AiCollapsibleComponentCard(
+                            title = block.title.ifBlank { stringResource(R.string.ai_comp_progress) },
+                            summary = "$pct%",
+                            icon = UiMarkdownProgressIcon,
+                            accentColor = AiGeminiBlue,
+                            defaultExpanded = true,
+                            testTagKey = "md_progress_$index"
+                        ) {
+                            RenderProgressCard(block)
+                        }
                     }
                     is MarkdownBlock.CustomSteps -> {
-                        RenderStepsCard(block)
+                        AiCollapsibleComponentCard(
+                            title = block.title.ifBlank { stringResource(R.string.ai_comp_steps) },
+                            summary = block.steps.size.takeIf { it > 0 }?.toString(),
+                            icon = UiMarkdownStepsIcon,
+                            accentColor = Color(0xFF059669),
+                            defaultExpanded = true,
+                            testTagKey = "md_steps_$index"
+                        ) {
+                            RenderStepsCard(block)
+                        }
                     }
                     is MarkdownBlock.CustomStat -> {
-                        RenderStatCard(block)
+                        AiCollapsibleComponentCard(
+                            title = block.title.ifBlank { stringResource(R.string.ai_comp_stat) },
+                            summary = block.mainValue.ifBlank { null },
+                            icon = UiMarkdownStatIcon,
+                            accentColor = Color(0xFF4338CA),
+                            defaultExpanded = true,
+                            testTagKey = "md_stat_$index"
+                        ) {
+                            RenderStatCard(block)
+                        }
                     }
                     is MarkdownBlock.Header -> {
                         val isWarning = block.text.contains("No connection", ignoreCase = true) ||
@@ -3268,6 +3399,7 @@ fun FormattedMarkdownText(text: String) {
                         } else {
                             Markdown(
                                 content = "#".repeat(block.level) + " " + block.text,
+                                modifier = Modifier.fillMaxWidth(),
                                 colors = markdownColor(
                                     text = AiTextPrimary,
                                     codeText = Color(0xFF1F1E1C),
@@ -3279,7 +3411,16 @@ fun FormattedMarkdownText(text: String) {
                         }
                     }
                     is MarkdownBlock.Callout -> {
-                        StandardQuoteBlock(block.text)
+                        AiCollapsibleComponentCard(
+                            title = stringResource(R.string.ai_comp_note),
+                            summary = null,
+                            icon = UiMarkdownNoteIcon,
+                            accentColor = Color(0xFF6B6862),
+                            defaultExpanded = true,
+                            testTagKey = "md_callout_$index"
+                        ) {
+                            StandardQuoteBlock(block.text)
+                        }
                     }
                     is MarkdownBlock.HorizontalRule -> {
                         HorizontalDivider(
@@ -3289,11 +3430,21 @@ fun FormattedMarkdownText(text: String) {
                         )
                     }
                     is MarkdownBlock.Table -> {
-                        RenderMarkdownTable(block.headers, block.rows)
+                        AiCollapsibleComponentCard(
+                            title = stringResource(R.string.ai_comp_markdown_table),
+                            summary = stringResource(R.string.ai_table_entries_count, block.rows.size),
+                            icon = UiMarkdownTableIcon,
+                            accentColor = Color(0xFF1F1E1C),
+                            defaultExpanded = true,
+                            testTagKey = "md_table_$index"
+                        ) {
+                            RenderMarkdownTable(block.headers, block.rows)
+                        }
                     }
                     is MarkdownBlock.StandardMarkdown -> {
                         Markdown(
                             content = block.rawMarkdown,
+                            modifier = Modifier.fillMaxWidth(),
                             colors = markdownColor(
                                 text = AiTextPrimary,
                                 codeText = Color(0xFF1F1E1C),
@@ -3306,6 +3457,7 @@ fun FormattedMarkdownText(text: String) {
                     is MarkdownBlock.Paragraph -> {
                         Markdown(
                             content = block.text,
+                            modifier = Modifier.fillMaxWidth(),
                             colors = markdownColor(
                                 text = AiTextPrimary,
                                 codeText = Color(0xFF1F1E1C),
@@ -3318,6 +3470,7 @@ fun FormattedMarkdownText(text: String) {
                     is MarkdownBlock.BulletItem -> {
                         Markdown(
                             content = "- " + block.text,
+                            modifier = Modifier.fillMaxWidth(),
                             colors = markdownColor(
                                 text = AiTextPrimary,
                                 codeText = Color(0xFF1F1E1C),

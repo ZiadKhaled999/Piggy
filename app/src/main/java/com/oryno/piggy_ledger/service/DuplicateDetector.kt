@@ -39,12 +39,19 @@ object DuplicateDetector {
     }
 
     internal fun evaluatePure(incoming: IncomingRow, recent: List<com.oryno.piggy_ledger.data.RecentRow>): Decision {
-        if (incoming.sourceKey != null &&
-            recent.any { it.source == incoming.source && it.sourceKey == incoming.sourceKey }
-        ) {
+        // 1. Same source exact duplicate checks (sourceKey, identical text, or identical reference within 3 min)
+        val sameSourceExact = recent.any {
+            it.source == incoming.source && (
+                (incoming.sourceKey != null && it.sourceKey == incoming.sourceKey) ||
+                (it.rawText.isNotBlank() && it.rawText == incoming.rawText && kotlin.math.abs(it.timestamp - incoming.timestamp) <= WINDOW_MS) ||
+                (it.reference != null && incoming.reference != null && it.reference.equals(incoming.reference, ignoreCase = true) && kotlin.math.abs(it.timestamp - incoming.timestamp) <= WINDOW_MS)
+            )
+        }
+        if (sameSourceExact) {
             return Decision(Action.DROP_EXACT)
         }
 
+        // 2. Cross-channel match (SMS vs Notification)
         val cross = recent.filter {
             it.source != incoming.source &&
                 it.isIncome == incoming.isIncome &&
@@ -52,7 +59,23 @@ object DuplicateDetector {
                 amountMatches(it.amount, incoming.amount)
         }
 
-        if (cross.isEmpty()) return Decision(Action.INSERT)
+        if (cross.isEmpty()) {
+            // Check for same-source rapid re-trigger with same amount/direction within 3 min (potential duplicate debit)
+            val sameSourceRecent = recent.firstOrNull {
+                it.source == incoming.source &&
+                    it.isIncome == incoming.isIncome &&
+                    kotlin.math.abs(it.timestamp - incoming.timestamp) <= WINDOW_MS &&
+                    amountMatches(it.amount, incoming.amount)
+            }
+            if (sameSourceRecent != null) {
+                return Decision(
+                    action = Action.INSERT_FLAGGED,
+                    matchedRowId = sameSourceRecent.id,
+                    matchedTable = sameSourceRecent.table
+                )
+            }
+            return Decision(Action.INSERT)
+        }
 
         val best = cross.minByOrNull {
             kotlin.math.abs(it.timestamp - incoming.timestamp)

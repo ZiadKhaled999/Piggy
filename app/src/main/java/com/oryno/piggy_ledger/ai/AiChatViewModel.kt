@@ -214,6 +214,7 @@ class AiChatViewModel(
            - `get_goals_status`: ALL savings goals, saved amounts, targets, completion %, and deposit counts. Args: `{}`
            - `get_loans_status`: ALL loans lent/borrowed, payments, remaining balances, due dates, and notes. Args: `{}`
            - `get_subscriptions_status`: ALL recurring subscriptions, billing cycles, renewal dates, and total spent. Args: `{}`
+           - `get_investments_and_rates`: ALL wealth assets (Gold, Silver, Certificates), cost basis, live valuations, P&L, plus real-time Gold (24K/21K/18K) and Silver (999/925/900) EGP/g market rates. Args: `{}`
            - `get_streak_status`: Current and longest logging streak. Args: `{}`
            - `get_pending_sms`: ALL unreviewed pending bank/wallet SMS alerts. Args: `{}`
            - `calculate_spending_pace`: Daily average spending pace and net flow. Omit `days` for all-time history pace. Args: `{"days": "optional int"}`
@@ -223,6 +224,9 @@ class AiChatViewModel(
            - If the question spans multiple areas, asks about "everything", or initial tool results aren't enough, call `get_full_ledger` or additional tools until you have every exact number needed.
         5. **STRUCTURED VISUAL RESPONSES (CRITICAL)**:
            - **Forecasts, Spending Breakdowns & History ("where/how did I spend", "what I spent", "forecast of what I've done")**: Write a normal conversational summary/forecast first (e.g., totals, spending pace, top categories, upcoming outlook), then render the transaction entries as a clean **Markdown table** (`| Amount | Account | Category | Date |` in English, or `| المبلغ | الحساب | التصنيف | التاريخ |` in Arabic) — NEVER dump repetitive raw text sentences/bullets like "You paid X from Y in Z on Date".
+           - **Investments, Gold/Silver Holdings & Certificates**: Call `get_investments_and_rates`, give a crisp summary with headline total portfolio value (`# <Total> <Currency>`), and let the interactive swipeable Investments Table render automatically below. Do NOT duplicate the table in bulky Markdown lists.
+           - **Live Gold / Silver Purity Price or Chart (e.g., 24K, 21K, 18K, 999, 925, 900)**: Call `get_investments_and_rates`, start with the exact live rate (`# <Rate> EGP/g`) and a short market insight; the live 24h purity chart renders automatically below.
+           - **Subscriptions & Recurring Bills**: Call `get_subscriptions_status`, summarize monthly recurring burn concisely (`# <Monthly Total>`), and interactive subscription cards render automatically below.
            - **Who I Owe / Who Owes Me / Loans**: Keep your text brief (start line 1 with `# <Headline Balance>` followed by 1–2 concise sentences summarizing who you owe or who owes you); interactive person cards with detail bottom sheets are rendered automatically below your message.
            - **Savings Goals / Hives**: Summarize goal progress cleanly and concisely; visual hexagon hives with detail sheets render automatically below.
            - **What-If & Layoff / Loan Shock Scenarios**: Call `get_full_ledger` and `calculate_spending_pace`, compute real liquid cash runway against monthly burn, recurring subscriptions, and unpaid loans, and present a clear, grounded assessment (months covered comfortably vs lean mode vs loan delays).

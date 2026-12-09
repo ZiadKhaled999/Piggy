@@ -307,7 +307,7 @@ fun EditAccountScreen(
                                 val limit = creditLimit.toDoubleOrNull()
                                 val available = availableCredit.toDoubleOrNull() ?: limit
                                 val initialBalance = if (type == AccountType.CARD) {
-                                    (available ?: 0.0) - (limit ?: 0.0)
+                                    account.starting_balance
                                 } else {
                                     startingBalance.toDoubleOrNull() ?: 0.0
                                 }

@@ -37,12 +37,23 @@ data class WealthUiState(
 )
 
 class WealthViewModel(
-    private val dao: PiggyLedgerDao
+    private val dao: PiggyLedgerDao,
+    private val context: android.content.Context? = null
 ) : ViewModel() {
 
     private val marketRatesRepository = MarketRatesRepository(dao)
     private val calculatePortfolioValueUseCase = CalculatePortfolioValueUseCase()
     private val acquireAssetUseCase = AcquireAssetUseCase(dao)
+
+    private fun resolveActiveUserId(): String = try {
+        com.clerk.api.Clerk.userFlow.value?.id
+    } catch (_: Throwable) {
+        null
+    } ?: "local_user"
+
+    private fun triggerSync() {
+        context?.let { com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(it.applicationContext ?: it) }
+    }
 
     private val _uiState = MutableStateFlow(WealthUiState())
     val uiState: StateFlow<WealthUiState> = combine(
@@ -142,6 +153,7 @@ class WealthViewModel(
             val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
 
             val asset = AssetEntity(
+                userId = resolveActiveUserId(),
                 type = AssetType.GOLD,
                 name = name.ifBlank { "Gold ($grams g, ${karat}K)" },
                 weightGrams = grams,
@@ -152,7 +164,10 @@ class WealthViewModel(
             )
 
             val result = acquireAssetUseCase(asset, fundingAccountId)
-            result.onSuccess { onSuccess() }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
+            result.onSuccess {
+                triggerSync()
+                onSuccess()
+            }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
         }
     }
 
@@ -177,6 +192,7 @@ class WealthViewModel(
             val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
 
             val asset = AssetEntity(
+                userId = resolveActiveUserId(),
                 type = AssetType.SILVER,
                 name = name.ifBlank { "Silver ($grams g)" },
                 weightGrams = grams,
@@ -187,7 +203,10 @@ class WealthViewModel(
             )
 
             val result = acquireAssetUseCase(asset, fundingAccountId)
-            result.onSuccess { onSuccess() }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
+            result.onSuccess {
+                triggerSync()
+                onSuccess()
+            }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
         }
     }
 
@@ -202,6 +221,7 @@ class WealthViewModel(
     ) {
         viewModelScope.launch {
             val asset = AssetEntity(
+                userId = resolveActiveUserId(),
                 type = AssetType.CERTIFICATE,
                 name = "$bankName Certificate (${annualInterestRate}%)",
                 principalAmount = principal,
@@ -212,7 +232,10 @@ class WealthViewModel(
             )
 
             val result = acquireAssetUseCase(asset, fundingAccountId)
-            result.onSuccess { onSuccess() }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
+            result.onSuccess {
+                triggerSync()
+                onSuccess()
+            }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
         }
     }
 
@@ -223,9 +246,11 @@ class WealthViewModel(
                 val updated = asset.copy(
                     startDate = newTimestamp,
                     createdAt = newTimestamp,
-                    updatedAt = System.currentTimeMillis()
+                    updatedAt = System.currentTimeMillis(),
+                    isSynced = false
                 )
                 dao.updateAsset(updated)
+                triggerSync()
             }
         }
     }
@@ -247,13 +272,17 @@ class WealthViewModel(
                 actualSaleAmount = actualSaleAmount,
                 destinationAccountId = destinationAccountId
             )
-            result.onSuccess { onSuccess() }.onFailure { ex -> onError(ex.message ?: "Failed to sell asset") }
+            result.onSuccess {
+                triggerSync()
+                onSuccess()
+            }.onFailure { ex -> onError(ex.message ?: "Failed to sell asset") }
         }
     }
 
     fun deleteAsset(assetId: String) {
         viewModelScope.launch {
             dao.deleteAssetById(assetId)
+            triggerSync()
         }
     }
 }

@@ -61,6 +61,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.SimpleDateFormat
+import java.util.Date
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.AccountTransaction
@@ -184,15 +186,24 @@ fun AnalyticsScreenContent(
     val currencySymbol = remember(displayCurrency) { getCurrencySymbol(displayCurrency) }
 
     val validAccountIds = remember(userAccounts) { userAccounts.map { it.id }.toSet() }
-    val scopedTransactions = remember(allTransactionsRaw, validAccountIds, selectedAccountId) {
+    val accountCurrencyMap = remember(userAccounts) { userAccounts.associate { it.id to it.currency } }
+    val scopedTransactions = remember(allTransactionsRaw, validAccountIds, selectedAccountId, accountCurrencyMap, displayCurrency) {
         allTransactionsRaw.filter { tx ->
             !tx.is_deleted &&
                 validAccountIds.contains(tx.account_id) &&
                 (selectedAccountId == null || tx.account_id == selectedAccountId)
+        }.map { tx ->
+            val srcCurrency = accountCurrencyMap[tx.account_id]
+            if (srcCurrency != null && !srcCurrency.equals(displayCurrency, ignoreCase = true)) {
+                tx.copy(amount = CurrencyConverter.convert(tx.amount, srcCurrency, displayCurrency))
+            } else {
+                tx
+            }
         }
     }
 
-    val window = remember(periodMode, periodOffset, locale) {
+    val dayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val window = remember(periodMode, periodOffset, locale, dayKey) {
         computeInsightsWindow(periodMode, periodOffset, locale)
     }
 
@@ -200,15 +211,28 @@ fun AnalyticsScreenContent(
         scopedTransactions.filter { it.timestamp in window.startMillis..window.endMillis }
     }
     val periodExpenses = remember(periodTransactions) {
-        periodTransactions.filter { it.amount < 0 }
+        periodTransactions.filter {
+            it.amount < 0 &&
+                it.source != "LOAN_SYNC" &&
+                cleanCategoryKey(it.merchant) != "transfer"
+        }
     }
     val periodIncomes = remember(periodTransactions) {
-        periodTransactions.filter { it.amount > 0 }
+        periodTransactions.filter {
+            it.amount > 0 &&
+                it.source != "LOAN_SYNC" &&
+                cleanCategoryKey(it.merchant) != "transfer"
+        }
     }
 
     val prevPeriodSpent = remember(scopedTransactions, window) {
         scopedTransactions
-            .filter { it.amount < 0 && it.timestamp in window.prevStartMillis..window.prevEndMillis }
+            .filter {
+                it.amount < 0 &&
+                    it.source != "LOAN_SYNC" &&
+                    cleanCategoryKey(it.merchant) != "transfer" &&
+                    it.timestamp in window.prevStartMillis..window.prevEndMillis
+            }
             .sumOf { abs(it.amount) }
     }
 
@@ -225,12 +249,28 @@ fun AnalyticsScreenContent(
     val barPoints = remember(periodExpenses, periodMode, window, locale) {
         buildSpentBarPoints(periodExpenses, periodMode, window, locale)
     }
-    val avgPerSlot = remember(barPoints, totalSpent) {
-        if (barPoints.isEmpty()) 0.0 else totalSpent / barPoints.size.toDouble()
+    val avgPerSlot = remember(barPoints, totalSpent, periodMode, periodOffset, dayKey) {
+        if (barPoints.isEmpty()) 0.0
+        else if (periodOffset == 0) {
+            val nowCal = Calendar.getInstance()
+            val elapsedSlots = when (periodMode) {
+                InsightsPeriodMode.WEEKLY -> nowCal.get(Calendar.DAY_OF_WEEK).coerceIn(1, barPoints.size)
+                InsightsPeriodMode.MONTHLY -> nowCal.get(Calendar.DAY_OF_MONTH).coerceIn(1, barPoints.size)
+                InsightsPeriodMode.YEARLY -> (nowCal.get(Calendar.MONTH) + 1).coerceIn(1, barPoints.size)
+            }
+            totalSpent / elapsedSlots.toDouble()
+        } else {
+            totalSpent / barPoints.size.toDouble()
+        }
     }
 
-    val incomeNetSeries = remember(scopedTransactions, periodMode, periodOffset, locale) {
-        buildIncomeNetSeries(scopedTransactions, periodMode, periodOffset, locale)
+    val incomeNetSeries = remember(scopedTransactions, periodMode, periodOffset, locale, dayKey) {
+        buildIncomeNetSeries(
+            scopedTransactions.filter { it.source != "LOAN_SYNC" && cleanCategoryKey(it.merchant) != "transfer" },
+            periodMode,
+            periodOffset,
+            locale
+        )
     }
 
     val categoryBreakdown = remember(periodExpenses) {
@@ -256,8 +296,8 @@ fun AnalyticsScreenContent(
         }
     }
 
-    // Current-month spending for Monthly Budget & Category Limits analytics
-    val currentMonthBounds = remember {
+    // Current-month spending for Monthly Budget & Category Limits analytics (auto-refreshes across day rollover)
+    val currentMonthBounds = remember(dayKey) {
         val cal = Calendar.getInstance()
         val totalDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val elapsedDays = cal.get(Calendar.DAY_OF_MONTH).coerceAtLeast(1)
@@ -273,7 +313,12 @@ fun AnalyticsScreenContent(
     }
 
     val currentMonthExpenses = remember(scopedTransactions, currentMonthBounds) {
-        scopedTransactions.filter { it.amount < 0 && it.timestamp in currentMonthBounds.first }
+        scopedTransactions.filter {
+            it.amount < 0 &&
+                it.source != "LOAN_SYNC" &&
+                cleanCategoryKey(it.merchant) != "transfer" &&
+                it.timestamp in currentMonthBounds.first
+        }
     }
     val currentMonthSpent = remember(currentMonthExpenses) {
         currentMonthExpenses.sumOf { abs(it.amount) }
@@ -282,33 +327,45 @@ fun AnalyticsScreenContent(
         buildCategoryBreakdown(currentMonthExpenses).associateBy { it.key }
     }
 
-    // Active subscriptions, goals & payoffs summary
+    // Active subscriptions, goals & payoffs summary (normalized to displayCurrency)
     val activeSubs = remember(subscriptions) {
         subscriptions.filter { !it.is_deleted && it.isActive && it.status.uppercase() == "ACTIVE" }
     }
-    val monthlySubsTotal = remember(activeSubs) {
+    val monthlySubsTotal = remember(activeSubs, displayCurrency) {
         activeSubs.sumOf { sub ->
+            val converted = CurrencyConverter.convert(sub.amount, sub.currency, displayCurrency)
             when (sub.billingCycle.uppercase()) {
-                "YEARLY" -> sub.amount / 12.0
-                "WEEKLY" -> sub.amount * 4.33
-                else -> sub.amount
+                "YEARLY" -> converted / 12.0
+                "WEEKLY" -> converted * 4.33
+                else -> converted
             }
         }
     }
     val activeGoals = remember(goals) { goals.filter { !it.is_deleted } }
-    val totalGoalTarget = remember(activeGoals) { activeGoals.sumOf { it.targetAmount } }
-    val totalGoalSaved = remember(activeGoals, goalTransactions) {
+    val totalGoalTarget = remember(activeGoals, appCurrency, displayCurrency) {
+        CurrencyConverter.convert(activeGoals.sumOf { it.targetAmount }, appCurrency, displayCurrency)
+    }
+    val totalGoalSaved = remember(activeGoals, goalTransactions, appCurrency, displayCurrency) {
         val ids = activeGoals.map { it.id }.toSet()
-        goalTransactions.filter { !it.is_deleted && ids.contains(it.goalId) }.sumOf { it.amount }
+        val rawSaved = goalTransactions.filter { !it.is_deleted && ids.contains(it.goalId) }.sumOf { it.amount }
+        CurrencyConverter.convert(rawSaved, appCurrency, displayCurrency)
     }
     val activeLoans = remember(loans) { loans.filter { !it.is_deleted && !it.isPaidOff } }
-    val totalLent = remember(activeLoans, loanPayments) {
+    val totalLent = remember(activeLoans, loanPayments, accountCurrencyMap, appCurrency, displayCurrency) {
         activeLoans.filter { it.type == LoanType.LENT }
-            .sumOf { DeadlineAndReminderUtils.computeRemainingLoanAmount(it, loanPayments) }
+            .sumOf { loan ->
+                val rem = DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, loanPayments)
+                val loanCurrency = loan.accountId?.let { accountCurrencyMap[it] } ?: appCurrency
+                CurrencyConverter.convert(rem, loanCurrency, displayCurrency)
+            }
     }
-    val totalBorrowed = remember(activeLoans, loanPayments) {
+    val totalBorrowed = remember(activeLoans, loanPayments, accountCurrencyMap, appCurrency, displayCurrency) {
         activeLoans.filter { it.type == LoanType.BORROWED }
-            .sumOf { DeadlineAndReminderUtils.computeRemainingLoanAmount(it, loanPayments) }
+            .sumOf { loan ->
+                val rem = DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, loanPayments)
+                val loanCurrency = loan.accountId?.let { accountCurrencyMap[it] } ?: appCurrency
+                CurrencyConverter.convert(rem, loanCurrency, displayCurrency)
+            }
     }
 
     BoxWithConstraints(

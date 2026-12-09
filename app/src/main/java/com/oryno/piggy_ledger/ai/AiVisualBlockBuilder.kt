@@ -6,12 +6,17 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.AccountTransaction
 import com.oryno.piggy_ledger.data.AccountType
+import com.oryno.piggy_ledger.data.AssetType
+import com.oryno.piggy_ledger.data.LiveMarketRatesEntity
 import com.oryno.piggy_ledger.data.Loan
 import com.oryno.piggy_ledger.data.LoanPayment
 import com.oryno.piggy_ledger.data.LoanType
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.data.StreakManager
 import com.oryno.piggy_ledger.data.SubscriptionEntity
+import com.oryno.piggy_ledger.data.repository.MarketRatesRepository
+import com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase
+import com.oryno.piggy_ledger.service.DeadlineAndReminderUtils
 import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.analytics.buildCategoryBreakdown
 import com.oryno.piggy_ledger.ui.analytics.buildIncomeNetSeries
@@ -19,6 +24,7 @@ import com.oryno.piggy_ledger.ui.analytics.buildSpentBarPoints
 import com.oryno.piggy_ledger.ui.analytics.computeInsightsWindow
 import com.oryno.piggy_ledger.ui.cleanCategoryKey
 import com.oryno.piggy_ledger.ui.goals.formatAmountShort
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -89,6 +95,107 @@ object AiVisualBlockBuilder {
         return keywords.any { lower.contains(it) }
     }
 
+    internal fun isInvestmentsQuery(userText: String): Boolean {
+        val lower = userText.lowercase(Locale.ROOT)
+        val keywords = listOf(
+            "investment", "investments", "invest", "portfolio", "asset", "assets",
+            "certificate", "certificates", "wealth", "bullion", "gold", "silver",
+            "karat", "24k", "21k", "18k", "999", "925", "900", "roi", "holdings",
+            "استثمار", "استثمارات", "استثماري", "محفظة", "محفظه", "أصول", "اصول",
+            "شهادة", "شهادات", "ثروة", "ذهب", "دهب", "فضة", "فضه", "عيار", "سبيكة", "سبائك"
+        )
+        return keywords.any { lower.contains(it) }
+    }
+
+    internal fun isCommodityChartQuery(userText: String): Boolean {
+        val lower = userText.lowercase(Locale.ROOT)
+        val mentionsMetalOrPurity = listOf(
+            "gold", "silver", "karat", "24k", "21k", "18k", "999", "925", "900",
+            "ذهب", "دهب", "فضة", "فضه", "عيار"
+        ).any { lower.contains(it) }
+        if (!mentionsMetalOrPurity) return false
+
+        val hasMarketOrChartIntent = listOf(
+            "chart", "graph", "live", "price", "prices", "rate", "rates", "market",
+            "24h", "history", "purity", "overall", "trend", "gram",
+            "24k", "21k", "18k", "999", "925", "900",
+            "رسم", "مخطط", "سعر", "أسعار", "اسعار", "لايف", "مباشر", "بكام", "كام النهارده",
+            "عيار 24", "عيار 21", "عيار 18", "عيار 999", "عيار 925", "عيار 900", "الجرام", "جرام"
+        ).any { lower.contains(it) }
+        return hasMarketOrChartIntent
+    }
+
+    internal fun isMarketCommodityOnlyQuery(userText: String): Boolean {
+        if (!isCommodityChartQuery(userText)) return false
+        val lower = userText.lowercase(Locale.ROOT)
+        val mentionsPersonalHoldings = listOf(
+            "my investment", "my investments", "my portfolio", "my assets",
+            "my gold", "my silver", "my holdings", "table", "certificate", "certificates",
+            "profit", "gain", "loss", "cost basis", "how much did i make",
+            "استثماراتي", "محفظتي", "أصولي", "اصولي", "دهبي", "ذهبي", "فضتي", "شهاداتي",
+            "جدول", "مكسب", "أرباح", "ارباح", "خسارة"
+        ).any { lower.contains(it) }
+        return !mentionsPersonalHoldings
+    }
+
+    internal fun detectRequestedCommodities(userText: String): List<Pair<String, String>> {
+        val lower = userText.lowercase(Locale.ROOT)
+        val wantsGold = lower.contains("gold") || lower.contains("24k") || lower.contains("21k") ||
+            lower.contains("18k") || lower.contains("ذهب") || lower.contains("دهب") || lower.contains("karat")
+        val wantsSilver = lower.contains("silver") || lower.contains("999") || lower.contains("925") ||
+            lower.contains("900") || lower.contains("فضة") || lower.contains("فضه")
+
+        val isOverall = lower.contains("overall") || lower.contains("average") ||
+            lower.contains("all gold") || lower.contains("all silver") ||
+            lower.contains("متوسط") || lower.contains("إجمالي") || lower.contains("اجمالي")
+
+        val goldPurity = when {
+            Regex("""(?<!\d)24\s*k|عيار\s*24|(?<!\d)24(?!\d)""").containsMatchIn(lower) -> "24k"
+            Regex("""(?<!\d)18\s*k|عيار\s*18|(?<!\d)18(?!\d)""").containsMatchIn(lower) -> "18k"
+            Regex("""(?<!\d)21\s*k|عيار\s*21|(?<!\d)21(?!\d)""").containsMatchIn(lower) -> "21k"
+            isOverall -> "Overall"
+            else -> "21k"
+        }
+
+        val silverPurity = when {
+            lower.contains("925") -> "925"
+            lower.contains("900") -> "900"
+            lower.contains("999") -> "999"
+            isOverall -> "Overall"
+            else -> "999"
+        }
+
+        val result = mutableListOf<Pair<String, String>>()
+        if (wantsGold) result.add("GOLD" to goldPurity)
+        if (wantsSilver) result.add("SILVER" to silverPurity)
+        if (result.isEmpty()) result.add("GOLD" to goldPurity)
+        return result
+    }
+
+    internal fun isSubscriptionsQuery(userText: String): Boolean {
+        val lower = userText.lowercase(Locale.ROOT)
+        val keywords = listOf(
+            "subscription", "subscriptions", "recurring bill", "recurring bills",
+            "recurring payment", "recurring payments", "renewal", "renewals",
+            "membership", "memberships", "monthly subs", "my subs",
+            "netflix", "spotify", "youtube premium", "icloud",
+            "اشتراك", "اشتراكات", "الاشتراكات", "اشتراكى", "اشتراكي",
+            "تجديد", "التجديدات", "فواتير دورية", "مدفوعات متكررة"
+        )
+        return keywords.any { lower.contains(it) }
+    }
+
+    internal fun detectRequestedSubscriptionFilter(userText: String): String {
+        val lower = userText.lowercase(Locale.ROOT)
+        return when {
+            lower.contains("paused") || lower.contains("موقف") || lower.contains("موقوف") || lower.contains("متوقف") -> "PAUSED"
+            lower.contains("archived") || lower.contains("cancel") || lower.contains("مؤرشف") || lower.contains("ملغي") -> "ARCHIVED"
+            lower.contains("active") || lower.contains("upcoming") || lower.contains("due") ||
+                lower.contains("نشط") || lower.contains("مستحق") || lower.contains("قادم") -> "ACTIVE"
+            else -> "ALL"
+        }
+    }
+
     internal fun isAnalyticsOrChartQuery(userText: String): Boolean {
         val lower = userText.lowercase(Locale.ROOT)
         // Pure streak forecast queries use the Streak Hero + Streak Calendar instead of spent bar charts
@@ -103,12 +210,19 @@ object AiVisualBlockBuilder {
         ).any { lower.contains(it) }
 
         if (!hasChartOrAnalyticsWords) return false
+        val asksFinancialAnalytics = listOf(
+            "spend", "spending", "income", "cash flow", "category", "categories",
+            "expense", "expenses", "insights",
+            "مصاريف", "صرف", "دخل", "تصنيف"
+        ).any { lower.contains(it) }
+
+        if (isCommodityChartQuery(userText) && !asksFinancialAnalytics) {
+            return false
+        }
         if (isStreakQuery(userText)) {
-            val alsoAsksFinancialAnalytics = listOf(
-                "spend", "spending", "income", "cash flow", "category", "expense", "insights",
-                "chart", "graph", "مصاريف", "دخل", "تصنيف", "رسم بياني"
-            ).any { lower.contains(it) }
-            if (!alsoAsksFinancialAnalytics) return false
+            val alsoAsksWithChart = asksFinancialAnalytics || lower.contains("chart") ||
+                lower.contains("graph") || lower.contains("رسم بياني")
+            if (!alsoAsksWithChart) return false
         }
         return true
     }
@@ -255,8 +369,7 @@ object AiVisualBlockBuilder {
             AccountType.BANK,
             AccountType.CASH,
             AccountType.WALLET,
-            AccountType.INVESTMENT,
-            AccountType.CARD
+            AccountType.INVESTMENT
         )
         val liquidCash = activeAccounts
             .filter { it.type in liquidTypes }
@@ -725,6 +838,187 @@ object AiVisualBlockBuilder {
                     )
                 )
             }
+        }
+
+        // 6. Investments Table & Live Commodity Purity Charts
+        val wantsInvestments = isInvestmentsQuery(userText)
+        val wantsCommodityChart = isCommodityChartQuery(userText)
+        val marketOnlyCommodity = isMarketCommodityOnlyQuery(userText)
+
+        if (wantsInvestments || wantsCommodityChart) {
+            val marketRepo = MarketRatesRepository(dao)
+            val liveRates = withTimeoutOrNull(3000L) {
+                marketRepo.getOrFetchMarketRates(countryCode = "EG", forceRefresh = false)
+            } ?: dao.getLiveMarketRatesSync() ?: LiveMarketRatesEntity()
+
+            if (wantsInvestments && !marketOnlyCommodity) {
+                val assets = dao.getAllAssetsSync().filter { !it.is_deleted }
+                val valuation = CalculatePortfolioValueUseCase()(assets, liveRates)
+                val totalCost = assets.sumOf {
+                    if (it.type == AssetType.CERTIFICATE) it.principalAmount else it.purchasePrice
+                }
+                val netGainLoss = valuation.totalValue - totalCost
+                val netPct = if (totalCost > 0.0) (netGainLoss / totalCost) * 100.0 else 0.0
+                val netSign = if (netGainLoss >= 0) "+" else "-"
+                val pctSign = if (netPct >= 0) "+" else ""
+
+                val assetRows = assets
+                    .sortedByDescending { valuation.assetValuations[it.id] ?: 0.0 }
+                    .map { asset ->
+                        val liveVal = valuation.assetValuations[asset.id] ?: 0.0
+                        val costVal = if (asset.type == AssetType.CERTIFICATE) asset.principalAmount else asset.purchasePrice
+                        val gain = liveVal - costVal
+                        val gainPct = if (costVal > 0.0) (gain / costVal) * 100.0 else 0.0
+                        val rSign = if (gain >= 0) "+" else "-"
+                        val pSign = if (gainPct >= 0) "+" else ""
+
+                        val purityOrRate = when (asset.type) {
+                            AssetType.GOLD -> asset.purity.uppercase(Locale.US)
+                            AssetType.SILVER -> asset.purity.uppercase(Locale.US)
+                            AssetType.CERTIFICATE -> "${String.format(Locale.US, "%.1f", asset.annualRate)}% APY"
+                        }
+                        val qtyOrPrincipal = when (asset.type) {
+                            AssetType.GOLD, AssetType.SILVER -> "${String.format(Locale.US, "%.1f", asset.weightGrams)}g"
+                            AssetType.CERTIFICATE -> formatCompact(asset.principalAmount, primaryCurrency)
+                        }
+                        UiBlock.InvestmentsTableBlock.InvestmentRowItem(
+                            assetId = asset.id,
+                            assetName = asset.name,
+                            assetType = asset.type.name,
+                            purityOrRate = purityOrRate,
+                            qtyOrPrincipal = qtyOrPrincipal,
+                            costFormatted = formatCompact(costVal, primaryCurrency),
+                            liveValueFormatted = formatCompact(liveVal, primaryCurrency),
+                            gainLossFormatted = "$rSign${formatCompact(abs(gain), primaryCurrency)}",
+                            gainLossPct = "$pSign${String.format(Locale.US, "%.1f", gainPct)}%",
+                            isProfit = gain >= 0.0,
+                            startDateLabel = dateFmt.format(Date(asset.startDate))
+                        )
+                    }
+
+                blocks.add(
+                    UiBlock.InvestmentsTableBlock(
+                        title = safeStr(context, R.string.ai_invest_portfolio_title, "Investments Portfolio"),
+                        currencyCode = primaryCurrency,
+                        totalValueFormatted = formatCompact(valuation.totalValue, primaryCurrency),
+                        totalCostFormatted = formatCompact(totalCost, primaryCurrency),
+                        netGainLossFormatted = "$netSign${formatCompact(abs(netGainLoss), primaryCurrency)}",
+                        netGainLossPct = "$pctSign${String.format(Locale.US, "%.1f", netPct)}%",
+                        isProfit = netGainLoss >= 0.0,
+                        goldValueFormatted = if (valuation.goldValue > 0.0) formatCompact(valuation.goldValue, primaryCurrency) else "",
+                        silverValueFormatted = if (valuation.silverValue > 0.0) formatCompact(valuation.silverValue, primaryCurrency) else "",
+                        certValueFormatted = if (valuation.certificateValue > 0.0) formatCompact(valuation.certificateValue, primaryCurrency) else "",
+                        headers = listOf(
+                            safeStr(context, R.string.ai_invest_col_asset, "Asset"),
+                            safeStr(context, R.string.ai_invest_col_spec, "Purity / Rate"),
+                            safeStr(context, R.string.ai_invest_col_qty, "Size"),
+                            safeStr(context, R.string.ai_invest_col_cost, "Cost"),
+                            safeStr(context, R.string.ai_invest_col_live, "Live Value"),
+                            safeStr(context, R.string.ai_invest_col_return, "Return")
+                        ),
+                        rows = assetRows
+                    )
+                )
+            }
+
+            if (wantsCommodityChart) {
+                val commodities = detectRequestedCommodities(userText)
+                commodities.forEach { (metalType, purity) ->
+                    blocks.add(
+                        UiBlock.CommodityLiveChartBlock(
+                            metalType = metalType,
+                            selectedPurity = purity,
+                            currencyCode = "EGP",
+                            gold24k = liveRates.gold24k,
+                            gold21k = liveRates.gold21k,
+                            gold18k = liveRates.gold18k,
+                            silver999 = liveRates.silver999,
+                            silver925 = liveRates.silver925,
+                            silver900 = liveRates.silver900,
+                            lastUpdatedMillis = liveRates.lastUpdated
+                        )
+                    )
+                }
+            }
+        }
+
+        // 7. Subscriptions Cards Block
+        if (isSubscriptionsQuery(userText)) {
+            val allSubs = dao.getAllSubscriptionsSync().filter { !it.is_deleted }
+            val accountsMap = dao.getAllAccountsSync().filter { !it.is_deleted }.associateBy { it.id }
+            val nowMs = System.currentTimeMillis()
+            val subDateFmt = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+
+            val activeSubs = allSubs.filter { it.status.equals("ACTIVE", ignoreCase = true) && it.isActive }
+            val pausedSubs = allSubs.filter { it.status.equals("PAUSED", ignoreCase = true) }
+            val archivedSubs = allSubs.filter { it.status.equals("ARCHIVED", ignoreCase = true) }
+
+            val monthlyTotal = activeSubs.sumOf { sub ->
+                when (sub.billingCycle.uppercase(Locale.US)) {
+                    "WEEKLY" -> sub.amount * 4.33
+                    "YEARLY", "ANNUAL" -> sub.amount / 12.0
+                    else -> sub.amount
+                }
+            }
+
+            val requestedFilter = detectRequestedSubscriptionFilter(userText)
+            val resolvedFilter = when (requestedFilter) {
+                "PAUSED" -> if (pausedSubs.isNotEmpty()) "PAUSED" else "ALL"
+                "ARCHIVED" -> if (archivedSubs.isNotEmpty()) "ARCHIVED" else "ALL"
+                "ACTIVE" -> if (activeSubs.isNotEmpty()) "ACTIVE" else "ALL"
+                else -> "ALL"
+            }
+
+            val sortedSubs = allSubs.sortedWith(
+                compareBy<SubscriptionEntity> {
+                    when (it.status.uppercase(Locale.US)) {
+                        "ACTIVE" -> 0
+                        "PAUSED" -> 1
+                        else -> 2
+                    }
+                }.thenBy { it.nextRenewalDate }
+            )
+
+            val subItems = sortedSubs.map { sub ->
+                val monthlyEquiv = when (sub.billingCycle.uppercase(Locale.US)) {
+                    "WEEKLY" -> sub.amount * 4.33
+                    "YEARLY", "ANNUAL" -> sub.amount / 12.0
+                    else -> sub.amount
+                }
+                val diffDays = DeadlineAndReminderUtils.calendarDaysBetween(nowMs, sub.nextRenewalDate)
+                val linkedName = accountsMap[sub.accountId]?.name?.takeIf { it.isNotBlank() }
+
+                UiBlock.SubscriptionCardsBlock.SubscriptionCardData(
+                    id = sub.id,
+                    name = sub.name,
+                    logoUrl = sub.logoUrl,
+                    amountFormatted = "${String.format(Locale.getDefault(), "%,.2f", sub.amount)} ${sub.currency}",
+                    monthlyEquivFormatted = formatCompact(monthlyEquiv, sub.currency),
+                    billingCycle = sub.billingCycle,
+                    category = sub.category,
+                    status = sub.status.uppercase(Locale.US),
+                    hasFreeTrial = sub.hasFreeTrial,
+                    diffDays = diffDays,
+                    renewalDateLabel = subDateFmt.format(Date(sub.nextRenewalDate)),
+                    linkedAccountName = linkedName,
+                    totalPaidCount = sub.totalPaidCount,
+                    totalSpentFormatted = "${String.format(Locale.getDefault(), "%,.0f", sub.totalSpent)} ${sub.currency}",
+                    autoDebit = sub.autoDebit
+                )
+            }
+
+            blocks.add(
+                UiBlock.SubscriptionCardsBlock(
+                    title = safeStr(context, R.string.ai_sub_cards_title, "Subscriptions"),
+                    monthlyTotalFormatted = formatCompact(monthlyTotal, primaryCurrency),
+                    activeCount = activeSubs.size,
+                    pausedCount = pausedSubs.size,
+                    archivedCount = archivedSubs.size,
+                    currencyCode = primaryCurrency,
+                    initialStatusFilter = resolvedFilter,
+                    items = subItems
+                )
+            )
         }
 
         return blocks

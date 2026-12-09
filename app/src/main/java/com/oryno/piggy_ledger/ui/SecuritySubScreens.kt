@@ -763,12 +763,13 @@ private fun SecurityLightPageShell(
                     ) {
                         Text(
                             text = primaryButtonText,
-                            fontSize = if (isCompactWidth) 15.sp else 16.sp,
+                            fontSize = if (isCompactWidth) 14.sp else 16.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.2.sp,
                             color = Color.White,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         )
                     }
                 }

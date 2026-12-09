@@ -58,6 +58,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -126,7 +127,7 @@ fun AddLoanBottomSheet(
     var note by remember { mutableStateOf("") }
     var deadlineDate by remember { mutableStateOf<Long?>(null) }
     var selectedAccountId by remember { mutableStateOf<String?>(null) }
-    val accounts by viewModel.userAccounts.collectAsState()
+    val accounts by viewModel.linkableAccounts.collectAsState()
 
     // Step Tracking (1: Amount/Type, 2: Contact, 3: Memo/Deadline/Account, 4: Review/Confirm)
     var currentStep by remember { mutableIntStateOf(1) }
@@ -529,6 +530,8 @@ fun AddLoanBottomSheet(
                             )
 
                             4 -> StepFourLinkAccount(
+                                isLent = isLent,
+                                amount = amount,
                                 accounts = accounts,
                                 selectedAccountId = selectedAccountId,
                                 activeColor = activeColor,
@@ -1322,6 +1325,21 @@ private fun StepFiveReviewAndConfirm(
                             fontSize = 11.sp,
                             color = TextLight
                         )
+                        if (linkedAccount != null && amount > 0.0) {
+                            val formattedAmt = "$currencySymbol ${String.format(Locale.US, "%,.2f", amount)}"
+                            val effectText = if (isLent) {
+                                stringResource(R.string.loan_effect_deduct_fmt, formattedAmt, linkedAccount.name)
+                            } else {
+                                stringResource(R.string.loan_effect_add_fmt, formattedAmt, linkedAccount.name)
+                            }
+                            Text(
+                                text = effectText,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isLent) Color(0xFFDC2626) else Color(0xFF059669),
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1654,6 +1672,8 @@ private fun SmoothKeypadIconButton(
  */
 @Composable
 private fun StepFourLinkAccount(
+    isLent: Boolean,
+    amount: Double,
     accounts: List<Account>,
     selectedAccountId: String?,
     activeColor: Color,
@@ -1661,6 +1681,10 @@ private fun StepFourLinkAccount(
     onAccountSelected: (String?) -> Unit,
     onNext: () -> Unit
 ) {
+    val selectedAccount = remember(accounts, selectedAccountId) {
+        accounts.find { it.id == selectedAccountId }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1686,6 +1710,32 @@ private fun StepFourLinkAccount(
             )
         }
 
+        if (selectedAccount != null && amount > 0.0) {
+            val formattedAmt = "$currencySymbol ${String.format(Locale.US, "%,.2f", amount)}"
+            val effectText = if (isLent) {
+                stringResource(R.string.loan_effect_deduct_fmt, formattedAmt, selectedAccount.name)
+            } else {
+                stringResource(R.string.loan_effect_add_fmt, formattedAmt, selectedAccount.name)
+            }
+            val effectTint = if (isLent) Color(0xFFDC2626) else Color(0xFF059669)
+            Surface(
+                color = effectTint.copy(alpha = 0.09f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, effectTint.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("loan_step4_balance_effect_pill")
+            ) {
+                Text(
+                    text = effectText,
+                    color = effectTint,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(4.dp))
 
         // "No Account / General Ledger" Option
@@ -1694,7 +1744,9 @@ private fun StepFourLinkAccount(
             color = if (selectedAccountId == null) activeColor.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.5.dp, if (selectedAccountId == null) activeColor else Color(0xFFE2E8F0)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("loan_step4_no_account_option")
         ) {
             Row(
                 modifier = Modifier
@@ -1749,7 +1801,9 @@ private fun StepFourLinkAccount(
                 color = if (isSelected) activeColor.copy(alpha = 0.08f) else Color.White,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.5.dp, if (isSelected) activeColor else Color(0xFFE2E8F0)),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("loan_step4_account_${account.id}")
             ) {
                 Row(
                     modifier = Modifier
@@ -1808,7 +1862,8 @@ private fun StepFourLinkAccount(
             onClick = onNext,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(52.dp)
+                .testTag("loan_step4_next_button"),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = activeColor)
         ) {

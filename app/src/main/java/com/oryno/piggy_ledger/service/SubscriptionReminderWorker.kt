@@ -27,7 +27,9 @@ class SubscriptionReminderWorker(
             }
 
             val db = PiggyLedgerDatabase.getInstance(context)
-            val subs = db.piggyLedgerDao().getAllSubscriptionsSyncFull()
+            val dao = db.piggyLedgerDao()
+            SubscriptionAutoDebitHelper.processDueAutoDebits(context, dao)
+            val subs = dao.getAllSubscriptionsSyncFull()
             val now = System.currentTimeMillis()
             val notificationHelper = NotificationHelper(context)
 
@@ -40,7 +42,7 @@ class SubscriptionReminderWorker(
                     return@forEach
                 }
 
-                // Skip auto-debit subscriptions that are already past due (handled by auto-debit)
+                // Skip auto-debit subscriptions still past due (e.g. unlinked wallet)
                 if (sub.autoDebit && sub.nextRenewalDate < now) {
                     return@forEach
                 }
@@ -70,7 +72,9 @@ class SubscriptionReminderWorker(
                         )
                         DeadlineAndReminderUtils.markSubscriptionNotified(context, sub.id, tag, now)
                     }
-                } else if (sub.hasFreeTrial && sub.trialEndsAt > 0L &&
+                }
+
+                if (sub.hasFreeTrial && sub.trialEndsAt > 0L &&
                     DeadlineAndReminderUtils.isSubscriptionTrialReminderEnabled(context, sub.id)
                 ) {
                     val trialLeads = DeadlineAndReminderUtils.getSubscriptionTrialLeadDays(context, sub.id)

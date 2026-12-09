@@ -169,18 +169,29 @@ fun AccountsScreen(
         }
     }
 
-    // Metrics calculation
-    val totalSpent = remember(filteredTransactions) {
-        filteredTransactions.filter { it.amount < 0 }.sumOf { -it.amount }
+    val appCurrency by viewModel.appCurrency.collectAsState()
+    val displayCurrency = selectedAccount?.currency ?: appCurrency
+    val currencySymbol = getCurrencySymbol(displayCurrency)
+    val accountCurrencyMap = remember(accounts) { accounts.associate { it.id to it.currency } }
+
+    // Metrics calculation (currency-normalized & excluding internal transfers/loan sync)
+    val totalSpent = remember(filteredTransactions, accountCurrencyMap, displayCurrency) {
+        filteredTransactions
+            .filter { it.amount < 0 && it.source != "LOAN_SYNC" && cleanCategoryKey(it.merchant) != "transfer" }
+            .sumOf { tx ->
+                CurrencyConverter.convert(-tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency)
+            }
     }
 
-    val totalIncome = remember(filteredTransactions) {
-        filteredTransactions.filter { it.amount > 0 }.sumOf { it.amount }
+    val totalIncome = remember(filteredTransactions, accountCurrencyMap, displayCurrency) {
+        filteredTransactions
+            .filter { it.amount > 0 && it.source != "LOAN_SYNC" && cleanCategoryKey(it.merchant) != "transfer" }
+            .sumOf { tx ->
+                CurrencyConverter.convert(tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency)
+            }
     }
 
     val netSavings = totalIncome - totalSpent
-    val appCurrency by viewModel.appCurrency.collectAsState()
-    val currencySymbol = selectedAccount?.currency?.let { getCurrencySymbol(it) } ?: getCurrencySymbol(appCurrency)
 
     val progress = if (monthlyBudget > 0) (totalSpent / monthlyBudget).toFloat().coerceIn(0f, 1f) else 0f
 
@@ -189,13 +200,15 @@ fun AccountsScreen(
         computePreviousMonthRange(selectedYear = selectedYear, selectedMonth = selectedMonth)
     }
 
-    val lastMonthSpent = remember(allTransactions, selectedAccountId, lastMonthStart, lastMonthEnd, excludedAccountIds) {
+    val lastMonthSpent = remember(allTransactions, selectedAccountId, lastMonthStart, lastMonthEnd, excludedAccountIds, accountCurrencyMap, displayCurrency) {
         computeSpentInRange(
             transactions = allTransactions,
             selectedAccountId = selectedAccountId,
             excludedAccountIds = excludedAccountIds,
             rangeStart = lastMonthStart,
-            rangeEnd = lastMonthEnd
+            rangeEnd = lastMonthEnd,
+            accountCurrencyMap = accountCurrencyMap,
+            targetCurrency = displayCurrency
         )
     }
 
@@ -207,18 +220,28 @@ fun AccountsScreen(
         else -> stringResource(R.string.same_as_last_time)
     }
 
-    // Days in current month and days passed
-    val daysPassed = remember(selectedMonth, selectedYear) {
+    val isCurrentMonth = remember(selectedMonth, selectedYear) {
         val now = Calendar.getInstance()
-        if (now.get(Calendar.MONTH) == selectedMonth && now.get(Calendar.YEAR) == selectedYear) {
-            now.get(Calendar.DAY_OF_MONTH)
-        } else {
-            31 // If it's a past month, assume full month passed for logic
+        now.get(Calendar.MONTH) == selectedMonth && now.get(Calendar.YEAR) == selectedYear
+    }
+    // Days in selected month that have elapsed (exact daysInMonth for past months, 0 for future months)
+    val daysPassed = remember(selectedMonth, selectedYear, isCurrentMonth) {
+        val now = Calendar.getInstance()
+        val selectedCal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedYear)
+            set(Calendar.MONTH, selectedMonth)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        when {
+            isCurrentMonth -> now.get(Calendar.DAY_OF_MONTH)
+            selectedYear < now.get(Calendar.YEAR) || (selectedYear == now.get(Calendar.YEAR) && selectedMonth < now.get(Calendar.MONTH)) ->
+                selectedCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+            else -> 0
         }
     }
 
-    // Logic for warning card: 80% consumed or high burn rate
-    val showBudgetWarning = progress >= 0.8f || (progress >= 0.5f && daysPassed <= 10)
+    // Logic for warning card: 80% consumed overall, or >=50% consumed early in the active month
+    val showBudgetWarning = progress >= 0.8f || (isCurrentMonth && progress >= 0.5f && daysPassed <= 10)
 
     Scaffold(
         containerColor = Color(0xFFF8FAFC)
@@ -973,7 +996,10 @@ fun AccountsScreen(
                                     it.key.equals("cat_$cleaned", ignoreCase = true) ||
                                     cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
                                 }
-                                val icon = cat?.icon ?: Icons.Default.Category
+                                val icon = when {
+                                    cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
+                                    else -> cat?.icon ?: Icons.Default.Category
+                                }
                                 
                                 Triple(localizedCatName, icon, desc)
                             } else {
@@ -1384,7 +1410,10 @@ fun AccountsScreen(
                 it.key.equals("cat_$cleaned", ignoreCase = true) ||
                 cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
             }
-            val icon = cat?.icon ?: Icons.Default.Category
+            val icon = when {
+                cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
+                else -> cat?.icon ?: Icons.Default.Category
+            }
             
             val title = if (desc.isNotBlank()) desc else localizedCatName
             val sub = if (desc.isNotBlank()) localizedCatName else ""
@@ -1488,7 +1517,12 @@ fun AccountsScreen(
 
                     DetailRow(
                         label = "Logged Via",
-                        value = if (tx.source == "AUTOMATIC_SMS") "Parsed SMS Notification" else "Manual Entry"
+                        value = when (tx.source) {
+                            "AUTOMATIC_SMS" -> stringResource(R.string.source_logged_sms)
+                            "AUTOMATIC_NOTIFICATION" -> stringResource(R.string.source_logged_app_notification)
+                            "LOAN_SYNC" -> stringResource(R.string.source_logged_loan_sync)
+                            else -> stringResource(R.string.source_logged_manual)
+                        }
                     )
                 }
 
@@ -1799,10 +1833,13 @@ internal fun computeSpentInRange(
     selectedAccountId: String?,
     excludedAccountIds: Set<String>,
     rangeStart: Long,
-    rangeEnd: Long
+    rangeEnd: Long,
+    accountCurrencyMap: Map<String, String> = emptyMap(),
+    targetCurrency: String = "EGP"
 ): Double {
     return transactions.filter { tx ->
         if (tx.is_deleted || tx.amount >= 0) return@filter false
+        if (tx.source == "LOAN_SYNC" || cleanCategoryKey(tx.merchant) == "transfer") return@filter false
         val matchesAccount = if (selectedAccountId == null) {
             !excludedAccountIds.contains(tx.account_id)
         } else {
@@ -1810,7 +1847,10 @@ internal fun computeSpentInRange(
         }
         val matchesTime = tx.timestamp in rangeStart until rangeEnd
         matchesAccount && matchesTime
-    }.sumOf { -it.amount }
+    }.sumOf { tx ->
+        val srcCurr = accountCurrencyMap[tx.account_id] ?: targetCurrency
+        CurrencyConverter.convert(-tx.amount, srcCurr, targetCurrency)
+    }
 }
 
 

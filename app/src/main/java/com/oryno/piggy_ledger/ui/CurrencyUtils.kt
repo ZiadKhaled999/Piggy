@@ -146,3 +146,69 @@ val availableCurrencies = listOf(
 fun getCurrencySymbol(code: String): String {
     return availableCurrencies.find { it.code.equals(code, ignoreCase = true) }?.symbol ?: code
 }
+
+object CurrencyConverter {
+    // Baseline units per 1 USD for offline-safe cross-currency normalization when accounts differ
+    private val unitsPerUsd = mapOf(
+        "USD" to 1.0,
+        "EUR" to 0.92,
+        "GBP" to 0.79,
+        "JPY" to 154.0,
+        "CNY" to 7.24,
+        "CAD" to 1.40,
+        "AUD" to 1.54,
+        "CHF" to 0.88,
+        "INR" to 84.5,
+        "BRL" to 5.8,
+        "RUB" to 98.0,
+        "KRW" to 1395.0,
+        "SGD" to 1.34,
+        "HKD" to 7.78,
+        "NZD" to 1.69,
+        "MXN" to 20.3,
+        "TRY" to 34.6,
+        "ZAR" to 18.1,
+        "SEK" to 10.9,
+        "NOK" to 11.1,
+        "DKK" to 6.89,
+        "PLN" to 4.10,
+        "EGP" to 49.5,
+        "SAR" to 3.75,
+        "AED" to 3.6725,
+        "KWD" to 0.307,
+        "QAR" to 3.64,
+        "BHD" to 0.376,
+        "OMR" to 0.385,
+        "JOD" to 0.709,
+        "IQD" to 1310.0,
+        "LBP" to 89500.0,
+        "MAD" to 9.95,
+        "DZD" to 134.0,
+        "TND" to 3.14,
+        "LYD" to 4.88,
+        "SDG" to 601.0,
+        "ILS" to 3.72,
+        "PKR" to 278.0,
+        "BDT" to 119.5,
+        "IDR" to 15850.0,
+        "MYR" to 4.46,
+        "PHP" to 58.8,
+        "THB" to 34.5,
+        "VND" to 25400.0,
+        "NGN" to 1660.0,
+        "KES" to 129.0,
+        "GHS" to 15.8
+    )
+
+    fun convert(amount: Double, fromCurrency: String?, toCurrency: String?): Double {
+        if (amount == 0.0) return 0.0
+        val from = fromCurrency?.trim()?.uppercase().orEmpty()
+        val to = toCurrency?.trim()?.uppercase().orEmpty()
+        if (from.isBlank() || to.isBlank() || from == to) return amount
+        val fromRate = unitsPerUsd[from] ?: return amount
+        val toRate = unitsPerUsd[to] ?: return amount
+        if (fromRate <= 0.0) return amount
+        return (amount / fromRate) * toRate
+    }
+}
+

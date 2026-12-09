@@ -137,13 +137,12 @@ object SpendingVelocityShareHelper {
         val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val cellRadius = max(2.8f, cellSize * 0.10f)
 
-        val hasBenchmark = data.benchmarkFullTotal > 0.0
+        val hasBenchmark = data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0
         val benchRowsList = IntArray(cols) { col ->
             if (hasBenchmark) {
                 computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
             } else {
-                val pace = (col + 1).toDouble() / cols.toDouble()
-                (pace * rows * 0.88).toInt().coerceIn(1, rows - 2)
+                0
             }
         }
         val activeRowsList = IntArray(cols) { col ->

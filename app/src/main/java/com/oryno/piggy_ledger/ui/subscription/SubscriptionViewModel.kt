@@ -4,13 +4,16 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.oryno.piggy_ledger.data.Account
-import com.oryno.piggy_ledger.data.AccountTransaction
 import com.oryno.piggy_ledger.data.AccountType
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.data.PiggyLedgerRepository
 import com.oryno.piggy_ledger.data.SubscriptionEntity
+import com.oryno.piggy_ledger.data.UserPreferences
 import com.oryno.piggy_ledger.service.DeadlineAndReminderUtils
+import com.oryno.piggy_ledger.service.SubscriptionAutoDebitHelper
 import com.oryno.piggy_ledger.service.SubscriptionNotificationScheduler
+import com.oryno.piggy_ledger.service.SyncWorker
+import com.oryno.piggy_ledger.ui.CurrencyConverter
 import com.oryno.piggy_ledger.ui.buildLogoDevUrl
 import com.oryno.piggy_ledger.widget.HeatmapWidgetProvider
 import com.oryno.piggy_ledger.widget.StreakWidgetProvider
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -65,18 +69,17 @@ data class SubscriptionUiState(
 
 class SubscriptionViewModel(
     private val repository: PiggyLedgerRepository,
-    private val dao: PiggyLedgerDao
+    private val dao: PiggyLedgerDao,
+    private val appContext: Context? = null
 ) : ViewModel() {
+
+    private val appCurrencyFlow = appContext?.let { UserPreferences(it).appCurrency } ?: flowOf("EGP")
 
     init {
         viewModelScope.launch {
-            // Check for overdue auto-debit subscriptions
-            val now = System.currentTimeMillis()
-            val all = dao.getAllSubscriptionsSync()
-            all.filter { it.autoDebit && it.isActive && it.status == "ACTIVE" && it.nextRenewalDate < now }
-                .forEach { sub ->
-                    payNow(sub)
-                }
+            if (appContext != null) {
+                SubscriptionAutoDebitHelper.processDueAutoDebits(appContext, dao)
+            }
         }
     }
 
@@ -121,18 +124,20 @@ class SubscriptionViewModel(
     val uiState: StateFlow<SubscriptionUiState> = combine(
         repository.allSubscriptions,
         repository.allAccounts,
-        _flags
-    ) { subs, accounts, flags ->
+        _flags,
+        appCurrencyFlow
+    ) { subs, accounts, flags, appCurrency ->
         val validSubs = subs.filter { !it.is_deleted }
         val active = validSubs.filter { it.status.equals("ACTIVE", ignoreCase = true) && it.isActive }
         val paused = validSubs.filter { it.status.equals("PAUSED", ignoreCase = true) || (!it.isActive && !it.status.equals("ARCHIVED", ignoreCase = true)) }
         val archived = validSubs.filter { it.status.equals("ARCHIVED", ignoreCase = true) }
 
         val monthlyTotal = active.sumOf { sub ->
+            val converted = CurrencyConverter.convert(sub.amount, sub.currency, appCurrency)
             when (sub.billingCycle.uppercase()) {
-                "YEARLY" -> sub.amount / 12.0
-                "WEEKLY" -> sub.amount * 4.33
-                else -> sub.amount
+                "YEARLY" -> converted / 12.0
+                "WEEKLY" -> converted * 4.33
+                else -> converted
             }
         }
         val yearlyTotal = monthlyTotal * 12.0
@@ -232,8 +237,8 @@ class SubscriptionViewModel(
                 hasFreeTrial = hasFreeTrial,
                 trialDays = trialDays,
                 trialEndsAt = trialEnd,
-                totalPaidCount = if (hasFreeTrial) 0 else 1,
-                totalSpent = if (hasFreeTrial) 0.0 else amount,
+                totalPaidCount = 0,
+                totalSpent = 0.0,
                 reminderEnabled = effectiveReminderEnabled,
                 reminderLeadDays = primaryLead,
                 createdAt = baseTime,
@@ -292,9 +297,12 @@ class SubscriptionViewModel(
                 0L
             }
 
+            val shouldApplyTrialRenewal = effectiveHasTrial &&
+                effectiveTrialDays > 0 &&
+                (!existing.hasFreeTrial || startDateMs != null || (trialDays != null && trialDays != existing.trialDays))
             val nextRenewal = when {
                 endDateMs != null -> endDateMs
-                effectiveHasTrial && effectiveTrialDays > 0 -> effectiveTrialEndsAt
+                shouldApplyTrialRenewal -> effectiveTrialEndsAt
                 startDateMs != null -> calculateNextCycleTimestamp(baseTime, billingCycle)
                 else -> existing.nextRenewalDate
             }
@@ -397,75 +405,62 @@ class SubscriptionViewModel(
             }
 
             val now = System.currentTimeMillis()
-            val expenseAmount = subscription.amount
-
-            // 1. Create real AccountTransaction (expense is negative)
-            val tx = AccountTransaction(
-                account_id = targetAccountId,
-                amount = -expenseAmount,
-                merchant = "${subscription.category}|${subscription.name} (Subscription)",
-                source = "SUBSCRIPTION",
-                timestamp = now
-            )
-            repository.insertAccountTransaction(tx)
-
-            // 2. Deduct real balance from wallet
-            val newBalance = account.current_balance - expenseAmount
-            val newCredit = if (account.type == AccountType.CARD && account.available_credit != null) {
-                account.available_credit - expenseAmount
-            } else {
-                account.available_credit
-            }
-            repository.updateAccount(
-                account.copy(
-                    current_balance = newBalance,
-                    available_credit = newCredit,
-                    isSynced = false,
-                    updatedAt = now
-                )
+            val expenseInSubCurrency = subscription.amount
+            val expenseInAccountCurrency = CurrencyConverter.convert(
+                amount = expenseInSubCurrency,
+                fromCurrency = subscription.currency,
+                toCurrency = account.currency
             )
 
-            // 3. Advance subscription renewal date and update spend stats
-            val nextRenewal = calculateNextCycleTimestamp(
-                if (subscription.nextRenewalDate > now) subscription.nextRenewalDate else now,
-                subscription.billingCycle
+            // 1. Advance subscription renewal date and execute atomic debit + transaction
+            val cycleBase = if (subscription.nextRenewalDate > now) subscription.nextRenewalDate else now
+            val nextRenewal = calculateNextCycleTimestamp(cycleBase, subscription.billingCycle)
+            val paid = dao.executeSubscriptionPayment(
+                subscriptionId = subscription.id,
+                targetAccountId = targetAccountId,
+                cycleRenewalTs = subscription.nextRenewalDate,
+                amountInAccountCurrency = expenseInAccountCurrency,
+                amountInSubCurrency = expenseInSubCurrency,
+                nextRenewalDate = nextRenewal,
+                now = now
             )
 
-            val updatedSub = subscription.copy(
+            val updatedSub = dao.getSubscriptionByIdSync(subscription.id) ?: subscription.copy(
                 accountId = targetAccountId,
                 nextRenewalDate = nextRenewal,
-                hasFreeTrial = false, // Trial ends upon payment
-                totalPaidCount = subscription.totalPaidCount + 1,
-                totalSpent = subscription.totalSpent + expenseAmount,
+                hasFreeTrial = false,
                 updatedAt = now
             )
-            repository.updateSubscription(updatedSub)
 
-            // 4. Reschedule notification for next renewal cycle and update widgets
-            context?.let { ctx ->
-                SubscriptionNotificationScheduler.cancel(ctx, updatedSub.id)
+            // 2. Reschedule notification for next renewal cycle and update widgets + sync
+            val ctx = context ?: appContext
+            ctx?.let { activeCtx ->
+                SubscriptionNotificationScheduler.cancel(activeCtx, updatedSub.id)
                 if (updatedSub.reminderEnabled && updatedSub.isActive && updatedSub.status.equals("ACTIVE", ignoreCase = true)) {
-                    SubscriptionNotificationScheduler.schedule(ctx, updatedSub)
+                    SubscriptionNotificationScheduler.schedule(activeCtx, updatedSub)
                 }
-                SummaryWidgetProvider.triggerUpdate(ctx)
-                StreakWidgetProvider.triggerUpdate(ctx)
-                HeatmapWidgetProvider.triggerUpdate(ctx)
-                com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(ctx)
+                SummaryWidgetProvider.triggerUpdate(activeCtx)
+                StreakWidgetProvider.triggerUpdate(activeCtx)
+                HeatmapWidgetProvider.triggerUpdate(activeCtx)
+                com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(activeCtx)
+                SyncWorker.scheduleOneTime(activeCtx)
             }
-            PostHog.capture(
-                event = "subscription_paid",
-                properties = mapOf(
-                    "subscription_name" to subscription.name,
-                    "amount" to expenseAmount,
-                    "currency" to subscription.currency,
-                    "account_name" to account.name
+            if (paid) {
+                PostHog.capture(
+                    event = "subscription_paid",
+                    properties = mapOf(
+                        "subscription_name" to subscription.name,
+                        "amount" to expenseInSubCurrency,
+                        "currency" to subscription.currency,
+                        "account_name" to account.name
+                    )
                 )
-            )
+            }
 
             _flags.update {
                 it.copy(
                     isSubmitting = false,
-                    paymentSuccessMessage = "${subscription.name}: ${String.format(java.util.Locale.getDefault(), "%,.2f", expenseAmount)} ${subscription.currency}"
+                    paymentSuccessMessage = "${subscription.name}: ${String.format(java.util.Locale.getDefault(), "%,.2f", expenseInSubCurrency)} ${subscription.currency}"
                 )
             }
         }

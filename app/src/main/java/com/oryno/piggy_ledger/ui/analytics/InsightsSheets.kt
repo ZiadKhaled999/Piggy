@@ -547,61 +547,37 @@ fun CategoryLimitEditorSheet(
                 color = InsightsPalette.PrimaryText
             )
 
-            // Horizontal selectable chips for categories
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                editableCategories.take(4).forEach { cat ->
-                    val isSel = cat.key == selectedCat.key
-                    Surface(
-                        onClick = { selectedCat = cat },
-                        shape = CircleShape,
-                        color = if (isSel) InsightsPalette.BarFill else InsightsPalette.BarTrack,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
+            // Selectable chips across ALL editable categories (grouped cleanly into rows of 3)
+            editableCategories.chunked(3).forEach { rowCats ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowCats.forEach { cat ->
+                        val isSel = cat.key == selectedCat.key
+                        Surface(
+                            onClick = { selectedCat = cat },
+                            shape = CircleShape,
+                            color = if (isSel) InsightsPalette.BarFill else InsightsPalette.BarTrack,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(
-                                text = resolveCategoryDisplayName(cat.key),
-                                color = if (isSel) Color.White else InsightsPalette.PrimaryText,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = resolveCategoryDisplayName(cat.key),
+                                    color = if (isSel) Color.White else InsightsPalette.PrimaryText,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                editableCategories.drop(4).take(4).forEach { cat ->
-                    val isSel = cat.key == selectedCat.key
-                    Surface(
-                        onClick = { selectedCat = cat },
-                        shape = CircleShape,
-                        color = if (isSel) InsightsPalette.BarFill else InsightsPalette.BarTrack,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = resolveCategoryDisplayName(cat.key),
-                                color = if (isSel) Color.White else InsightsPalette.PrimaryText,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    repeat(3 - rowCats.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

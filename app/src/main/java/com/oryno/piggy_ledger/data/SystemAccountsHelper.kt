@@ -14,7 +14,8 @@ object SystemAccountsHelper {
         starting_balance = 0.0,
         current_balance = 0.0,
         isSystemAccount = true,
-        exclude_from_all = true
+        exclude_from_all = true,
+        isSynced = true
     )
 
     val SYS_UNCAT_INCOME = Account(
@@ -26,7 +27,8 @@ object SystemAccountsHelper {
         starting_balance = 0.0,
         current_balance = 0.0,
         isSystemAccount = true,
-        exclude_from_all = true
+        exclude_from_all = true,
+        isSynced = true
     )
 
     val SYS_OPENING_BALANCE = Account(
@@ -38,7 +40,8 @@ object SystemAccountsHelper {
         starting_balance = 0.0,
         current_balance = 0.0,
         isSystemAccount = true,
-        exclude_from_all = true
+        exclude_from_all = true,
+        isSynced = true
     )
 
     suspend fun ensureSystemAccountsCreated(dao: PiggyLedgerDao) {

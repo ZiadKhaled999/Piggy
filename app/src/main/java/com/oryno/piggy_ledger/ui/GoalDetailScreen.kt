@@ -129,36 +129,33 @@ fun GoalDetailScreen(
     val establishedDate = remember(goal.createdAt) { dateFormatter.format(Date(goal.createdAt)) }
 
     val now = System.currentTimeMillis()
-    val daysRunning = remember(goal.createdAt) {
-        val diff = now - goal.createdAt
-        TimeUnit.MILLISECONDS.toDays(diff).coerceAtLeast(1)
-    }
-    
+    val daysRunning = TimeUnit.MILLISECONDS.toDays((now - goal.createdAt).coerceAtLeast(0L)).coerceAtLeast(1L)
+
     val avgDaily = savedAmount / daysRunning
     val remaining = (goal.targetAmount - savedAmount).coerceAtLeast(0.0)
-    val estDaysToComplete = if (avgDaily > 0) (remaining / avgDaily).toInt() else null
-    
-    val estCompletionDate = remember(estDaysToComplete) {
-        if (estDaysToComplete != null) {
-            val calendar = Calendar.getInstance()
-            calendar.add(Calendar.DAY_OF_YEAR, estDaysToComplete)
-            dateFormatter.format(calendar.time)
-        } else "N/A"
+    val estDaysToComplete = when {
+        remaining <= 0.0001 -> 0
+        avgDaily > 0.0 -> kotlin.math.ceil(remaining / avgDaily).toInt().coerceAtLeast(1)
+        else -> null
     }
+
+    val estCompletionDate = if (estDaysToComplete != null) {
+        val calendar = Calendar.getInstance()
+        calendar.add(Calendar.DAY_OF_YEAR, estDaysToComplete)
+        dateFormatter.format(calendar.time)
+    } else "N/A"
 
     val shortDateFormatter = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val startDateFormatted = remember(goal.createdAt) { shortDateFormatter.format(Date(goal.createdAt)) }
-    val endDateFormatted = remember(estDaysToComplete, goal.createdAt) {
-        if (estDaysToComplete != null && estDaysToComplete > 0) {
-            val calendar = Calendar.getInstance()
-            calendar.add(Calendar.DAY_OF_YEAR, estDaysToComplete)
-            shortDateFormatter.format(calendar.time)
-        } else {
-            val calendar = Calendar.getInstance()
-            calendar.timeInMillis = goal.createdAt
-            calendar.add(Calendar.DAY_OF_MONTH, 30)
-            shortDateFormatter.format(calendar.time)
-        }
+    val endDateFormatted = if (estDaysToComplete != null && estDaysToComplete > 0) {
+        val calendar = Calendar.getInstance()
+        calendar.add(Calendar.DAY_OF_YEAR, estDaysToComplete)
+        shortDateFormatter.format(calendar.time)
+    } else {
+        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = goal.createdAt
+        calendar.add(Calendar.DAY_OF_MONTH, 30)
+        shortDateFormatter.format(calendar.time)
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }

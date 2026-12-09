@@ -6,6 +6,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -73,6 +74,8 @@ class UserPreferences(private val context: Context) {
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val DISMISSED_OVERDUE_LOAN_ALERTS = stringSetPreferencesKey("dismissed_overdue_loan_alerts")
         val SELECTED_APP_ICON = stringPreferencesKey("selected_app_icon")
+        val MONTHLY_BUDGET = doublePreferencesKey("monthly_budget")
+        val CATEGORY_LIMITS_JSON = stringPreferencesKey("category_limits_json")
 
         fun getSavedAppLanguageSync(context: Context): String? {
             return try {
@@ -288,6 +291,14 @@ class UserPreferences(private val context: Context) {
         prefs[SELECTED_APP_ICON] ?: "wow"
     }
 
+    val monthlyBudget: Flow<Double> = safeData.map { prefs ->
+        prefs[MONTHLY_BUDGET] ?: 10000.0
+    }
+
+    val categoryLimitsJson: Flow<String> = safeData.map { prefs ->
+        prefs[CATEGORY_LIMITS_JSON] ?: "{}"
+    }
+
     suspend fun incrementAiMessagesCount() {
         context.dataStore.edit { prefs ->
             val current = prefs[AI_MESSAGES_COUNT] ?: 0
@@ -475,6 +486,18 @@ class UserPreferences(private val context: Context) {
         syncPreferencesToDb()
         com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
+    }
+
+    suspend fun saveMonthlyBudget(budget: Double) {
+        context.dataStore.edit { prefs ->
+            prefs[MONTHLY_BUDGET] = budget.coerceAtLeast(0.0)
+        }
+    }
+
+    suspend fun saveCategoryLimitsJson(json: String) {
+        context.dataStore.edit { prefs ->
+            prefs[CATEGORY_LIMITS_JSON] = json
+        }
     }
 
     suspend fun syncPreferencesToDb() {

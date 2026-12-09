@@ -267,17 +267,22 @@ fun CreateGoalScreen(
             onClick = { 
                 try {
                     com.posthog.PostHog.capture(event = "button_clicked", properties = mapOf("button_name" to "Create Goal", "screen" to "CreateGoalScreen"))
-                } catch (e: Exception) {}
-                if (goalName.isNotBlank()) {
-                    if (isOpenedBalance) {
+                } catch (_: Exception) {}
+                val trimmedName = goalName.trim()
+                if (trimmedName.isBlank()) {
+                    com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.error_enter_goal_name), Toast.LENGTH_SHORT)
+                    return@Button
+                }
+                if (isOpenedBalance) {
+                    com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_goal_created), Toast.LENGTH_SHORT)
+                    onGoalCreated(trimmedName, 0.0)
+                } else {
+                    val amount = targetAmount.replace(currencySymbol, "").replace("$", "").replace(",", "").trim().toDoubleOrNull()
+                    if (amount != null && amount > 0.0) {
                         com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_goal_created), Toast.LENGTH_SHORT)
-                        onGoalCreated(goalName, 0.0)
+                        onGoalCreated(trimmedName, amount)
                     } else {
-                        val amount = targetAmount.replace(currencySymbol, "").replace("$", "").trim().toDoubleOrNull()
-                        if (amount != null) {
-                            com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_goal_created), Toast.LENGTH_SHORT)
-                            onGoalCreated(goalName, amount)
-                        }
+                        com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
                     }
                 }
             },

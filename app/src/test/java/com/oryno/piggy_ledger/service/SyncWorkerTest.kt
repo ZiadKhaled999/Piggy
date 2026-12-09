@@ -14,8 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
 class SyncWorkerTest {
 
     private lateinit var context: Context
@@ -44,13 +46,11 @@ class SyncWorkerTest {
     fun needsFullResyncFlagWorksCorrectly() = runBlocking {
         // Initially false
         assertFalse(SyncWorker.needsFullResync(context))
-        
-        // Set flag via shared prefs
-        val prefs = context.getSharedPreferences("sync_state", Context.MODE_PRIVATE)
-        prefs.edit().putBoolean("needs_full_resync", true).apply()
-        
+
+        // Flag via companion method
+        SyncWorker.flagFullResync(context)
         assertTrue(SyncWorker.needsFullResync(context))
-        
+
         // Clear flag via static method
         SyncWorker.clearFullResyncFlag(context)
         assertFalse(SyncWorker.needsFullResync(context))
@@ -58,7 +58,7 @@ class SyncWorkerTest {
 
     @Test
     fun scheduleOneTimeUsesUniqueNameConstant() {
-        assertEquals("SyncWork", SyncWorker.UNIQUE_ONE_TIME)
+        assertEquals("piggy-sync", SyncWorker.UNIQUE_ONE_TIME)
     }
 
     @Test

@@ -2,29 +2,225 @@ package com.oryno.piggy_ledger.service
 
 import android.content.Context
 import android.util.Log
+import androidx.room.withTransaction
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.GetTokenOptions
 import com.clerk.api.session.fetchToken
-import com.oryno.piggy_ledger.BuildConfig
-import com.oryno.piggy_ledger.data.*
+import com.oryno.piggy_ledger.data.Account
+import com.oryno.piggy_ledger.data.AccountTransaction
+import com.oryno.piggy_ledger.data.AiChatMessage
+import com.oryno.piggy_ledger.data.AiConversation
+import com.oryno.piggy_ledger.data.ApiClient
+import com.oryno.piggy_ledger.data.ApiSyncResult
+import com.oryno.piggy_ledger.data.AssetEntity
+import com.oryno.piggy_ledger.data.ChangeId
+import com.oryno.piggy_ledger.data.Goal
+import com.oryno.piggy_ledger.data.JournalEntryEntity
+import com.oryno.piggy_ledger.data.Loan
+import com.oryno.piggy_ledger.data.LoanPayment
+import com.oryno.piggy_ledger.data.OnboardingAnswer
+import com.oryno.piggy_ledger.data.PendingTransaction
+import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
+import com.oryno.piggy_ledger.data.PostingEntity
+import com.oryno.piggy_ledger.data.PullResponse
+import com.oryno.piggy_ledger.data.PushRequest
+import com.oryno.piggy_ledger.data.PushResponse
+import com.oryno.piggy_ledger.data.StreakDateEntity
+import com.oryno.piggy_ledger.data.StreakManager
+import com.oryno.piggy_ledger.data.SubscriptionEntity
+import com.oryno.piggy_ledger.data.SyncChange
+import com.oryno.piggy_ledger.data.SyncCheckpointStore
+import com.oryno.piggy_ledger.data.SyncDiagnosticsSnapshot
+import com.oryno.piggy_ledger.data.SyncRunStatus
+import com.oryno.piggy_ledger.data.SystemAccountsHelper
+import com.oryno.piggy_ledger.data.Transaction
+import com.oryno.piggy_ledger.data.UserPreferences
+import com.oryno.piggy_ledger.data.UserPreferencesEntity
+import com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider
+import com.oryno.piggy_ledger.widget.HeatmapWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import java.security.MessageDigest
+import java.util.UUID
 
-class SyncManager(private val context: Context) {
+interface SyncTransport {
+    suspend fun push(authHeader: String, request: PushRequest): ApiSyncResult<PushResponse>
+    suspend fun pull(authHeader: String, since: Long, limit: Int): ApiSyncResult<PullResponse>
+}
 
-    companion object {
-        private val syncMutex = Mutex()
-        private const val BATCH_SIZE = 500
+object KtorSyncTransport : SyncTransport {
+    override suspend fun push(authHeader: String, request: PushRequest): ApiSyncResult<PushResponse> =
+        ApiClient.pushDetailed(authHeader, request)
+
+    override suspend fun pull(authHeader: String, since: Long, limit: Int): ApiSyncResult<PullResponse> =
+        ApiClient.pullDetailed(authHeader, since, limit)
+}
+
+interface SyncAuthProvider {
+    fun currentUserId(): String?
+    suspend fun fetchAuthHeader(forceRefresh: Boolean = false): String?
+}
+
+object ClerkSyncAuthProvider : SyncAuthProvider {
+    override fun currentUserId(): String? = try {
+        Clerk.userFlow.value?.id
+    } catch (_: Throwable) {
+        null
     }
 
-    private val dao = PiggyLedgerDatabase.getInstance(context).piggyLedgerDao()
-    private val checkpointStore = SyncCheckpointStore(context)
+    override suspend fun fetchAuthHeader(forceRefresh: Boolean): String? {
+        return try {
+            val session = Clerk.sessionFlow.value ?: return null
+            val opts = if (forceRefresh) GetTokenOptions(skipCache = true) else GetTokenOptions()
+            val result = session.fetchToken(opts)
+            if (result is ClerkResult.Success && !result.value.jwt.isNullOrEmpty()) {
+                "Bearer ${result.value.jwt}"
+            } else {
+                null
+            }
+        } catch (t: Throwable) {
+            Log.w("SyncManager", "fetchAuthHeader(forceRefresh=$forceRefresh) failed", t)
+            null
+        }
+    }
+}
+
+data class SyncExecutionResult(
+    val ok: Boolean,
+    val status: SyncRunStatus,
+    val isTransientFailure: Boolean = false,
+    val errorMessage: String? = null,
+    val pushedAccepted: Int = 0,
+    val conflictsApplied: Int = 0,
+    val rejectedCount: Int = 0,
+    val quarantinedOrphans: Int = 0,
+    val pulledApplied: Int = 0
+)
+
+class SyncManager(
+    private val context: Context,
+    private val database: PiggyLedgerDatabase = PiggyLedgerDatabase.getInstance(context),
+    private val transport: SyncTransport = KtorSyncTransport,
+    private val authProvider: SyncAuthProvider = ClerkSyncAuthProvider,
+    private val checkpointStore: SyncCheckpointStore = SyncCheckpointStore(context),
+    private val applyUserPreferencesToStore: suspend (UserPreferencesEntity) -> Unit = { entity ->
+        UserPreferences(context).applyFromEntity(entity)
+    },
+    private val rebuildStreaksInPrefs: (Set<String>) -> Unit = { activeDates ->
+        StreakManager.rebuildFromRoom(context, activeDates)
+    },
+    private val refreshWidgets: () -> Unit = {
+        try {
+            HeatmapWidgetProvider.triggerUpdate(context)
+            FinancialRingsWidgetProvider.triggerUpdate(context)
+        } catch (_: Exception) {
+        }
+    },
+    private val manageResyncPrefs: Boolean = true
+) {
+
+    companion object {
+        private const val TAG = "PiggySync"
+        private val syncMutex = Mutex()
+        internal const val BATCH_SIZE = 500
+        internal const val MAX_BATCH_BYTES = 4_500_000 // ~4.5 MB safety margin under 5 MB limit
+        private const val MAX_PUSH_ROUNDS = 50
+        private const val MAX_PULL_ROUNDS = 200
+
+        private val SYSTEM_TEMPLATE_IDS = setOf(
+            SystemAccountsHelper.SYS_UNCAT_EXPENSE_ID,
+            SystemAccountsHelper.SYS_UNCAT_INCOME_ID,
+            SystemAccountsHelper.SYS_OPENING_BALANCE_ID
+        )
+
+        val PARENT_BEFORE_CHILD_TABLES = listOf(
+            "onboarding_answers",
+            "user_preferences",
+            "streak_dates",
+            "goals",
+            "accounts",
+            "loans",
+            "assets",
+            "subscriptions",
+            "journal_entries",
+            "transactions",
+            "loan_payments",
+            "account_transactions",
+            "pending_transactions",
+            "postings",
+            "ai_conversations",
+            "ai_chat_messages"
+        )
+
+        private val _diagnosticsFlow = MutableStateFlow(SyncDiagnosticsSnapshot())
+        val diagnosticsFlow: StateFlow<SyncDiagnosticsSnapshot> = _diagnosticsFlow.asStateFlow()
+
+        fun initializeDiagnostics(context: Context) {
+            val loaded = SyncCheckpointStore(context).loadDiagnostics()
+            _diagnosticsFlow.value = loaded.copy(
+                needsFullResync = SyncWorker.needsFullResync(context)
+            )
+        }
+
+        suspend fun refreshPendingDiagnostics(context: Context) {
+            withContext(Dispatchers.IO) {
+                try {
+                    val dao = PiggyLedgerDatabase.getInstance(context).piggyLedgerDao()
+                    val store = SyncCheckpointStore(context)
+                    val userId = ClerkSyncAuthProvider.currentUserId()
+                    val current = if (_diagnosticsFlow.value.lastRunId.isBlank() && _diagnosticsFlow.value.lastRunAtMillis == 0L) {
+                        store.loadDiagnostics()
+                    } else {
+                        _diagnosticsFlow.value
+                    }
+                    val counts = dao.getUnsyncedCountByTable()
+                    val updated = current.copy(
+                        deviceId = store.getDeviceId(),
+                        checkpoint = if (!userId.isNullOrBlank()) store.get(userId) else 0L,
+                        userIdHash = userId?.let { hashUserId(it) } ?: current.userIdHash,
+                        pendingUnsyncedCount = counts.values.sum(),
+                        perTablePending = counts,
+                        needsFullResync = SyncWorker.needsFullResync(context)
+                    )
+                    _diagnosticsFlow.value = updated
+                    store.saveDiagnostics(updated)
+                } catch (e: Exception) {
+                    Log.w(TAG, "refreshPendingDiagnostics failed", e)
+                }
+            }
+        }
+
+        fun updateDiagnosticsOnLogout(context: Context) {
+            val store = SyncCheckpointStore(context)
+            val reset = SyncDiagnosticsSnapshot(
+                status = SyncRunStatus.SIGNED_OUT,
+                deviceId = store.getDeviceId()
+            )
+            _diagnosticsFlow.value = reset
+            store.saveDiagnostics(reset)
+        }
+
+        internal fun hashUserId(userId: String): String {
+            return try {
+                val digest = MessageDigest.getInstance("SHA-256").digest(userId.toByteArray())
+                digest.take(6).joinToString("") { "%02x".format(it) }
+            } catch (_: Exception) {
+                userId.take(6)
+            }
+        }
+    }
+
+    private val dao = database.piggyLedgerDao()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -32,81 +228,596 @@ class SyncManager(private val context: Context) {
         explicitNulls = false
     }
 
-    suspend fun syncAll(): Boolean = syncAll(null)
+    suspend fun syncAll(): Boolean = syncAllDetailed(null, forceFullResync = false).ok
 
     suspend fun syncAll(prefetchedAuthHeader: String?): Boolean =
-        syncMutex.withLock {
-            withContext(Dispatchers.IO) {
-                val user = Clerk.userFlow.value ?: return@withContext false
-                val auth = prefetchedAuthHeader ?: getAuthHeader() ?: return@withContext false
-                val userId = user.id
+        syncAllDetailed(prefetchedAuthHeader, forceFullResync = false).ok
 
-                try {
-                    dao.assignUserIdToUnownedOnboardingAnswers(userId)
-                    val startCheckpoint = checkpointStore.get(userId)
-                    val isFirstSync = startCheckpoint == 0L
+    suspend fun forceFullResync(prefetchedAuthHeader: String? = null): SyncExecutionResult =
+        syncAllDetailed(prefetchedAuthHeader, forceFullResync = true)
 
-                    while (true) {
-                        val batch = collectUnsynced(BATCH_SIZE)
-                        if (batch.isEmpty()) break
+    suspend fun syncAllDetailed(
+        prefetchedAuthHeader: String? = null,
+        forceFullResync: Boolean = false
+    ): SyncExecutionResult = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val startMs = System.currentTimeMillis()
+            val runId = UUID.randomUUID().toString().take(8)
+            val deviceId = checkpointStore.getDeviceId()
+            val userId = authProvider.currentUserId()
 
-                        val resp = ApiClient.push(auth, PushRequest(batch))
-                            ?: return@withContext false
+            if (userId.isNullOrBlank()) {
+                val res = SyncExecutionResult(
+                    ok = false,
+                    status = SyncRunStatus.SIGNED_OUT,
+                    isTransientFailure = false,
+                    errorMessage = "Not signed in"
+                )
+                publishDiagnostics(
+                    runId = runId,
+                    userId = null,
+                    deviceId = deviceId,
+                    startMs = startMs,
+                    result = res,
+                    isSyncing = false
+                )
+                return@withContext res
+            }
 
-                        markAccepted(resp.accepted + resp.skipped)
-                        applyConflicts(resp.conflicts)
+            val resolvedAuth = prefetchedAuthHeader?.takeIf { it.isNotBlank() }
+                ?: authProvider.fetchAuthHeader(forceRefresh = false)?.takeIf { it.isNotBlank() }
+                ?: authProvider.fetchAuthHeader(forceRefresh = true)?.takeIf { it.isNotBlank() }
+            if (resolvedAuth == null) {
+                val res = SyncExecutionResult(
+                    ok = false,
+                    status = SyncRunStatus.AUTH_ERROR,
+                    isTransientFailure = false,
+                    errorMessage = "Missing valid authentication token"
+                )
+                publishDiagnostics(
+                    runId = runId,
+                    userId = userId,
+                    deviceId = deviceId,
+                    startMs = startMs,
+                    result = res,
+                    isSyncing = false
+                )
+                return@withContext res
+            }
+            var currentAuth: String = resolvedAuth
 
-                        if (batch.size < BATCH_SIZE) break
+            publishSyncingState(runId, userId, deviceId)
+
+            var pushedAccepted = 0
+            var conflictsApplied = 0
+            var rejectedCount = 0
+            var quarantinedOrphans = 0
+            var pulledApplied = 0
+
+            try {
+                // Ensure any rows written offline/pre-login belong to the active user
+                dao.assignUserIdToAllUnownedRows(userId)
+
+                // FR-7: Quarantine orphaned child rows before pushing
+                quarantinedOrphans = quarantineOrphans()
+
+                val wantsFullResync = forceFullResync ||
+                    (manageResyncPrefs && SyncWorker.needsFullResync(context))
+
+                // FR-10: Always push pending local changes BEFORE clearing local synced rows
+                val pushOutcome = pushAllPending(
+                    initialAuth = currentAuth,
+                    deviceId = deviceId
+                )
+                currentAuth = pushOutcome.latestAuth
+                pushedAccepted += pushOutcome.acceptedCount
+                conflictsApplied += pushOutcome.conflictsCount
+                rejectedCount += pushOutcome.rejectedCount
+
+                if (!pushOutcome.ok) {
+                    val res = SyncExecutionResult(
+                        ok = false,
+                        status = pushOutcome.status,
+                        isTransientFailure = pushOutcome.isTransient,
+                        errorMessage = pushOutcome.errorMessage,
+                        pushedAccepted = pushedAccepted,
+                        conflictsApplied = conflictsApplied,
+                        rejectedCount = rejectedCount,
+                        quarantinedOrphans = quarantinedOrphans,
+                        pulledApplied = 0
+                    )
+                    publishDiagnostics(runId, userId, deviceId, startMs, res, isSyncing = false)
+                    return@withContext res
+                }
+
+                var shouldPerformReset = wantsFullResync
+                var didFullResync = false
+                if (shouldPerformReset) {
+                    prepareFullResync(userId)
+                    didFullResync = true
+                    shouldPerformReset = false
+                }
+
+                // FR-2 & FR-10: Pull loop
+                var pullRounds = 0
+                while (pullRounds < MAX_PULL_ROUNDS) {
+                    pullRounds++
+                    val sinceCheckpoint = checkpointStore.get(userId)
+                    val isFirstSync = sinceCheckpoint == 0L
+
+                    val pullRes = executePullWithAuthRetry(currentAuth, sinceCheckpoint, BATCH_SIZE)
+                    currentAuth = pullRes.second
+                    when (val result = pullRes.first) {
+                        is ApiSyncResult.Success -> {
+                            val pull = result.data
+                            if (pull.resetRequired && !didFullResync) {
+                                Log.w(TAG, "[$runId] Server requested resetRequired=true; executing FR-10 full resync")
+                                didFullResync = true
+                                // Safety: push any newly created unsynced rows first, abort if push fails
+                                val preResetPush = pushAllPending(currentAuth, deviceId)
+                                currentAuth = preResetPush.latestAuth
+                                pushedAccepted += preResetPush.acceptedCount
+                                conflictsApplied += preResetPush.conflictsCount
+                                rejectedCount += preResetPush.rejectedCount
+                                if (!preResetPush.ok) {
+                                    val res = SyncExecutionResult(
+                                        ok = false,
+                                        status = preResetPush.status,
+                                        isTransientFailure = preResetPush.isTransient,
+                                        errorMessage = preResetPush.errorMessage,
+                                        pushedAccepted = pushedAccepted,
+                                        conflictsApplied = conflictsApplied,
+                                        rejectedCount = rejectedCount,
+                                        quarantinedOrphans = quarantinedOrphans,
+                                        pulledApplied = pulledApplied
+                                    )
+                                    publishDiagnostics(runId, userId, deviceId, startMs, res, isSyncing = false)
+                                    return@withContext res
+                                }
+                                prepareFullResync(userId)
+                                continue
+                            }
+
+                            var prefsToApply: UserPreferencesEntity? = null
+                            var rebuiltStreakDates: Set<String>? = null
+
+                            database.withTransaction {
+                                val applySummary = applyRemote(pull.changes, isFirstSync)
+                                prefsToApply = applySummary.userPrefsApplied
+                                rebuiltStreakDates = applySummary.streakDatesActive
+                                // FR-2: Save checkpoint ONLY after batch applies cleanly in Room transaction
+                                checkpointStore.put(userId, pull.checkpoint)
+                            }
+
+                            prefsToApply?.let {
+                                try {
+                                    applyUserPreferencesToStore(it)
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "[$runId] applyUserPreferencesToStore failed", e)
+                                }
+                            }
+                            rebuiltStreakDates?.let {
+                                try {
+                                    rebuildStreaksInPrefs(it)
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "[$runId] rebuildStreaksInPrefs failed", e)
+                                }
+                            }
+
+                            pulledApplied += pull.changes.size
+                            if (!pull.hasMore) break
+                        }
+                        is ApiSyncResult.HttpError -> {
+                            val status = when {
+                                result.code == 401 || result.code == 403 -> SyncRunStatus.AUTH_ERROR
+                                result.isTransient -> SyncRunStatus.TRANSIENT_ERROR
+                                else -> SyncRunStatus.PERMANENT_ERROR
+                            }
+                            val res = SyncExecutionResult(
+                                ok = false,
+                                status = status,
+                                isTransientFailure = result.isTransient,
+                                errorMessage = result.message,
+                                pushedAccepted = pushedAccepted,
+                                conflictsApplied = conflictsApplied,
+                                rejectedCount = rejectedCount,
+                                quarantinedOrphans = quarantinedOrphans,
+                                pulledApplied = pulledApplied
+                            )
+                            publishDiagnostics(runId, userId, deviceId, startMs, res, isSyncing = false)
+                            return@withContext res
+                        }
+                        is ApiSyncResult.NetworkError -> {
+                            val res = SyncExecutionResult(
+                                ok = false,
+                                status = SyncRunStatus.TRANSIENT_ERROR,
+                                isTransientFailure = true,
+                                errorMessage = result.message,
+                                pushedAccepted = pushedAccepted,
+                                conflictsApplied = conflictsApplied,
+                                rejectedCount = rejectedCount,
+                                quarantinedOrphans = quarantinedOrphans,
+                                pulledApplied = pulledApplied
+                            )
+                            publishDiagnostics(runId, userId, deviceId, startMs, res, isSyncing = false)
+                            return@withContext res
+                        }
+                    }
+                }
+
+                if (manageResyncPrefs) {
+                    SyncWorker.clearFullResyncFlag(context)
+                }
+                if (pushedAccepted > 0 || conflictsApplied > 0 || pulledApplied > 0) {
+                    refreshWidgets()
+                }
+
+                val res = SyncExecutionResult(
+                    ok = true,
+                    status = SyncRunStatus.SUCCESS,
+                    isTransientFailure = false,
+                    errorMessage = null,
+                    pushedAccepted = pushedAccepted,
+                    conflictsApplied = conflictsApplied,
+                    rejectedCount = rejectedCount,
+                    quarantinedOrphans = quarantinedOrphans,
+                    pulledApplied = pulledApplied
+                )
+                publishDiagnostics(runId, userId, deviceId, startMs, res, isSyncing = false)
+                Log.i(
+                    TAG,
+                    "[$runId] Sync complete user=${hashUserId(userId)} pushed=$pushedAccepted " +
+                        "conflicts=$conflictsApplied rejected=$rejectedCount quarantined=$quarantinedOrphans " +
+                        "pulled=$pulledApplied ck=${checkpointStore.get(userId)} dur=${System.currentTimeMillis() - startMs}ms"
+                )
+                res
+            } catch (e: Exception) {
+                Log.w(TAG, "[$runId] Sync threw exception: ${e.message}", e)
+                val transient = e is java.io.IOException ||
+                    e is java.net.SocketTimeoutException ||
+                    e is java.net.UnknownHostException
+                val res = SyncExecutionResult(
+                    ok = false,
+                    status = SyncRunStatus.TRANSIENT_ERROR,
+                    isTransientFailure = transient || true,
+                    errorMessage = e.message ?: "Unexpected sync failure",
+                    pushedAccepted = pushedAccepted,
+                    conflictsApplied = conflictsApplied,
+                    rejectedCount = rejectedCount,
+                    quarantinedOrphans = quarantinedOrphans,
+                    pulledApplied = pulledApplied
+                )
+                publishDiagnostics(runId, userId, deviceId, startMs, res, isSyncing = false)
+                res
+            }
+        }
+    }
+
+    private data class PushLoopOutcome(
+        val ok: Boolean,
+        val latestAuth: String,
+        val status: SyncRunStatus = SyncRunStatus.SUCCESS,
+        val isTransient: Boolean = false,
+        val errorMessage: String? = null,
+        val acceptedCount: Int = 0,
+        val conflictsCount: Int = 0,
+        val rejectedCount: Int = 0
+    )
+
+    private suspend fun pushAllPending(
+        initialAuth: String,
+        deviceId: String
+    ): PushLoopOutcome {
+        var currentAuth = initialAuth
+        var acceptedTotal = 0
+        var conflictsTotal = 0
+        var rejectedTotal = 0
+        var maxItemsPerBatch = BATCH_SIZE
+        var round = 0
+
+        while (round < MAX_PUSH_ROUNDS) {
+            round++
+            val batch = collectUnsyncedChunk(maxItemsPerBatch, MAX_BATCH_BYTES)
+            if (batch.isEmpty()) {
+                return PushLoopOutcome(
+                    ok = true,
+                    latestAuth = currentAuth,
+                    acceptedCount = acceptedTotal,
+                    conflictsCount = conflictsTotal,
+                    rejectedCount = rejectedTotal
+                )
+            }
+
+            val req = PushRequest(deviceId = deviceId, changes = batch)
+            val (result, updatedAuth) = executePushWithAuthRetry(currentAuth, req)
+            currentAuth = updatedAuth
+
+            when (result) {
+                is ApiSyncResult.Success -> {
+                    val resp = result.data
+                    val acceptedList = resp.accepted + resp.skipped
+                    val rejectedList = resp.rejected.map { ChangeId(it.table, it.id) }
+
+                    var conflictPrefs: UserPreferencesEntity? = null
+                    var conflictStreaks: Set<String>? = null
+
+                    database.withTransaction {
+                        if (acceptedList.isNotEmpty()) {
+                            markAccepted(acceptedList)
+                        }
+                        if (rejectedList.isNotEmpty()) {
+                            Log.w(TAG, "Push rejected ${rejectedList.size} rows: ${resp.rejected.take(5)}")
+                            markAccepted(rejectedList)
+                        }
+                        if (resp.conflicts.isNotEmpty()) {
+                            val summary = applyConflicts(resp.conflicts)
+                            conflictPrefs = summary.userPrefsApplied
+                            conflictStreaks = summary.streakDatesActive
+                        }
                     }
 
-                    var checkpoint = startCheckpoint
-                    do {
-                        val pull = ApiClient.pull(auth, checkpoint, BATCH_SIZE)
-                            ?: return@withContext false
-                        applyRemote(pull.changes, isFirstSync)
-                        checkpoint = pull.checkpoint
-                        checkpointStore.put(userId, checkpoint)
-                    } while (pull.hasMore)
+                    conflictPrefs?.let {
+                        try {
+                            applyUserPreferencesToStore(it)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    conflictStreaks?.let {
+                        try {
+                            rebuildStreaksInPrefs(it)
+                        } catch (_: Exception) {
+                        }
+                    }
 
-                    SyncWorker.clearFullResyncFlag(context)
-                    true
-                } catch (e: Exception) {
-                    Log.w("SyncManager", "sync failed: ${e.message}", e)
-                    false
+                    acceptedTotal += acceptedList.size
+                    conflictsTotal += resp.conflicts.size
+                    rejectedTotal += rejectedList.size
+
+                    val progress = acceptedList.size + rejectedList.size + resp.conflicts.size
+                    if (progress == 0) {
+                        Log.w(TAG, "Push made 0 progress for ${batch.size} items; stopping push loop")
+                        return PushLoopOutcome(
+                            ok = false,
+                            latestAuth = currentAuth,
+                            status = SyncRunStatus.PERMANENT_ERROR,
+                            isTransient = false,
+                            errorMessage = "Server returned empty progress for ${batch.size} changes",
+                            acceptedCount = acceptedTotal,
+                            conflictsCount = conflictsTotal,
+                            rejectedCount = rejectedTotal
+                        )
+                    }
+                }
+                is ApiSyncResult.HttpError -> {
+                    if (result.code == 413 && batch.size > 1) {
+                        maxItemsPerBatch = (batch.size / 2).coerceAtLeast(1)
+                        Log.w(TAG, "HTTP 413 payload too large, halving batch limit to $maxItemsPerBatch")
+                        continue
+                    }
+                    val status = when {
+                        result.code == 401 || result.code == 403 -> SyncRunStatus.AUTH_ERROR
+                        result.isTransient -> SyncRunStatus.TRANSIENT_ERROR
+                        else -> SyncRunStatus.PERMANENT_ERROR
+                    }
+                    return PushLoopOutcome(
+                        ok = false,
+                        latestAuth = currentAuth,
+                        status = status,
+                        isTransient = result.isTransient,
+                        errorMessage = result.message,
+                        acceptedCount = acceptedTotal,
+                        conflictsCount = conflictsTotal,
+                        rejectedCount = rejectedTotal
+                    )
+                }
+                is ApiSyncResult.NetworkError -> {
+                    return PushLoopOutcome(
+                        ok = false,
+                        latestAuth = currentAuth,
+                        status = SyncRunStatus.TRANSIENT_ERROR,
+                        isTransient = true,
+                        errorMessage = result.message,
+                        acceptedCount = acceptedTotal,
+                        conflictsCount = conflictsTotal,
+                        rejectedCount = rejectedTotal
+                    )
                 }
             }
         }
 
-    private suspend fun collectUnsynced(limit: Int): List<SyncChange> {
-        val out = ArrayList<SyncChange>(limit)
+        return PushLoopOutcome(
+            ok = false,
+            latestAuth = currentAuth,
+            status = SyncRunStatus.TRANSIENT_ERROR,
+            isTransient = true,
+            errorMessage = "Exceeded max push rounds ($MAX_PUSH_ROUNDS)",
+            acceptedCount = acceptedTotal,
+            conflictsCount = conflictsTotal,
+            rejectedCount = rejectedTotal
+        )
+    }
 
-        fun <T> add(table: String, items: List<T>, ser: KSerializer<T>) {
-            if (out.size >= limit) return
-            val take = (limit - out.size).coerceAtMost(items.size)
-            items.take(take).forEach { item ->
-                out += SyncChange(
-                    table = table,
-                    data = json.encodeToJsonElement(ser, item) as JsonObject
-                )
+    private suspend fun executePushWithAuthRetry(
+        authHeader: String,
+        request: PushRequest
+    ): Pair<ApiSyncResult<PushResponse>, String> {
+        val first = transport.push(authHeader, request)
+        if (first is ApiSyncResult.HttpError && first.code == 401) {
+            val refreshed = authProvider.fetchAuthHeader(forceRefresh = true)
+            if (!refreshed.isNullOrBlank()) {
+                return transport.push(refreshed, request) to refreshed
             }
         }
+        return first to authHeader
+    }
 
-        add("onboarding_answers", dao.getUnsyncedOnboardingAnswers(), OnboardingAnswer.serializer())
-        add("user_preferences", dao.getUnsyncedUserPreferences(), UserPreferencesEntity.serializer())
-        add("streak_dates", dao.getUnsyncedStreakDates(), StreakDateEntity.serializer())
-        add("goals", dao.getUnsyncedGoals(), Goal.serializer())
-        add("accounts", dao.getUnsyncedAccounts(), Account.serializer())
-        add("loans", dao.getUnsyncedLoans(), Loan.serializer())
-        add("assets", dao.getUnsyncedAssets(), AssetEntity.serializer())
-        add("subscriptions", dao.getUnsyncedSubscriptions(), SubscriptionEntity.serializer())
-        add("journal_entries", dao.getUnsyncedJournalEntries(), JournalEntryEntity.serializer())
-        add("postings", dao.getUnsyncedPostings(), PostingEntity.serializer())
-        add("transactions", dao.getUnsyncedTransactions(), Transaction.serializer())
-        add("loan_payments", dao.getUnsyncedLoanPayments(), LoanPayment.serializer())
-        add("account_transactions", dao.getUnsyncedAccountTransactions(), AccountTransaction.serializer())
-        add("pending_transactions", dao.getUnsyncedPendingTransactions(), PendingTransaction.serializer())
-        add("ai_conversations", dao.getUnsyncedAiConversations(), AiConversation.serializer())
-        add("ai_chat_messages", dao.getUnsyncedAiChatMessages(), AiChatMessage.serializer())
+    private suspend fun executePullWithAuthRetry(
+        authHeader: String,
+        since: Long,
+        limit: Int
+    ): Pair<ApiSyncResult<PullResponse>, String> {
+        val first = transport.pull(authHeader, since, limit)
+        if (first is ApiSyncResult.HttpError && first.code == 401) {
+            val refreshed = authProvider.fetchAuthHeader(forceRefresh = true)
+            if (!refreshed.isNullOrBlank()) {
+                return transport.pull(refreshed, since, limit) to refreshed
+            }
+        }
+        return first to authHeader
+    }
+
+    private suspend fun prepareFullResync(userId: String) {
+        database.withTransaction {
+            dao.deleteSyncedRowsForFullResync()
+            checkpointStore.put(userId, 0L)
+        }
+        val remainingStreaks = dao.getAllStreakDatesSync()
+            .filter { !it.is_deleted }
+            .map { it.dateStr }
+            .toSet()
+        try {
+            rebuildStreaksInPrefs(remainingStreaks)
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * FR-7: Quarantine child rows whose parent is missing locally (or tombstoned for non-deleted children)
+     * so broken local references never cause endless server FK rejections.
+     */
+    internal suspend fun quarantineOrphans(): Int {
+        var count = 0
+        database.withTransaction {
+            val goalsById = dao.getAllGoalsSync().associateBy { it.id }
+            val loansById = dao.getAllLoansSync().associateBy { it.id }
+            val accountsById = dao.getAllAccountsSync().associateBy { it.id }
+            val convsById = dao.getAllAiConversationsSync().associateBy { it.id }
+            val journalsById = dao.getAllJournalEntriesSync().associateBy { it.id }
+
+            val orphanTxIds = dao.getUnsyncedTransactions()
+                .filter { tx ->
+                    val parent = goalsById[tx.goalId]
+                    parent == null || (!tx.is_deleted && parent.is_deleted)
+                }
+                .map { it.id }
+                .toSet()
+            if (orphanTxIds.isNotEmpty()) {
+                Log.w(TAG, "Quarantining ${orphanTxIds.size} orphan transactions")
+                dao.markTransactionsSynced(orphanTxIds)
+                count += orphanTxIds.size
+            }
+
+            val orphanLoanPaymentIds = dao.getUnsyncedLoanPayments()
+                .filter { lp ->
+                    val parent = loansById[lp.loanId]
+                    parent == null || (!lp.is_deleted && parent.is_deleted)
+                }
+                .map { it.id }
+                .toSet()
+            if (orphanLoanPaymentIds.isNotEmpty()) {
+                Log.w(TAG, "Quarantining ${orphanLoanPaymentIds.size} orphan loan_payments")
+                dao.markLoanPaymentsSynced(orphanLoanPaymentIds)
+                count += orphanLoanPaymentIds.size
+            }
+
+            val orphanAcctTxIds = dao.getUnsyncedAccountTransactions()
+                .filter { at ->
+                    val parent = accountsById[at.account_id]
+                    parent == null || (!at.is_deleted && parent.is_deleted)
+                }
+                .map { it.id }
+                .toSet()
+            if (orphanAcctTxIds.isNotEmpty()) {
+                Log.w(TAG, "Quarantining ${orphanAcctTxIds.size} orphan account_transactions")
+                dao.markAccountTransactionsSynced(orphanAcctTxIds)
+                count += orphanAcctTxIds.size
+            }
+
+            val orphanPostingIds = dao.getUnsyncedPostings()
+                .filter { p ->
+                    val parent = journalsById[p.journalEntryId]
+                    parent == null || (!p.is_deleted && parent.is_deleted)
+                }
+                .map { it.id }
+                .toSet()
+            if (orphanPostingIds.isNotEmpty()) {
+                Log.w(TAG, "Quarantining ${orphanPostingIds.size} orphan postings")
+                dao.markPostingsSynced(orphanPostingIds)
+                count += orphanPostingIds.size
+            }
+
+            val orphanMessageIds = dao.getUnsyncedAiChatMessages()
+                .filter { msg ->
+                    val parent = convsById[msg.conversationId]
+                    parent == null || (!msg.is_deleted && parent.is_deleted)
+                }
+                .map { it.id }
+                .toSet()
+            if (orphanMessageIds.isNotEmpty()) {
+                Log.w(TAG, "Quarantining ${orphanMessageIds.size} orphan ai_chat_messages")
+                dao.markAiChatMessagesSynced(orphanMessageIds)
+                count += orphanMessageIds.size
+            }
+        }
+        return count
+    }
+
+    /**
+     * FR-1 & FR-8: Collect unsynced rows strictly in parent-before-child order,
+     * capped by both [maxItems] (default 500) and [maxBytes] (under 5 MB).
+     */
+    private suspend fun collectUnsyncedChunk(maxItems: Int, maxBytes: Int): List<SyncChange> {
+        val out = ArrayList<SyncChange>(maxItems.coerceAtMost(BATCH_SIZE))
+        var runningBytes = 128 // envelope overhead
+
+        fun <T> appendTable(
+            table: String,
+            items: List<T>,
+            ser: KSerializer<T>,
+            idOf: (T) -> String,
+            updatedAtOf: (T) -> Long,
+            deletedOf: (T) -> Boolean
+        ): Boolean {
+            for (item in items) {
+                if (out.size >= maxItems) return false
+                val obj = json.encodeToJsonElement(ser, item) as JsonObject
+                val deleted = deletedOf(item)
+                val ts = updatedAtOf(item).let { if (it > 0L) it else System.currentTimeMillis() }
+                val change = SyncChange(
+                    table = table,
+                    id = idOf(item),
+                    op = if (deleted) "delete" else "upsert",
+                    updatedAt = ts,
+                    deleted = deleted,
+                    data = obj
+                )
+                val approxBytes = json.encodeToString(SyncChange.serializer(), change).toByteArray().size + 2
+                if (out.isNotEmpty() && runningBytes + approxBytes > maxBytes) {
+                    return false
+                }
+                out += change
+                runningBytes += approxBytes
+            }
+            return true
+        }
+
+        // Strict FR-8 Parent-Before-Child Order across all 16 synced tables
+        if (!appendTable("onboarding_answers", dao.getUnsyncedOnboardingAnswers(), OnboardingAnswer.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("user_preferences", dao.getUnsyncedUserPreferences().filter { it.userId != "local_user" }, UserPreferencesEntity.serializer(), { it.userId }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("streak_dates", dao.getUnsyncedStreakDates(), StreakDateEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("goals", dao.getUnsyncedGoals(), Goal.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("accounts", dao.getUnsyncedAccounts().filterNot { it.isSystemAccount && it.id in SYSTEM_TEMPLATE_IDS }, Account.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("loans", dao.getUnsyncedLoans(), Loan.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("assets", dao.getUnsyncedAssets(), AssetEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("subscriptions", dao.getUnsyncedSubscriptions(), SubscriptionEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("journal_entries", dao.getUnsyncedJournalEntries(), JournalEntryEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("transactions", dao.getUnsyncedTransactions(), Transaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("loan_payments", dao.getUnsyncedLoanPayments(), LoanPayment.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("account_transactions", dao.getUnsyncedAccountTransactions(), AccountTransaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("pending_transactions", dao.getUnsyncedPendingTransactions(), PendingTransaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("postings", dao.getUnsyncedPostings(), PostingEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        if (!appendTable("ai_conversations", dao.getUnsyncedAiConversations(), AiConversation.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return out
+        appendTable("ai_chat_messages", dao.getUnsyncedAiChatMessages(), AiChatMessage.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })
 
         return out
     }
@@ -138,44 +849,52 @@ class SyncManager(private val context: Context) {
         }
     }
 
-    private suspend fun applyConflicts(conflicts: List<SyncChange>) {
-        conflicts.groupBy { it.table }.forEach { (table, list) ->
+    private data class ApplySummary(
+        val userPrefsApplied: UserPreferencesEntity? = null,
+        val streakDatesActive: Set<String>? = null
+    )
+
+    /**
+     * FR-4: Server won LWW conflict resolution. Always apply the server row with isSynced = true
+     * so the client converges cleanly and never enters an infinite conflict loop.
+     */
+    private suspend fun applyConflicts(conflicts: List<SyncChange>): ApplySummary {
+        var appliedPrefs: UserPreferencesEntity? = null
+        var rebuiltStreaks: Set<String>? = null
+
+        val grouped = conflicts.groupBy { it.table }
+        val orderedKeys = PARENT_BEFORE_CHILD_TABLES.filter { grouped.containsKey(it) } +
+            grouped.keys.filter { it !in PARENT_BEFORE_CHILD_TABLES }
+
+        orderedKeys.forEach { table ->
+            val list = grouped[table] ?: return@forEach
             when (table) {
-                "onboarding_answers" -> list.forEach {
-                    dao.insertOnboardingAnswer(
-                        json.decodeFromJsonElement(OnboardingAnswer.serializer(), it.data)
-                            .copy(isSynced = true)
-                    )
-                }
-                "user_preferences" -> list.forEach {
-                    val e = json.decodeFromJsonElement(UserPreferencesEntity.serializer(), it.data)
-                    dao.insertUserPreferences(e.copy(isSynced = true))
-                }
-                "streak_dates" -> dao.insertStreakDates(
-                    list.map {
-                        json.decodeFromJsonElement(StreakDateEntity.serializer(), it.data)
-                            .copy(isSynced = true)
-                    }
+                "onboarding_answers" -> dao.insertOnboardingAnswers(
+                    list.map { json.decodeFromJsonElement(OnboardingAnswer.serializer(), it.data).copy(isSynced = true) }
                 )
+                "user_preferences" -> list.forEach {
+                    val e = json.decodeFromJsonElement(UserPreferencesEntity.serializer(), it.data).copy(isSynced = true)
+                    dao.insertUserPreferences(e)
+                    appliedPrefs = e
+                }
+                "streak_dates" -> {
+                    dao.insertStreakDates(
+                        list.map { json.decodeFromJsonElement(StreakDateEntity.serializer(), it.data).copy(isSynced = true) }
+                    )
+                    rebuiltStreaks = dao.getAllStreakDatesSync()
+                        .filter { !it.is_deleted }
+                        .map { it.dateStr }
+                        .toSet()
+                }
                 "goals" -> dao.insertGoals(
                     list.map { json.decodeFromJsonElement(Goal.serializer(), it.data).copy(isSynced = true) }
                 )
                 "accounts" -> dao.insertAccounts(
                     list.map { json.decodeFromJsonElement(Account.serializer(), it.data).copy(isSynced = true) }
                 )
-                "loans" -> {
-                    val localById = dao.getAllLoansSync().associateBy { it.id }
-                    val resolved = list.mapNotNull { change ->
-                        val remote = json.decodeFromJsonElement(Loan.serializer(), change.data)
-                        val local = localById[remote.id]
-                        if (local != null && local.is_deleted && !remote.is_deleted && local.updatedAt >= remote.updatedAt) {
-                            null
-                        } else {
-                            remote.copy(isSynced = true)
-                        }
-                    }
-                    if (resolved.isNotEmpty()) dao.insertLoans(resolved)
-                }
+                "loans" -> dao.insertLoans(
+                    list.map { json.decodeFromJsonElement(Loan.serializer(), it.data).copy(isSynced = true) }
+                )
                 "assets" -> dao.insertAssets(
                     list.map { json.decodeFromJsonElement(AssetEntity.serializer(), it.data).copy(isSynced = true) }
                 )
@@ -191,19 +910,9 @@ class SyncManager(private val context: Context) {
                 "transactions" -> dao.insertTransactions(
                     list.map { json.decodeFromJsonElement(Transaction.serializer(), it.data).copy(isSynced = true) }
                 )
-                "loan_payments" -> {
-                    val localById = dao.getAllLoanPaymentsSync().associateBy { it.id }
-                    val resolved = list.mapNotNull { change ->
-                        val remote = json.decodeFromJsonElement(LoanPayment.serializer(), change.data)
-                        val local = localById[remote.id]
-                        if (local != null && local.is_deleted && !remote.is_deleted && local.updatedAt >= remote.updatedAt) {
-                            null
-                        } else {
-                            remote.copy(isSynced = true)
-                        }
-                    }
-                    if (resolved.isNotEmpty()) dao.insertLoanPayments(resolved)
-                }
+                "loan_payments" -> dao.insertLoanPayments(
+                    list.map { json.decodeFromJsonElement(LoanPayment.serializer(), it.data).copy(isSynced = true) }
+                )
                 "account_transactions" -> dao.insertAccountTransactions(
                     list.map { json.decodeFromJsonElement(AccountTransaction.serializer(), it.data).copy(isSynced = true) }
                 )
@@ -218,56 +927,64 @@ class SyncManager(private val context: Context) {
                 )
             }
         }
-        if (conflicts.isNotEmpty()) {
-            com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
-        }
+        return ApplySummary(userPrefsApplied = appliedPrefs, streakDatesActive = rebuiltStreaks)
     }
 
-    private suspend fun applyRemote(changes: List<SyncChange>, isFirstSync: Boolean) {
-        changes.groupBy { it.table }.forEach { (table, list) ->
+    private suspend fun applyRemote(changes: List<SyncChange>, isFirstSync: Boolean): ApplySummary {
+        var appliedPrefs: UserPreferencesEntity? = null
+        var rebuiltStreaks: Set<String>? = null
+
+        val grouped = changes.groupBy { it.table }
+        val orderedKeys = PARENT_BEFORE_CHILD_TABLES.filter { grouped.containsKey(it) } +
+            grouped.keys.filter { it !in PARENT_BEFORE_CHILD_TABLES }
+
+        orderedKeys.forEach { table ->
+            val list = grouped[table] ?: return@forEach
             when (table) {
                 "onboarding_answers" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(OnboardingAnswer.serializer(), it.data) },
+                        remote = list.map { decodeChange(OnboardingAnswer.serializer(), it) },
                         local = dao.getAllOnboardingAnswersSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
                     )
                     if (toInsert.isNotEmpty()) dao.insertOnboardingAnswers(toInsert)
                 }
-                "user_preferences" -> list.forEach {
-                    val e = json.decodeFromJsonElement(UserPreferencesEntity.serializer(), it.data)
-                    val local = dao.getUserPreferencesByUserId(e.userId)
-                    if (isFirstSync || local == null || e.updatedAt >= local.updatedAt) {
-                        dao.insertUserPreferences(e.copy(isSynced = true))
+                "user_preferences" -> list.forEach { change ->
+                    val remote = json.decodeFromJsonElement(UserPreferencesEntity.serializer(), change.data)
+                    val effective = if (change.deleted) remote.copy(is_deleted = true) else remote
+                    val local = dao.getUserPreferencesByUserId(effective.userId)
+                    // FR-5: Never overwrite dirty local preferences during pull
+                    val shouldApply = local == null ||
+                        (local.isSynced && (isFirstSync || effective.updatedAt > local.updatedAt))
+                    if (shouldApply) {
+                        val synced = effective.copy(isSynced = true)
+                        dao.insertUserPreferences(synced)
+                        appliedPrefs = synced
                     }
                 }
                 "streak_dates" -> {
-                    val remote = list.map {
-                        json.decodeFromJsonElement(StreakDateEntity.serializer(), it.data)
-                    }
-                    val local = dao.getAllStreakDatesSync()
                     val toInsert = mergeList(
-                        remote = remote,
-                        local = local,
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(StreakDateEntity.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
+                        local = dao.getAllStreakDatesSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
                     )
                     if (toInsert.isNotEmpty()) dao.insertStreakDates(toInsert)
-
-                    // ALWAYS rebuild prefs from Room's current state. Never union.
-                    // This handles tombstones (deleted dates) correctly — they're filtered out here.
-                    val activeDates = dao.getAllStreakDatesSync()
+                    rebuiltStreaks = dao.getAllStreakDatesSync()
                         .filter { !it.is_deleted }
                         .map { it.dateStr }
                         .toSet()
-                    com.oryno.piggy_ledger.data.StreakManager.rebuildFromRoom(context, activeDates)
-                    android.util.Log.d("SyncManager", "streak_dates: rebuilt prefs with ${activeDates.size} dates")
                 }
                 "goals" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(Goal.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(Goal.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllGoalsSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -276,7 +993,10 @@ class SyncManager(private val context: Context) {
                 }
                 "accounts" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(Account.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(Account.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllAccountsSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -285,7 +1005,10 @@ class SyncManager(private val context: Context) {
                 }
                 "loans" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(Loan.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(Loan.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllLoansSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -294,7 +1017,10 @@ class SyncManager(private val context: Context) {
                 }
                 "assets" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(AssetEntity.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(AssetEntity.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllAssetsSyncFull(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -303,7 +1029,10 @@ class SyncManager(private val context: Context) {
                 }
                 "subscriptions" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(SubscriptionEntity.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(SubscriptionEntity.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllSubscriptionsSyncFull(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -312,25 +1041,22 @@ class SyncManager(private val context: Context) {
                 }
                 "journal_entries" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(JournalEntryEntity.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(JournalEntryEntity.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllJournalEntriesSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
                     )
                     if (toInsert.isNotEmpty()) dao.insertJournalEntries(toInsert)
                 }
-                "postings" -> {
-                    val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(PostingEntity.serializer(), it.data) },
-                        local = dao.getAllPostingsSync(),
-                        id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
-                        withSynced = { it.copy(isSynced = true) }
-                    )
-                    if (toInsert.isNotEmpty()) dao.insertPostings(toInsert)
-                }
                 "transactions" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(Transaction.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(Transaction.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllTransactionsSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -339,7 +1065,10 @@ class SyncManager(private val context: Context) {
                 }
                 "loan_payments" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(LoanPayment.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(LoanPayment.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllLoanPaymentsSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -348,7 +1077,10 @@ class SyncManager(private val context: Context) {
                 }
                 "account_transactions" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(AccountTransaction.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(AccountTransaction.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllAccountTransactionsSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -357,16 +1089,34 @@ class SyncManager(private val context: Context) {
                 }
                 "pending_transactions" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(PendingTransaction.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(PendingTransaction.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllPendingTransactionsSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
                     )
                     if (toInsert.isNotEmpty()) dao.insertPendingTransactions(toInsert)
                 }
+                "postings" -> {
+                    val toInsert = mergeList(
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(PostingEntity.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
+                        local = dao.getAllPostingsSync(),
+                        id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
+                        withSynced = { it.copy(isSynced = true) }
+                    )
+                    if (toInsert.isNotEmpty()) dao.insertPostings(toInsert)
+                }
                 "ai_conversations" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(AiConversation.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(AiConversation.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllAiConversationsSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -375,7 +1125,10 @@ class SyncManager(private val context: Context) {
                 }
                 "ai_chat_messages" -> {
                     val toInsert = mergeList(
-                        remote = list.map { json.decodeFromJsonElement(AiChatMessage.serializer(), it.data) },
+                        remote = list.map { change ->
+                            val decoded = json.decodeFromJsonElement(AiChatMessage.serializer(), change.data)
+                            if (change.deleted) decoded.copy(is_deleted = true) else decoded
+                        },
                         local = dao.getAllAiChatMessagesSync(),
                         id = { it.id }, updatedAt = { it.updatedAt }, isSynced = { it.isSynced },
                         withSynced = { it.copy(isSynced = true) }
@@ -384,10 +1137,13 @@ class SyncManager(private val context: Context) {
                 }
             }
         }
-        if (changes.isNotEmpty()) {
-            com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
-        }
+
+        return ApplySummary(userPrefsApplied = appliedPrefs, streakDatesActive = rebuiltStreaks)
+    }
+
+    private fun decodeChange(ser: KSerializer<OnboardingAnswer>, change: SyncChange): OnboardingAnswer {
+        val decoded = json.decodeFromJsonElement(ser, change.data)
+        return if (change.deleted) decoded.copy(is_deleted = true) else decoded
     }
 
     private fun <T> mergeList(
@@ -405,13 +1161,61 @@ class SyncManager(private val context: Context) {
         }.map(withSynced)
     }
 
-    private suspend fun getAuthHeader(): String? {
-        val session = Clerk.sessionFlow.value ?: return null
-        val result = session.fetchToken(GetTokenOptions())
-        if (result is ClerkResult.Success && !result.value.jwt.isNullOrEmpty()) {
-            return "Bearer ${result.value.jwt}"
+    private suspend fun publishSyncingState(runId: String, userId: String, deviceId: String) {
+        val counts = dao.getUnsyncedCountByTable()
+        val prev = _diagnosticsFlow.value
+        val next = prev.copy(
+            status = SyncRunStatus.SYNCING,
+            isSyncing = true,
+            lastRunId = runId,
+            deviceId = deviceId,
+            userIdHash = hashUserId(userId),
+            checkpoint = checkpointStore.get(userId),
+            pendingUnsyncedCount = counts.values.sum(),
+            perTablePending = counts,
+            needsFullResync = manageResyncPrefs && SyncWorker.needsFullResync(context),
+            lastErrorMessage = null
+        )
+        _diagnosticsFlow.value = next
+    }
+
+    private suspend fun publishDiagnostics(
+        runId: String,
+        userId: String?,
+        deviceId: String,
+        startMs: Long,
+        result: SyncExecutionResult,
+        isSyncing: Boolean
+    ) {
+        val now = System.currentTimeMillis()
+        val counts = try {
+            dao.getUnsyncedCountByTable()
+        } catch (_: Exception) {
+            emptyMap()
         }
-        return null
+        val prev = _diagnosticsFlow.value
+        val next = SyncDiagnosticsSnapshot(
+            status = result.status,
+            isSyncing = isSyncing,
+            lastRunId = runId,
+            lastRunAtMillis = now,
+            lastSuccessAtMillis = if (result.ok) now else prev.lastSuccessAtMillis,
+            lastDurationMs = (now - startMs).coerceAtLeast(0L),
+            checkpoint = if (!userId.isNullOrBlank()) checkpointStore.get(userId) else 0L,
+            deviceId = deviceId,
+            userIdHash = userId?.let { hashUserId(it) } ?: "",
+            pushedAccepted = result.pushedAccepted,
+            conflictsApplied = result.conflictsApplied,
+            rejectedCount = result.rejectedCount,
+            quarantinedOrphans = result.quarantinedOrphans,
+            pulledApplied = result.pulledApplied,
+            pendingUnsyncedCount = counts.values.sum(),
+            perTablePending = counts,
+            needsFullResync = manageResyncPrefs && SyncWorker.needsFullResync(context),
+            lastErrorMessage = result.errorMessage
+        )
+        _diagnosticsFlow.value = next
+        checkpointStore.saveDiagnostics(next)
     }
 
     @Deprecated("Deletes are tombstones in the batch push")

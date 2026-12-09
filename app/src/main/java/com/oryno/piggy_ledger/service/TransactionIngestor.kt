@@ -19,6 +19,12 @@ object TransactionIngestor {
     const val SOURCE_SMS = "AUTOMATIC_SMS"
     const val SOURCE_NOTIFICATION = "AUTOMATIC_NOTIFICATION"
 
+    private fun resolveActiveUserId(): String = try {
+        com.clerk.api.Clerk.userFlow.value?.id
+    } catch (_: Throwable) {
+        null
+    } ?: "local_user"
+
     suspend fun ingest(
         context: Context,
         senderLabel: String,
@@ -53,8 +59,10 @@ object TransactionIngestor {
                     Log.d("TransactionIngestor", "Ignoring non-transactional notification from $senderLabel")
                     return@withContext
                 }
+                val activeUserId = resolveActiveUserId()
                 dao.insertPendingTransaction(
                     PendingTransaction(
+                        userId = activeUserId,
                         amount = 0.0,
                         merchant = merchant,
                         raw_sms_body = rawBody,
@@ -66,6 +74,7 @@ object TransactionIngestor {
                         needsReview = true
                     )
                 )
+                SyncWorker.scheduleOneTime(context)
                 showUnparsedNotification(context, senderLabel)
                 return@withContext
             }
@@ -97,6 +106,7 @@ object TransactionIngestor {
                 )
             )
 
+            val activeUserId = resolveActiveUserId()
             when (dedup.action) {
                 DuplicateDetector.Action.DROP_EXACT -> {
                     Log.d("TransactionIngestor", "Dropped exact repost: $sourceKey")
@@ -106,6 +116,7 @@ object TransactionIngestor {
                 DuplicateDetector.Action.INSERT_FLAGGED -> {
                     dao.insertPendingTransactionReturningId(
                         PendingTransaction(
+                            userId = activeUserId,
                             amount = if (isIncome) amount else -amount,
                             merchant = merchant,
                             raw_sms_body = rawBody,
@@ -113,7 +124,7 @@ object TransactionIngestor {
                             source = source,
                             notificationPackage = notificationPackage,
                             sourceKey = sourceKey,
-                            reference = if (dedup.matchedTable == "account_transactions") dedup.matchedRowId else parsed.reference,
+                            reference = parsed.reference,
                             needsReview = true,
                             duplicateGroupId = dedup.groupId
                         )
@@ -123,6 +134,7 @@ object TransactionIngestor {
                             dao.flagPendingDuplicate(existingId, dedup.groupId)
                         }
                     }
+                    SyncWorker.scheduleOneTime(context)
                     Log.d("TransactionIngestor", "Flagged duplicate group ${dedup.groupId}")
                     return@withContext
                 }
@@ -140,11 +152,13 @@ object TransactionIngestor {
                             isIncome = isIncome,
                             source = source,
                             sourceKey = sourceKey,
-                            reference = parsed.reference
+                            reference = parsed.reference,
+                            userId = activeUserId
                         ) ?: return@withContext
                         matchedId?.let { dao.deletePendingTransactionById(it) }
                         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
                         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+                        SyncWorker.scheduleOneTime(context)
                         return@withContext
                     }
 
@@ -155,6 +169,7 @@ object TransactionIngestor {
                             reference = parsed.reference,
                             rawText = rawBody
                         )
+                        SyncWorker.scheduleOneTime(context)
                     }
                     Log.d("TransactionIngestor", "Merged into existing row ${dedup.matchedRowId}")
                     return@withContext
@@ -172,7 +187,8 @@ object TransactionIngestor {
                     isIncome = isIncome,
                     source = source,
                     sourceKey = sourceKey,
-                    reference = parsed.reference
+                    reference = parsed.reference,
+                    userId = activeUserId
                 )
 
                 try {
@@ -187,10 +203,12 @@ object TransactionIngestor {
                 }
                 com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+                SyncWorker.scheduleOneTime(context)
             } else {
                 Log.d("TransactionIngestor", "No account match for $senderLabel → pending")
                 dao.insertPendingTransaction(
                     PendingTransaction(
+                        userId = activeUserId,
                         amount = if (isIncome) amount else -amount,
                         merchant = merchant,
                         raw_sms_body = rawBody,
@@ -201,6 +219,7 @@ object TransactionIngestor {
                         reference = parsed.reference
                     )
                 )
+                SyncWorker.scheduleOneTime(context)
             }
         }
     }
@@ -237,7 +256,7 @@ object TransactionIngestor {
             "كوبون", "هدية", "أحصل", "احصل", "فرصة", "ترقية", "كود", "رمز",
             "تخفيض", "بطاقة", "استمتع", "اشترك", "اكسب", "ربح", "مسابقة",
             "شروط", "أحكام", "وفرلي", "شحنة", "باقة", "وحدات", "تحويلية",
-            "فيلوس", "اشترك واكسب", "gold", "شحن", "إلغاء", "الاشتراك", "قف", "stop"
+            "فيلوس", "اشترك واكسب", "شحن", "إلغاء", "الاشتراك", "قف", "stop"
         )
 
         val financialIndicators = listOf(

@@ -1,5 +1,6 @@
 package com.oryno.piggy_ledger.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -52,6 +53,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.ui.platform.testTag
@@ -59,6 +62,8 @@ import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds
 import com.oryno.piggy_ledger.ui.paywall.PaywallReason
 import com.oryno.piggy_ledger.ui.paywall.StatefulPiggyPaywallSheet
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun PiggyLedgerApp(
@@ -591,17 +596,47 @@ fun MainContainer(
     }
     
     var isDrawerOpen by remember { mutableStateOf(false) }
-    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val drawerProgress by animateFloatAsState(
-        targetValue = if (isDrawerOpen) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = 220,
-            easing = FastOutSlowInEasing
-        ),
-        label = "DrawerAnimation"
-    )
+    var isDraggingDrawer by remember { mutableStateOf(false) }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val drawerAnimatable = remember { Animatable(0f) }
+    val drawerScope = rememberCoroutineScope()
+    val drawerSpring = remember {
+        spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 950f,
+            visibilityThreshold = 0.002f
+        )
+    }
 
-    BoxWithConstraints(
+    BackHandler(enabled = isDrawerOpen) {
+        isDrawerOpen = false
+    }
+
+    LaunchedEffect(isDrawerOpen, isDraggingDrawer) {
+        if (!isDraggingDrawer) {
+            val target = if (isDrawerOpen) 1f else 0f
+            if (drawerAnimatable.targetValue != target || abs(drawerAnimatable.value - target) > 0.001f) {
+                drawerAnimatable.animateTo(
+                    targetValue = target,
+                    animationSpec = drawerSpring
+                )
+            }
+        }
+    }
+
+    val responsive = rememberResponsiveSpec()
+    val drawerWidth = (responsive.width * 0.72f).coerceIn(200.dp, 265.dp)
+    val drawerHorizontalPadding = if (responsive.isCompactWidth) 14.dp else 20.dp
+    val drawerBottomPadding = if (responsive.isCompactHeight) 14.dp else 24.dp
+    val density = LocalDensity.current
+    val drawerWidthPx = with(density) { drawerWidth.toPx() }
+    val drawerCardShape = remember { RoundedCornerShape(24.dp) }
+    val isDrawerVisible by remember {
+        derivedStateOf { drawerAnimatable.value > 0.002f }
+    }
+    var totalDrag by remember { mutableFloatStateOf(0f) }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -613,57 +648,76 @@ fun MainContainer(
                 )
             )
     ) {
-        val drawerWidth = (maxWidth * 0.72f).coerceIn(200.dp, 265.dp)
-        val drawerHorizontalPadding = if (maxWidth < 360.dp) 14.dp else 20.dp
-        val drawerBottomPadding = if (maxHeight < 640.dp) 14.dp else 24.dp
-
-        // Main Content Card Layer (Layered at bottom of Box, shifted right)
-        val density = LocalDensity.current
-        val translationXPx = with(density) { drawerProgress * drawerWidth.toPx() }
-
-        var totalDrag by remember { mutableStateOf(0f) }
-
-        Card(
+        // Main Content Layer (GPU-transformed during drawer animation without recomposing children)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(isDrawerOpen) {
+                .pointerInput(drawerWidthPx, isRtl) {
                     detectHorizontalDragGestures(
-                        onDragStart = { totalDrag = 0f },
+                        onDragStart = {
+                            totalDrag = 0f
+                            isDraggingDrawer = true
+                        },
                         onDragEnd = {
-                            if (isRtl) {
-                                if (totalDrag < -100f && !isDrawerOpen) {
-                                    isDrawerOpen = true
-                                } else if (totalDrag > 100f && isDrawerOpen) {
-                                    isDrawerOpen = false
+                            val currentProgress = drawerAnimatable.value
+                            val shouldOpen = if (isRtl) {
+                                when {
+                                    totalDrag < -72f -> true
+                                    totalDrag > 72f -> false
+                                    else -> currentProgress > 0.45f
                                 }
                             } else {
-                                if (totalDrag > 100f && !isDrawerOpen) {
-                                    isDrawerOpen = true
-                                } else if (totalDrag < -100f && isDrawerOpen) {
-                                    isDrawerOpen = false
+                                when {
+                                    totalDrag > 72f -> true
+                                    totalDrag < -72f -> false
+                                    else -> currentProgress > 0.45f
                                 }
                             }
+                            isDraggingDrawer = false
+                            isDrawerOpen = shouldOpen
+                            drawerScope.launch {
+                                drawerAnimatable.animateTo(
+                                    targetValue = if (shouldOpen) 1f else 0f,
+                                    animationSpec = drawerSpring
+                                )
+                            }
                         },
-                        onDragCancel = { totalDrag = 0f },
+                        onDragCancel = {
+                            val shouldOpen = drawerAnimatable.value > 0.5f
+                            isDraggingDrawer = false
+                            isDrawerOpen = shouldOpen
+                            drawerScope.launch {
+                                drawerAnimatable.animateTo(
+                                    targetValue = if (shouldOpen) 1f else 0f,
+                                    animationSpec = drawerSpring
+                                )
+                            }
+                        },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             totalDrag += dragAmount
+                            if (drawerWidthPx > 0f) {
+                                val deltaProgress = if (isRtl) -dragAmount / drawerWidthPx else dragAmount / drawerWidthPx
+                                val nextProgress = (drawerAnimatable.value + deltaProgress).coerceIn(0f, 1f)
+                                drawerScope.launch {
+                                    drawerAnimatable.snapTo(nextProgress)
+                                }
+                            }
                         }
                     )
                 }
                 .graphicsLayer {
-                    scaleX = 1f - (drawerProgress * 0.18f)
-                    scaleY = 1f - (drawerProgress * 0.18f)
-                    translationX = if (isRtl) -translationXPx else translationXPx
-                    rotationY = if (isRtl) drawerProgress * 12f else -drawerProgress * 12f
+                    val p = drawerAnimatable.value
+                    val scale = 1f - (p * 0.16f)
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = if (isRtl) -(p * drawerWidthPx) else (p * drawerWidthPx)
+                    rotationY = if (isRtl) p * 8f else -p * 8f
                     cameraDistance = 16f * density.density
-                    shadowElevation = (drawerProgress * 24f).coerceAtLeast(0f).dp.toPx()
-                    clip = true
-                    shape = RoundedCornerShape((drawerProgress * 28f).coerceAtLeast(0f).dp)
-                },
-            shape = RoundedCornerShape(0.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    shape = drawerCardShape
+                    clip = p > 0.002f
+                }
+                .background(MaterialTheme.colorScheme.background)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 NavHost(
@@ -780,7 +834,7 @@ fun MainContainer(
                 )
 
                 // Overlay to intercept clicks and dismiss drawer when it is open
-                if (drawerProgress > 0f) {
+                if (isDrawerVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -794,16 +848,17 @@ fun MainContainer(
             }
         }
 
-        // Drawer Menu Layer (Rendered on top but restricted to left side, so it intercepts touches perfectly)
-        if (drawerProgress > 0f) {
+        // Drawer Menu Layer (Rendered on top but restricted to left side, animated purely in graphicsLayer)
+        if (isDrawerVisible) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxHeight()
                     .width(drawerWidth)
                     .graphicsLayer {
-                        alpha = drawerProgress
-                        translationX = (if (isRtl) 60f else -60f) * (1f - drawerProgress)
+                        val p = drawerAnimatable.value
+                        alpha = p
+                        translationX = (if (isRtl) 48f else -48f) * (1f - p)
                     }
                     .statusBarsPadding()
                     .padding(top = 8.dp, bottom = drawerBottomPadding, start = drawerHorizontalPadding, end = drawerHorizontalPadding)
@@ -1095,30 +1150,30 @@ fun DrawerSettingsContent(
 
     val context = LocalContext.current
 
-    BoxWithConstraints(
+    val responsive = rememberResponsiveSpec()
+    val drawerInnerWidth = (responsive.width * 0.72f).coerceIn(200.dp, 265.dp) -
+        (if (responsive.isCompactWidth) 28.dp else 40.dp)
+    val isCompactW = drawerInnerWidth < 215.dp
+    val isCompactH = responsive.isCompactHeight
+    val isCompact = isCompactW || isCompactH
+
+    val avatarSize = if (isCompact) 38.dp else 48.dp
+    val avatarIconSize = if (isCompact) 20.dp else 24.dp
+    val profileNameSize = if (isCompactW) 14.sp else 16.sp
+    val profileEmailSize = if (isCompactW) 10.sp else 11.sp
+    val menuFontSize = if (isCompact) 13.sp else 15.sp
+    val menuVerticalPad = if (isCompactH) 7.dp else 10.dp
+    val badgeSize = if (isCompact) 18.dp else 22.dp
+    val badgeFontSize = if (isCompact) 10.sp else 11.sp
+    val signOutVerticalPad = if (isCompactH) 11.dp else 14.dp
+    val signOutFontSize = if (isCompactW) 13.5.sp else 15.sp
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .navigationBarsPadding()
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        val isCompactW = maxWidth < 215.dp
-        val isCompactH = maxHeight < 620.dp
-        val isCompact = isCompactW || isCompactH
-
-        val avatarSize = if (isCompact) 38.dp else 48.dp
-        val avatarIconSize = if (isCompact) 20.dp else 24.dp
-        val profileNameSize = if (isCompactW) 14.sp else 16.sp
-        val profileEmailSize = if (isCompactW) 10.sp else 11.sp
-        val menuFontSize = if (isCompact) 13.sp else 15.sp
-        val menuVerticalPad = if (isCompactH) 7.dp else 10.dp
-        val badgeSize = if (isCompact) 18.dp else 22.dp
-        val badgeFontSize = if (isCompact) 10.sp else 11.sp
-        val signOutVerticalPad = if (isCompactH) 11.dp else 14.dp
-        val signOutFontSize = if (isCompactW) 13.5.sp else 15.sp
-
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
             Column(
                 modifier = Modifier.weight(1f)
             ) {
@@ -1235,6 +1290,13 @@ fun DrawerSettingsContent(
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.BACKUP.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.sync_diagnostics_title),
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.SYNC_DIAGNOSTICS.name))
                         }
                     ),
                     DrawerMenuItem(
@@ -1359,7 +1421,6 @@ fun DrawerSettingsContent(
                 }
             }
         }
-    }
 }
 
 data class DrawerMenuItem(

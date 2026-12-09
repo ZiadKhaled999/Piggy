@@ -6,9 +6,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.theme.PiggyLedgerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -168,5 +170,84 @@ class SecuritySubScreensTest {
         composeRule.onNodeWithTag("security_timeout_save_button").performClick()
         // Default picker starts at 10 Minutes (600L) or >= 1L
         assert(savedSeconds >= 1L)
+    }
+
+    @Test
+    fun securitySettings_cardsStayCompactAndTriggerNavigation_360dp() {
+        val context = RuntimeEnvironment.getApplication()
+        var timeoutClicks = 0
+        var biometricClicks = 0
+        var screenProtectionClicks = 0
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                SecuritySettingsContent(
+                    isBiometricEnabled = true,
+                    isScreenshotProtected = false,
+                    lockTimeoutSeconds = 0L,
+                    onNavigateToTimeout = { timeoutClicks++ },
+                    onNavigateToBiometric = { biometricClicks++ },
+                    onNavigateToScreenProtection = { screenProtectionClicks++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.lock_timeout)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.biometric_lock)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.screenshot_protection)).assertIsDisplayed()
+
+        listOf(
+            "security_lock_timeout_card",
+            "security_biometric_lock_card",
+            "security_screen_protection_card"
+        ).forEach { tag ->
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val heightDp = with(composeRule.density) { bounds.height.toDp() }
+            assertTrue("Expected $tag height <= 135dp on 360dp screen, was $heightDp", heightDp <= 135.dp)
+        }
+
+        composeRule.onNodeWithTag("security_lock_timeout_card").performClick()
+        composeRule.onNodeWithTag("security_biometric_lock_card").performClick()
+        composeRule.onNodeWithTag("security_screen_protection_card").performClick()
+
+        assertEquals(1, timeoutClicks)
+        assertEquals(1, biometricClicks)
+        assertEquals(1, screenProtectionClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h580dp")
+    fun securitySettings_cardsStayCompactOnNarrow320dpScreen() {
+        val context = RuntimeEnvironment.getApplication()
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                SecuritySettingsContent(
+                    isBiometricEnabled = false,
+                    isScreenshotProtected = true,
+                    lockTimeoutSeconds = 900L,
+                    onNavigateToTimeout = {},
+                    onNavigateToBiometric = {},
+                    onNavigateToScreenProtection = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("security_lock_timeout_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("security_biometric_lock_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("security_screen_protection_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.screenshot_protection_desc)).assertIsDisplayed()
+
+        listOf(
+            "security_lock_timeout_card",
+            "security_biometric_lock_card",
+            "security_screen_protection_card"
+        ).forEach { tag ->
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val heightDp = with(composeRule.density) { bounds.height.toDp() }
+            assertTrue("Expected $tag height <= 145dp on 320dp screen, was $heightDp", heightDp <= 145.dp)
+        }
     }
 }

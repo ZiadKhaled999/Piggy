@@ -582,6 +582,16 @@ object BankProviderRegistry {
             .trim()
     }
 
+    internal fun matchesTextWithBoundary(text: String, candidate: String): Boolean {
+        val clean = candidate.trim()
+        if (clean.isBlank()) return false
+        if (clean.length <= 4) {
+            val pattern = Regex("""(?i)(?:^|[\s\p{Punct}\u060C\u061B\u061F\-_/|])""" + Regex.escape(clean) + """(?:$|[\s\p{Punct}\u060C\u061B\u061F\-_/|])""")
+            return pattern.containsMatchIn(text)
+        }
+        return normalize(text).contains(normalize(clean))
+    }
+
     /**
      * Returns all known aliases across registered providers for SMS/notification sender matching.
      */
@@ -692,7 +702,7 @@ object BankProviderRegistry {
             val normKw = normalize(kw)
             if (normKw.isNotBlank() && (
                     normSender.contains(normKw) ||
-                    normBody.contains(normKw) ||
+                    matchesTextWithBoundary(body, kw) ||
                     (normSender.length >= 2 && normKw.contains(normSender)) ||
                     (normPkg.isNotBlank() && normPkg.contains(normKw))
                 )
@@ -705,7 +715,7 @@ object BankProviderRegistry {
         val normName = normalize(account.name)
         if (normName.length >= 3 && (
                 normSender.contains(normName) ||
-                normBody.contains(normName) ||
+                matchesTextWithBoundary(body, account.name) ||
                 (normPkg.isNotBlank() && normPkg.contains(normName)) ||
                 (normName.length <= 10 && normSender.length >= 2 && normName.contains(normSender))
             )
@@ -716,7 +726,7 @@ object BankProviderRegistry {
             val normLabel = normalize(label)
             if (normLabel.length >= 3 && (
                     normSender.contains(normLabel) ||
-                    normBody.contains(normLabel) ||
+                    matchesTextWithBoundary(body, label) ||
                     (normPkg.isNotBlank() && normPkg.contains(normLabel))
                 )
             ) {
@@ -739,7 +749,7 @@ object BankProviderRegistry {
                     if (normAlias.length >= 2 && (
                             normSender.contains(normAlias) ||
                             (normSender.length >= 3 && normAlias.contains(normSender)) ||
-                            normBody.contains(normAlias) ||
+                            matchesTextWithBoundary(body, alias) ||
                             (normPkg.isNotBlank() && normAlias.length >= 3 && normPkg.contains(normAlias))
                         )
                     ) {
@@ -755,7 +765,7 @@ object BankProviderRegistry {
             if (normProv.length >= 3 && (
                     normSender.contains(normProv) ||
                     (normSender.length >= 3 && normProv.contains(normSender)) ||
-                    normBody.contains(normProv) ||
+                    matchesTextWithBoundary(body, prov) ||
                     (normPkg.isNotBlank() && normPkg.contains(normProv))
                 )
             ) {
@@ -957,7 +967,7 @@ object BankProviderRegistry {
                 val canonicalKey = getCanonicalKey(account.provider) ?: getCanonicalKey(account.name)
                 if (canonicalKey != null && canonicalKey != "INSTAPAY") {
                     val def = providers.firstOrNull { it.canonicalKey == canonicalKey }
-                    def?.aliases?.any { alias -> normalize(body).contains(normalize(alias)) } == true
+                    def?.aliases?.any { alias -> matchesTextWithBoundary(body, alias) } == true
                 } else false
             }
 

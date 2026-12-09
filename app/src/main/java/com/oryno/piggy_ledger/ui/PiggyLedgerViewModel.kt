@@ -68,8 +68,12 @@ class PiggyLedgerViewModel(
         refreshStreak()
     }
 
+    val syncDiagnostics: StateFlow<com.oryno.piggy_ledger.data.SyncDiagnosticsSnapshot> =
+        com.oryno.piggy_ledger.service.SyncManager.diagnosticsFlow
+
     init {
         refreshStreak()
+        refreshSyncDiagnostics()
         viewModelScope.launch {
             try {
                 var hasSyncedOnStart = false
@@ -94,12 +98,32 @@ class PiggyLedgerViewModel(
         }
     }
 
+    fun refreshSyncDiagnostics() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                com.oryno.piggy_ledger.service.SyncManager.refreshPendingDiagnostics(context.applicationContext)
+            } catch (e: Exception) {
+                android.util.Log.e("PiggyLedgerVM", "Refresh sync diagnostics failed", e)
+            }
+        }
+    }
+
     fun triggerCloudSync() {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 com.oryno.piggy_ledger.service.SyncManager(context).syncAll()
             } catch (e: Exception) {
                 android.util.Log.e("PiggyLedgerVM", "Cloud sync failed", e)
+            }
+        }
+    }
+
+    fun forceFullResync() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                com.oryno.piggy_ledger.service.SyncManager(context).forceFullResync()
+            } catch (e: Exception) {
+                android.util.Log.e("PiggyLedgerVM", "Force full resync failed", e)
             }
         }
     }
@@ -718,6 +742,14 @@ class PiggyLedgerViewModel(
         }
 
         try {
+            com.oryno.piggy_ledger.data.SyncCheckpointStore(context.applicationContext).clearAll()
+            com.oryno.piggy_ledger.service.SyncWorker.clearFullResyncFlag(context.applicationContext)
+            com.oryno.piggy_ledger.service.SyncManager.updateDiagnosticsOnLogout(context.applicationContext)
+        } catch (e: Exception) {
+            android.util.Log.e("PiggyLedgerViewModel", "Clear sync checkpoint failed", e)
+        }
+
+        try {
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
@@ -799,6 +831,26 @@ class PiggyLedgerViewModel(
             !account.isSystemAccount && 
             !account.is_deleted && 
             !account.exclude_from_all &&
+            !account.name.contains("Uncategorized", ignoreCase = true) &&
+            !account.name.contains("Opening Balance", ignoreCase = true) &&
+            !account.name.contains("Equity", ignoreCase = true) &&
+            !account.name.contains("Income Balance", ignoreCase = true) &&
+            !account.name.contains("Expense Balance", ignoreCase = true)
+        }
+    }.stateIn(
+        viewModelScope, SharingStarted.Eagerly, emptyList()
+    )
+
+    val linkableAccounts: StateFlow<List<com.oryno.piggy_ledger.data.Account>> = repository.allAccounts.map { list ->
+        list.filter { account ->
+            !account.isSystemAccount &&
+            !account.is_deleted &&
+            account.type in setOf(
+                com.oryno.piggy_ledger.data.AccountType.BANK,
+                com.oryno.piggy_ledger.data.AccountType.CARD,
+                com.oryno.piggy_ledger.data.AccountType.CASH,
+                com.oryno.piggy_ledger.data.AccountType.WALLET
+            ) &&
             !account.name.contains("Uncategorized", ignoreCase = true) &&
             !account.name.contains("Opening Balance", ignoreCase = true) &&
             !account.name.contains("Equity", ignoreCase = true) &&
@@ -1076,27 +1128,45 @@ class PiggyLedgerViewModel(
         )
     }
 
-    private val _monthlyBudget = MutableStateFlow<Double>(10000.0)
-    val monthlyBudget: StateFlow<Double> = _monthlyBudget
+    val monthlyBudget: StateFlow<Double> = userPreferences.monthlyBudget.stateIn(
+        viewModelScope, SharingStarted.Eagerly, 10000.0
+    )
 
-    private val _categoryLimits = MutableStateFlow<Map<String, Double>>(emptyMap())
-    val categoryLimits: StateFlow<Map<String, Double>> = _categoryLimits.asStateFlow()
+    val categoryLimits: StateFlow<Map<String, Double>> = userPreferences.categoryLimitsJson.map { raw ->
+        try {
+            json.decodeFromString<Map<String, Double>>(raw)
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun setCategoryLimit(categoryKey: String, limit: Double) {
-        _categoryLimits.value = _categoryLimits.value + (categoryKey to limit)
+        viewModelScope.launch {
+            val current = categoryLimits.value.toMutableMap()
+            if (limit > 0.0) {
+                current[categoryKey] = limit
+            } else {
+                current.remove(categoryKey)
+            }
+            userPreferences.saveCategoryLimitsJson(json.encodeToString(current))
+        }
     }
 
     fun setMonthlyBudget(budget: Double) {
-        _monthlyBudget.value = budget
+        val safeBudget = budget.coerceAtLeast(0.0)
+        viewModelScope.launch {
+            userPreferences.saveMonthlyBudget(safeBudget)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+        }
         PostHog.capture(
             event = "budget_updated",
-            properties = mapOf("budget_amount" to budget)
+            properties = mapOf("budget_amount" to safeBudget)
         )
     }
 
     fun addAccountTransaction(accountId: String, amount: Double, merchant: String, source: String = "MANUAL", timestamp: Long = System.currentTimeMillis()) {
         viewModelScope.launch {
-            repository.insertAccountTransaction(
+            repository.insertAccountTransactionWithBalanceEffect(
                 com.oryno.piggy_ledger.data.AccountTransaction(
                     account_id = accountId,
                     amount = amount,
@@ -1115,20 +1185,7 @@ class PiggyLedgerViewModel(
                 )
             )
             recordStreakAction()
-            com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
-            val account = repository.getAccountById(accountId)
-            if (account != null) {
-                val newBalance = account.current_balance + amount
-                val newAvailable = if (account.type == com.oryno.piggy_ledger.data.AccountType.CARD && account.available_credit != null) {
-                    account.available_credit + amount
-                } else {
-                    account.available_credit
-                }
-                repository.updateAccount(account.copy(current_balance = newBalance, available_credit = newAvailable))
-            }
         }
     }
 
@@ -1341,15 +1398,16 @@ class PiggyLedgerViewModel(
         return repository.getPaymentsForLoan(loanId)
     }
 
-    fun addLoanPayment(loanId: String, amount: Double, note: String?) {
+    fun addLoanPayment(loanId: String, amount: Double, note: String?, accountId: String? = null) {
         viewModelScope.launch {
             repository.insertLoanPayment(
-                com.oryno.piggy_ledger.data.LoanPayment(
+                payment = com.oryno.piggy_ledger.data.LoanPayment(
                     loanId = loanId,
                     amount = amount,
                     timestamp = System.currentTimeMillis(),
                     note = note
-                )
+                ),
+                accountId = accountId
             )
             try {
                 val loan = loans.value.find { it.id == loanId }
@@ -1371,7 +1429,12 @@ class PiggyLedgerViewModel(
             } catch (_: Exception) { }
             PostHog.capture(
                 event = "loan_payment_added",
-                properties = mapOf<String, Any>("loan_id" to loanId, "amount" to amount, "note" to (note ?: ""))
+                properties = mapOf<String, Any>(
+                    "loan_id" to loanId,
+                    "amount" to amount,
+                    "note" to (note ?: ""),
+                    "account_id" to (accountId ?: "")
+                )
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
@@ -1397,7 +1460,7 @@ class PiggyLedgerViewModel(
         }
     }
 
-    fun markLoanAsPaid(id: String) {
+    fun markLoanAsPaid(id: String, accountId: String? = null) {
         val targetLoan = loans.value.find { it.id == id }
         val hasOtherOverdueSameContact = targetLoan != null && overdueLoans.value.any {
             it.id != id && it.contactName.trim().equals(targetLoan.contactName.trim(), ignoreCase = true)
@@ -1409,7 +1472,7 @@ class PiggyLedgerViewModel(
         )
         com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.clearLoanDeadlineNotified(context, id)
         viewModelScope.launch {
-            repository.markLoanAsPaid(id)
+            repository.markLoanAsPaid(id, accountId)
             NotificationHelper(context).cancelDeadlineNotification(
                 loanId = id,
                 legacyContactName = targetLoan?.contactName,
@@ -1418,7 +1481,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.clearLoanDeadlineNotified(context, id)
             PostHog.capture(
                 event = "loan_paid",
-                properties = mapOf("loan_id" to id)
+                properties = mapOf("loan_id" to id, "account_id" to (accountId ?: ""))
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)

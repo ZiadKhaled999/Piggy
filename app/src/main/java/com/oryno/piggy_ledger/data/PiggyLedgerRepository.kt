@@ -6,12 +6,13 @@ import kotlinx.coroutines.launch
 class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context: android.content.Context) {
 
     private fun triggerSync() {
-        // Single trigger only — see matching comment in UserPreferences.kt.
-        // FIX(first-install-crash): best-effort; a broken WorkManager DB must
-        // not crash the DB write that triggered the sync.
-        // FIX(sync): delegate to SyncWorker.scheduleOneTime (KEEP + CONNECTED +
-        // backoff) so rapid writes coalesce and offline edits wait for reconnect.
+        // Single trigger only — delegates to SyncWorker.scheduleOneTime (piggy-sync,
+        // APPEND_OR_REPLACE, CONNECTED) plus immediate coalesced sync when online.
         com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(context)
+    }
+
+    fun notifyExternalWriteAndSync() {
+        triggerSync()
     }
 
     val allGoals: Flow<List<Goal>> = dao.getAllGoals()
@@ -50,19 +51,26 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         val user = com.clerk.api.Clerk.userFlow.value
         val userId = user?.id ?: "local_user"
         val updatedLoan = if (loan.userId.isBlank()) loan.copy(userId = userId) else loan
-        dao.insertLoan(updatedLoan)
+        dao.insertLoanWithAccountEffect(updatedLoan)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
     val allLoanPayments: Flow<List<LoanPayment>> = dao.getAllLoanPaymentsFlow()
     fun getPaymentsForLoan(loanId: String) = dao.getPaymentsForLoan(loanId)
-    suspend fun insertLoanPayment(payment: LoanPayment) {
+    suspend fun insertLoanPayment(payment: LoanPayment, accountId: String? = null) {
         val user = com.clerk.api.Clerk.userFlow.value
         val userId = user?.id ?: "local_user"
         val updatedPayment = if (payment.userId.isBlank()) payment.copy(userId = userId) else payment
-        dao.insertLoanPayment(updatedPayment)
+        dao.insertLoanPaymentWithAccountEffect(updatedPayment, accountId)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
-    suspend fun deleteLoanPayment(id: String) { dao.deleteLoanPaymentById(id); try { com.oryno.piggy_ledger.service.SyncManager(context).deleteFromCloud("loan_payments", id) } catch(e: Exception){}; triggerSync() }
+    suspend fun deleteLoanPayment(id: String) {
+        dao.deleteLoanPaymentWithAccountEffect(id)
+        triggerSync()
+    }
     
     suspend fun insertAccount(account: Account) {
         val user = com.clerk.api.Clerk.userFlow.value
@@ -82,17 +90,7 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         triggerSync()
     }
     suspend fun deleteAccount(id: String) {
-        dao.deleteTransactionsForAccount(id)
-        dao.deleteAccountById(id)
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            try {
-                com.oryno.piggy_ledger.service.SyncManager(context).deleteFromCloud("accounts", id)
-            } catch (e: Exception) {
-                android.util.Log.e("Repository", "Failed cloud deletion for account: $id", e)
-            }
-        }
-        // FIX(sync): the tombstone (is_deleted=1, isSynced=0) above is the real
-        // delete channel (DELETE route 404s) — it must enqueue a push.
+        dao.softDeleteAccountAndDetach(id)
         triggerSync()
     }
     suspend fun insertAccountTransaction(transaction: AccountTransaction) {
@@ -104,23 +102,32 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
-    suspend fun markLoanAsPaid(id: String) {
-        val loan = dao.getLoanById(id)
-        if (loan != null) {
-            // FIX(sync): bump updatedAt, see updateAccount above.
-            dao.updateLoan(loan.copy(isPaidOff = true, isSynced = false, updatedAt = System.currentTimeMillis()))
-            triggerSync()
-        }
+    suspend fun insertAccountTransactionWithBalanceEffect(transaction: AccountTransaction) {
+        val user = com.clerk.api.Clerk.userFlow.value
+        val userId = user?.id ?: "local_user"
+        val updatedTransaction = if (transaction.userId.isBlank()) transaction.copy(userId = userId) else transaction
+        dao.insertAccountTransactionWithBalanceEffect(updatedTransaction)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+        triggerSync()
     }
-    suspend fun deleteLoan(id: String) { dao.deleteLoanPaymentsForLoan(id); dao.deleteLoanById(id); try { com.oryno.piggy_ledger.service.SyncManager(context).deleteFromCloud("loans", id) } catch(e: Exception){}; triggerSync() }
+    suspend fun markLoanAsPaid(id: String, accountId: String? = null) {
+        val user = com.clerk.api.Clerk.userFlow.value
+        val userId = user?.id ?: "local_user"
+        dao.markLoanAsPaidWithAccountEffect(id, accountId, userIdFallback = userId)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+        triggerSync()
+    }
+    suspend fun deleteLoan(id: String) {
+        dao.deleteLoanWithAccountEffect(id)
+        triggerSync()
+    }
 
     suspend fun deleteGoal(id: String) {
         dao.deleteTransactionsForGoal(id)
         dao.deleteGoalById(id)
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            com.oryno.piggy_ledger.service.SyncManager(context).deleteFromCloud("goals", id)
-        }
-        // FIX(sync): enqueue the tombstone push (see deleteAccount above).
         triggerSync()
     }
 
@@ -144,31 +151,65 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
             accounts = dao.getAllAccountsSync(),
             accountTransactions = dao.getAllAccountTransactionsSync(),
             pendingTransactions = dao.getAllPendingTransactionsSync(),
-            streakDates = streakDates
+            streakDates = streakDates,
+            assets = dao.getAllAssetsSyncFull(),
+            subscriptions = dao.getAllSubscriptionsSyncFull(),
+            journalEntries = dao.getAllJournalEntriesSync(),
+            postings = dao.getAllPostingsSync()
         )
     }
 
     suspend fun restoreFullBackup(backup: FullBackupData) {
+        val activeUserId = try {
+            com.clerk.api.Clerk.userFlow.value?.id
+        } catch (_: Throwable) {
+            null
+        } ?: "local_user"
+        val now = System.currentTimeMillis()
+        val systemTemplateIds = setOf(
+            SystemAccountsHelper.SYS_UNCAT_EXPENSE_ID,
+            SystemAccountsHelper.SYS_UNCAT_INCOME_ID,
+            SystemAccountsHelper.SYS_OPENING_BALANCE_ID
+        )
+
         if (backup.goals.isNotEmpty()) {
-            dao.insertGoals(backup.goals)
+            dao.insertGoals(backup.goals.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
         }
         if (backup.transactions.isNotEmpty()) {
-            dao.insertTransactions(backup.transactions)
+            dao.insertTransactions(backup.transactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
         }
         if (backup.loans.isNotEmpty()) {
-            dao.insertLoans(backup.loans)
+            dao.insertLoans(backup.loans.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
         }
         if (backup.loanPayments.isNotEmpty()) {
-            dao.insertLoanPayments(backup.loanPayments)
+            dao.insertLoanPayments(backup.loanPayments.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
         }
         if (backup.accounts.isNotEmpty()) {
-            dao.insertAccounts(backup.accounts)
+            dao.insertAccounts(backup.accounts.map { acc ->
+                if (acc.id in systemTemplateIds) {
+                    acc.copy(userId = "", isSystemAccount = true, isSynced = true)
+                } else {
+                    acc.copy(userId = activeUserId, updatedAt = now, isSynced = false)
+                }
+            })
         }
         if (backup.accountTransactions.isNotEmpty()) {
-            dao.insertAccountTransactions(backup.accountTransactions)
+            dao.insertAccountTransactions(backup.accountTransactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
         }
         if (backup.pendingTransactions.isNotEmpty()) {
-            dao.insertPendingTransactions(backup.pendingTransactions)
+            dao.insertPendingTransactions(backup.pendingTransactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
+        }
+        if (backup.assets.isNotEmpty()) {
+            dao.insertAssets(backup.assets.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
+        }
+        if (backup.subscriptions.isNotEmpty()) {
+            dao.insertSubscriptions(backup.subscriptions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
+        }
+        if (backup.journalEntries.isNotEmpty()) {
+            dao.insertJournalEntries(backup.journalEntries.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
+        }
+        if (backup.postings.isNotEmpty()) {
+            dao.insertPostings(backup.postings.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
         }
         if (backup.streakDates.isNotEmpty()) {
             val currentDates = StreakManager.getActionDates(context)
@@ -189,7 +230,10 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         dao.insertPendingTransaction(updatedTransaction)
         triggerSync()
     }
-    suspend fun deletePendingTransaction(id: String) { dao.deletePendingTransactionById(id); try { com.oryno.piggy_ledger.service.SyncManager(context).deleteFromCloud("pending_transactions", id) } catch(e: Exception){}; triggerSync() }
+    suspend fun deletePendingTransaction(id: String) {
+        dao.deletePendingTransactionById(id)
+        triggerSync()
+    }
     suspend fun resolvePendingTransaction(pendingId: String, accountId: String) { dao.resolvePendingTransaction(pendingId, accountId); triggerSync() }
     suspend fun clearPendingReviewFlag(id: String) { dao.clearPendingReviewFlag(id); triggerSync() }
 

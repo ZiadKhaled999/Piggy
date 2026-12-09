@@ -114,20 +114,22 @@ object StreakManager {
         val dates = getActionDates(context)
         if (dates.isEmpty()) return 0
         val sortedDates = dates.sorted()
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        
+        val utcFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+
         var maxStreak = 0
         var currentStreak = 0
-        var prevCal: Calendar? = null
+        var prevDayMillis: Long? = null
 
         for (dateStr in sortedDates) {
-            val date = try { dateFormat.parse(dateStr) } catch (e: Exception) { null } ?: continue
-            val currCal = Calendar.getInstance().apply { time = date }
-            
-            if (prevCal == null) {
+            val date = try { utcFormat.parse(dateStr) } catch (_: Exception) { null } ?: continue
+            val currDayMillis = date.time
+
+            if (prevDayMillis == null) {
                 currentStreak = 1
             } else {
-                val diffDays = ((currCal.timeInMillis - prevCal.timeInMillis) / (24 * 60 * 60 * 1000)).toInt()
+                val diffDays = ((currDayMillis - prevDayMillis) / 86_400_000L).toInt()
                 if (diffDays == 1) {
                     currentStreak++
                 } else if (diffDays > 1) {
@@ -137,7 +139,7 @@ object StreakManager {
             if (currentStreak > maxStreak) {
                 maxStreak = currentStreak
             }
-            prevCal = currCal
+            prevDayMillis = currDayMillis
         }
         val activeStreak = getStreak(context)
         return maxOf(maxStreak, activeStreak)
@@ -259,7 +261,7 @@ object StreakManager {
                     }
                 } catch (_e: Exception) {}
 
-                com.oryno.piggy_ledger.service.SyncManager(context).syncAll()
+                com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(context.applicationContext)
             } catch (e: Exception) {
                 android.util.Log.e("StreakManager", "Failed to sync streak dates to Room", e)
             }

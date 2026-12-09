@@ -327,4 +327,114 @@ class AiVisualBlocksAndScenariosTest {
         val chartPrompt = "Show my monthly spending insights chart"
         assertTrue(AiVisualBlockBuilder.isAnalyticsOrChartQuery(chartPrompt))
     }
+
+    @Test
+    fun commodityAndInvestmentsRouting_detectsExactPurityAndAvoidsSpendingChartConflict() {
+        val gold24Chart = "Show me the live chart for 24k gold price"
+        assertTrue(AiVisualBlockBuilder.isCommodityChartQuery(gold24Chart))
+        assertTrue(AiVisualBlockBuilder.isMarketCommodityOnlyQuery(gold24Chart))
+        assertFalse(AiVisualBlockBuilder.isAnalyticsOrChartQuery(gold24Chart))
+        assertEquals(listOf("GOLD" to "24k"), AiVisualBlockBuilder.detectRequestedCommodities(gold24Chart))
+
+        val silver925Chart = "What is the live price chart of silver 925 today?"
+        assertTrue(AiVisualBlockBuilder.isCommodityChartQuery(silver925Chart))
+        assertFalse(AiVisualBlockBuilder.isAnalyticsOrChartQuery(silver925Chart))
+        assertEquals(listOf("SILVER" to "925"), AiVisualBlockBuilder.detectRequestedCommodities(silver925Chart))
+
+        val overallGoldChart = "Live overall gold market chart"
+        assertTrue(AiVisualBlockBuilder.isCommodityChartQuery(overallGoldChart))
+        assertEquals(listOf("GOLD" to "Overall"), AiVisualBlockBuilder.detectRequestedCommodities(overallGoldChart))
+
+        val myPortfolio = "Show a table of my investments and gold portfolio"
+        assertTrue(AiVisualBlockBuilder.isInvestmentsQuery(myPortfolio))
+        assertFalse(AiVisualBlockBuilder.isMarketCommodityOnlyQuery(myPortfolio))
+
+        val subsQuery = "Show my paused subscriptions"
+        assertTrue(AiVisualBlockBuilder.isSubscriptionsQuery(subsQuery))
+        assertEquals("PAUSED", AiVisualBlockBuilder.detectRequestedSubscriptionFilter(subsQuery))
+    }
+
+    @Test
+    fun sovereignAiResponse_roundTripsInvestmentsChartAndSubscriptionsBlocks() {
+        val original = SovereignAiResponse(
+            archetypeRationale = "# 85,400 EGP\n\nYour portfolio is up overall.",
+            uiBlocks = listOf(
+                UiBlock.InvestmentsTableBlock(
+                    title = "Investments Portfolio",
+                    currencyCode = "EGP",
+                    totalValueFormatted = "85,400 EGP",
+                    totalCostFormatted = "72,000 EGP",
+                    netGainLossFormatted = "+13,400 EGP",
+                    netGainLossPct = "+18.6%",
+                    isProfit = true,
+                    rows = listOf(
+                        UiBlock.InvestmentsTableBlock.InvestmentRowItem(
+                            assetId = "asset_1",
+                            assetName = "BTC Gold Bar",
+                            assetType = "GOLD",
+                            purityOrRate = "24K",
+                            qtyOrPrincipal = "10.0g",
+                            costFormatted = "38,000 EGP",
+                            liveValueFormatted = "45,000 EGP",
+                            gainLossFormatted = "+7,000 EGP",
+                            gainLossPct = "+18.4%",
+                            isProfit = true,
+                            startDateLabel = "Jan 10, 2026"
+                        )
+                    )
+                ),
+                UiBlock.CommodityLiveChartBlock(
+                    metalType = "SILVER",
+                    selectedPurity = "925",
+                    currencyCode = "EGP",
+                    silver999 = 55.0,
+                    silver925 = 50.8,
+                    silver900 = 49.5,
+                    lastUpdatedMillis = 1765000000000L
+                ),
+                UiBlock.SubscriptionCardsBlock(
+                    title = "Subscriptions",
+                    monthlyTotalFormatted = "450 EGP",
+                    activeCount = 1,
+                    pausedCount = 0,
+                    archivedCount = 0,
+                    currencyCode = "EGP",
+                    initialStatusFilter = "ACTIVE",
+                    items = listOf(
+                        UiBlock.SubscriptionCardsBlock.SubscriptionCardData(
+                            id = "sub_1",
+                            name = "Netflix",
+                            amountFormatted = "250.00 EGP",
+                            monthlyEquivFormatted = "250 EGP",
+                            billingCycle = "MONTHLY",
+                            category = "cat_entertainment",
+                            status = "ACTIVE",
+                            diffDays = 3,
+                            renewalDateLabel = "Dec 10, 2026",
+                            linkedAccountName = "CIB Visa",
+                            autoDebit = true
+                        )
+                    )
+                )
+            )
+        )
+
+        val encoded = aiJson.encodeToString(original)
+        val decoded = aiJson.decodeFromString<SovereignAiResponse>(encoded)
+
+        assertEquals(3, decoded.uiBlocks.size)
+        val invest = decoded.uiBlocks[0] as UiBlock.InvestmentsTableBlock
+        assertEquals("85,400 EGP", invest.totalValueFormatted)
+        assertEquals("24K", invest.rows[0].purityOrRate)
+
+        val commodity = decoded.uiBlocks[1] as UiBlock.CommodityLiveChartBlock
+        assertEquals("SILVER", commodity.metalType)
+        assertEquals("925", commodity.selectedPurity)
+        assertEquals(50.8, commodity.silver925, 0.01)
+
+        val subs = decoded.uiBlocks[2] as UiBlock.SubscriptionCardsBlock
+        assertEquals(1, subs.activeCount)
+        assertEquals("Netflix", subs.items[0].name)
+        assertTrue(subs.items[0].autoDebit)
+    }
 }

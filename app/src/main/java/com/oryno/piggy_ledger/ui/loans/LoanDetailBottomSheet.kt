@@ -1,12 +1,14 @@
 package com.oryno.piggy_ledger.ui.loans
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,8 +44,10 @@ import com.oryno.piggy_ledger.ui.responsiveTextSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.Loan
 import com.oryno.piggy_ledger.data.LoanType
+import com.oryno.piggy_ledger.ui.BrandLogo
 import com.oryno.piggy_ledger.ui.PiggyLedgerViewModel
 import com.oryno.piggy_ledger.ui.ToastUtil
 import com.oryno.piggy_ledger.ui.getCurrencySymbol
@@ -71,6 +75,14 @@ internal fun LoanDetailBottomSheet(
 
     var showTimeline by remember(loan.id) { mutableStateOf(false) }
     var showDeleteConfirm by remember(loan.id) { mutableStateOf(false) }
+    var showMarkPaidPanel by remember(loan.id) { mutableStateOf(false) }
+    var settleAccountId by remember(loan.id, loan.accountId) { mutableStateOf(loan.accountId) }
+
+    val linkableAccounts by viewModel.linkableAccounts.collectAsState()
+    val allAccounts by viewModel.allAccounts.collectAsState()
+    val linkedAccount = remember(allAccounts, loan.accountId) {
+        loan.accountId?.let { id -> allAccounts.find { it.id == id } }
+    }
 
     val payments by viewModel.getPaymentsForLoan(loan.id).collectAsState(initial = emptyList())
     val paidAmount = payments.sumOf { it.amount }
@@ -93,7 +105,9 @@ internal fun LoanDetailBottomSheet(
     ) {
         if (showTimeline) {
             LoanTimelineSheetContent(
-                loanId = loan.id,
+                loan = loan,
+                accounts = linkableAccounts,
+                remainingAmount = remainingAmount,
                 payments = payments,
                 viewModel = viewModel,
                 appCurrency = appCurrency,
@@ -348,6 +362,18 @@ internal fun LoanDetailBottomSheet(
                             thickness = 1.dp
                         )
 
+                        // Linked Account row
+                        DetailInfoRow(
+                            label = stringResource(R.string.loan_linked_account_label),
+                            value = linkedAccount?.let { "${it.name} (${it.type.name})" }
+                                ?: stringResource(R.string.general_ledger)
+                        )
+
+                        HorizontalDivider(
+                            color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
+                            thickness = 1.dp
+                        )
+
                         // Due Date row
                         Row(
                             modifier = Modifier
@@ -427,13 +453,18 @@ internal fun LoanDetailBottomSheet(
                     if (!loan.isPaidOff) {
                         Button(
                             onClick = {
-                                viewModel.markLoanAsPaid(loan.id)
-                                ToastUtil.show(
-                                    context,
-                                    context.getString(R.string.toast_loan_closed),
-                                    Toast.LENGTH_SHORT
-                                )
-                                onDismiss()
+                                if (remainingAmount > 0.0001) {
+                                    showMarkPaidPanel = !showMarkPaidPanel
+                                    showDeleteConfirm = false
+                                } else {
+                                    viewModel.markLoanAsPaid(loan.id, null)
+                                    ToastUtil.show(
+                                        context,
+                                        context.getString(R.string.toast_loan_closed),
+                                        Toast.LENGTH_SHORT
+                                    )
+                                    onDismiss()
+                                }
                             },
                             modifier = Modifier
                                 .weight(2f)
@@ -458,7 +489,10 @@ internal fun LoanDetailBottomSheet(
                     }
 
                     Button(
-                        onClick = { showDeleteConfirm = true },
+                        onClick = {
+                            showDeleteConfirm = true
+                            showMarkPaidPanel = false
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
@@ -485,6 +519,102 @@ internal fun LoanDetailBottomSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+
+                AnimatedVisibility(visible = showMarkPaidPanel && !loan.isPaidOff) {
+                    val currencySymbol = getCurrencySymbol(appCurrency)
+                    val formattedRemaining = "$currencySymbol${String.format(Locale.US, "%.2f", remainingAmount)}"
+                    val selectedSettleAccount = remember(linkableAccounts, settleAccountId) {
+                        linkableAccounts.find { it.id == settleAccountId }
+                    }
+                    Surface(
+                        color = Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp)
+                            .testTag("loan_mark_paid_account_panel")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settle_remaining_fmt, formattedRemaining),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NavyDark
+                            )
+                            Text(
+                                text = stringResource(R.string.payoff_account_label),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TextLight
+                            )
+                            LoanAccountSelectorStrip(
+                                accounts = linkableAccounts,
+                                selectedAccountId = settleAccountId,
+                                accentColor = if (loan.type == LoanType.LENT) PinkAccent else NavyDark,
+                                chipTagPrefix = "settle_account_chip",
+                                onSelect = { settleAccountId = it }
+                            )
+                            if (selectedSettleAccount != null && remainingAmount > 0.0001) {
+                                val isAddition = loan.type == LoanType.LENT
+                                val effectText = if (isAddition) {
+                                    stringResource(R.string.loan_effect_add_fmt, formattedRemaining, selectedSettleAccount.name)
+                                } else {
+                                    stringResource(R.string.loan_effect_deduct_fmt, formattedRemaining, selectedSettleAccount.name)
+                                }
+                                val effectColor = if (isAddition) Color(0xFF059669) else Color(0xFFDC2626)
+                                Surface(
+                                    color = effectColor.copy(alpha = 0.09f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, effectColor.copy(alpha = 0.25f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = effectText,
+                                        color = effectColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.markLoanAsPaid(loan.id, settleAccountId)
+                                    ToastUtil.show(
+                                        context,
+                                        context.getString(R.string.toast_loan_closed),
+                                        Toast.LENGTH_SHORT
+                                    )
+                                    showMarkPaidPanel = false
+                                    onDismiss()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("loan_confirm_mark_paid_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (loan.type == LoanType.LENT) PinkAccent else NavyDark,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.confirm_payoff_btn),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -576,7 +706,9 @@ private fun DetailInfoRow(
 
 @Composable
 private fun LoanTimelineSheetContent(
-    loanId: String,
+    loan: Loan,
+    accounts: List<Account>,
+    remainingAmount: Double,
     payments: List<com.oryno.piggy_ledger.data.LoanPayment>,
     viewModel: PiggyLedgerViewModel,
     appCurrency: String,
@@ -587,6 +719,7 @@ private fun LoanTimelineSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -594,6 +727,7 @@ private fun LoanTimelineSheetContent(
         var showAddPayment by remember { mutableStateOf(false) }
 
         if (showAddPayment) {
+            val currencySymbol = getCurrencySymbol(appCurrency)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -601,7 +735,7 @@ private fun LoanTimelineSheetContent(
                 IconButton(
                     onClick = { showAddPayment = false },
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .background(Color(0xFFF1F5F9), CircleShape)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = NavyDark)
@@ -619,13 +753,24 @@ private fun LoanTimelineSheetContent(
 
             var payAmount by remember { mutableStateOf("") }
             var payNote by remember { mutableStateOf("") }
+            var selectedPayAccountId by remember(loan.id, loan.accountId) { mutableStateOf(loan.accountId) }
+            val parsedAmount = payAmount
+                .replace(currencySymbol, "")
+                .replace("$", "")
+                .trim()
+                .toDoubleOrNull() ?: 0.0
+            val selectedAccount = remember(accounts, selectedPayAccountId) {
+                accounts.find { it.id == selectedPayAccountId }
+            }
 
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     value = payAmount,
                     onValueChange = { if (it.all { c -> c.isDigit() || c == '.' }) payAmount = it },
                     label = { Text(stringResource(R.string.payment_amount)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("payoff_amount_input"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -634,44 +779,126 @@ private fun LoanTimelineSheetContent(
                     ),
                     leadingIcon = {
                         Text(
-                            getCurrencySymbol(appCurrency),
+                            currencySymbol,
                             fontWeight = FontWeight.Bold,
                             color = NavyDark,
                             modifier = Modifier.padding(start = 16.dp)
                         )
                     }
                 )
+
+                if (remainingAmount > 0.0001) {
+                    val formattedRem = "$currencySymbol${String.format(Locale.US, "%.2f", remainingAmount)}"
+                    Surface(
+                        onClick = { payAmount = String.format(Locale.US, "%.2f", remainingAmount) },
+                        color = PinkPrimary.copy(alpha = 0.09f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, PinkPrimary.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("payoff_full_remaining_chip")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.payoff_full_remaining_btn, formattedRem),
+                                color = PinkPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = payNote,
                     onValueChange = { payNote = it },
                     label = { Text(stringResource(R.string.payment_note)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("payoff_note_input"),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = PinkPrimary,
                         unfocusedBorderColor = Color(0xFFE2E8F0)
                     )
                 )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.payoff_account_label),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NavyDark
+                    )
+                    LoanAccountSelectorStrip(
+                        accounts = accounts,
+                        selectedAccountId = selectedPayAccountId,
+                        accentColor = PinkPrimary,
+                        chipTagPrefix = "payoff_account_chip",
+                        onSelect = { selectedPayAccountId = it }
+                    )
+                }
+
+                if (selectedAccount != null && parsedAmount > 0.0) {
+                    val isAddition = loan.type == LoanType.LENT
+                    val formattedPay = "$currencySymbol${String.format(Locale.US, "%.2f", parsedAmount)}"
+                    val effectText = if (isAddition) {
+                        stringResource(R.string.loan_effect_add_fmt, formattedPay, selectedAccount.name)
+                    } else {
+                        stringResource(R.string.loan_effect_deduct_fmt, formattedPay, selectedAccount.name)
+                    }
+                    val effectColor = if (isAddition) Color(0xFF059669) else Color(0xFFDC2626)
+                    Surface(
+                        color = effectColor.copy(alpha = 0.09f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, effectColor.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("payoff_balance_effect_pill")
+                    ) {
+                        Text(
+                            text = effectText,
+                            color = effectColor,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+
                 Button(
                     onClick = {
-                        val amt = payAmount
-                            .replace(getCurrencySymbol(appCurrency), "")
-                            .replace("$", "")
-                            .trim()
-                            .toDoubleOrNull() ?: 0.0
-                        if (amt > 0) {
-                            viewModel.addLoanPayment(loanId, amt, payNote.takeIf { it.isNotBlank() })
+                        if (parsedAmount > 0) {
+                            viewModel.addLoanPayment(
+                                loanId = loan.id,
+                                amount = parsedAmount,
+                                note = payNote.takeIf { it.isNotBlank() },
+                                accountId = selectedPayAccountId
+                            )
                             ToastUtil.show(
                                 screenContext,
                                 screenContext.getString(R.string.toast_loan_payment_added),
                                 Toast.LENGTH_SHORT
                             )
                             showAddPayment = false
+                        } else {
+                            ToastUtil.show(
+                                screenContext,
+                                screenContext.getString(R.string.payment_amount_invalid_toast),
+                                Toast.LENGTH_SHORT
+                            )
                         }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
+                        .height(54.dp)
+                        .testTag("confirm_payoff_payment_button"),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
                 ) {
@@ -814,6 +1041,95 @@ private fun LoanTimelineSheetContent(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoanAccountSelectorStrip(
+    accounts: List<Account>,
+    selectedAccountId: String?,
+    accentColor: Color,
+    chipTagPrefix: String,
+    onSelect: (String?) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        item {
+            val isSelected = selectedAccountId == null
+            Surface(
+                onClick = { onSelect(null) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) accentColor.copy(alpha = 0.12f) else Color.White,
+                border = BorderStroke(1.2.dp, if (isSelected) accentColor else Color(0xFFE2E8F0)),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("${chipTagPrefix}_none")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ReceiptLong,
+                        contentDescription = null,
+                        tint = if (isSelected) accentColor else TextLight,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.general_ledger),
+                        fontSize = 12.5.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) accentColor else NavyDark,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        items(accounts, key = { it.id }) { account ->
+            val isSelected = selectedAccountId == account.id
+            Surface(
+                onClick = { onSelect(account.id) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) accentColor.copy(alpha = 0.12f) else Color.White,
+                border = BorderStroke(1.2.dp, if (isSelected) accentColor else Color(0xFFE2E8F0)),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("${chipTagPrefix}_${account.id}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BrandLogo(
+                        provider = account.provider ?: account.name,
+                        accountType = account.type,
+                        iconColorHex = account.icon_color,
+                        logoUrl = account.logo_url,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = account.name,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) accentColor else NavyDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${getCurrencySymbol(account.currency)}${String.format(Locale.US, "%,.0f", account.current_balance)}",
+                            fontSize = 10.5.sp,
+                            color = TextLight,
+                            maxLines = 1
+                        )
                     }
                 }
             }

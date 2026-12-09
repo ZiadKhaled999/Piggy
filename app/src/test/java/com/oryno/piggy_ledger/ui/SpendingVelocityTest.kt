@@ -16,6 +16,7 @@ import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityMatrixData
 import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityShareHelper
 import com.oryno.piggy_ledger.ui.analytics.buildSpendingVelocityMatrixData
+import com.oryno.piggy_ledger.ui.analytics.VelocityBenchmarkMode
 import com.oryno.piggy_ledger.ui.analytics.computeInsightsWindow
 import com.oryno.piggy_ledger.ui.analytics.computeLitRows
 import com.oryno.piggy_ledger.ui.theme.PiggyLedgerTheme
@@ -76,7 +77,7 @@ class SpendingVelocityTest {
             nowMillis = now,
             locale = locale
         )
-        assertEquals(21, monthlyData.columnsCount)
+        assertTrue("Columns count should match calendar days in active month (28..31)", monthlyData.columnsCount in 28..31)
         assertEquals(123.0, monthlyData.headlineAmount, 0.01)
         assertTrue(monthlyData.isCurrentOngoingPeriod)
         assertEquals(123.0, monthlyData.activeTotalSoFar, 0.01)
@@ -256,6 +257,69 @@ class SpendingVelocityTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("spending_velocity_screen").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.velocity_spending_more)).assertIsDisplayed()
+    }
+
+    @Test
+    fun velocityBenchmarkCascade_budgetPaceAndNone() {
+        val locale = Locale.US
+        val now = System.currentTimeMillis()
+        val tx = listOf(
+            AccountTransaction(id = "tx1", account_id = "acc1", amount = -500.0, merchant = "groceries", timestamp = now)
+        )
+
+        val budgetData = buildSpendingVelocityMatrixData(
+            expenses = tx,
+            mode = InsightsPeriodMode.MONTHLY,
+            offset = 0,
+            nowMillis = now,
+            locale = locale,
+            benchmarkMode = VelocityBenchmarkMode.BUDGET_PACE,
+            monthlyBudget = 3000.0
+        )
+        assertEquals(3000.0, budgetData.benchmarkFullTotal, 0.01)
+        assertTrue(budgetData.benchmarkCumulativeSeries.last() == 3000.0)
+
+        val noneData = buildSpendingVelocityMatrixData(
+            expenses = tx,
+            mode = InsightsPeriodMode.MONTHLY,
+            offset = 0,
+            nowMillis = now,
+            locale = locale,
+            benchmarkMode = VelocityBenchmarkMode.NONE
+        )
+        assertEquals(0.0, noneData.benchmarkFullTotal, 0.01)
+        assertEquals(VelocityBenchmarkMode.NONE, noneData.benchmarkMode)
+    }
+
+    @Test
+    fun velocityTransferExclusion_filtersTransfers() {
+        val locale = Locale.US
+        val now = System.currentTimeMillis()
+        val txs = listOf(
+            AccountTransaction(id = "exp", account_id = "acc1", amount = -200.0, merchant = "Food", timestamp = now),
+            AccountTransaction(id = "tr1", account_id = "acc1", amount = -500.0, merchant = "transfer to savings", timestamp = now),
+            AccountTransaction(id = "tr2", account_id = "acc1", amount = -300.0, merchant = "ATM - loan_sync", timestamp = now)
+        )
+
+        val excludedData = buildSpendingVelocityMatrixData(
+            expenses = txs,
+            mode = InsightsPeriodMode.MONTHLY,
+            offset = 0,
+            nowMillis = now,
+            locale = locale,
+            excludeTransfers = true
+        )
+        assertEquals(200.0, excludedData.activeTotalSoFar, 0.01)
+
+        val includedData = buildSpendingVelocityMatrixData(
+            expenses = txs,
+            mode = InsightsPeriodMode.MONTHLY,
+            offset = 0,
+            nowMillis = now,
+            locale = locale,
+            excludeTransfers = false
+        )
+        assertEquals(1000.0, includedData.activeTotalSoFar, 0.01)
     }
 
     private fun sampleVelocityData(

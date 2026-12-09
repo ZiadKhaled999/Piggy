@@ -51,21 +51,18 @@ object DeadlineAndReminderUtils {
      * Returns 0 if same calendar day, >0 if [toMillis] is in future days, <0 if overdue.
      */
     fun calendarDaysBetween(fromMillis: Long, toMillis: Long): Int {
-        val startCal = Calendar.getInstance().apply {
-            timeInMillis = fromMillis
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val localStart = Calendar.getInstance().apply { timeInMillis = fromMillis }
+        val localEnd = Calendar.getInstance().apply { timeInMillis = toMillis }
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val utcStart = Calendar.getInstance(utc).apply {
+            clear()
+            set(localStart.get(Calendar.YEAR), localStart.get(Calendar.MONTH), localStart.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
         }
-        val endCal = Calendar.getInstance().apply {
-            timeInMillis = toMillis
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val utcEnd = Calendar.getInstance(utc).apply {
+            clear()
+            set(localEnd.get(Calendar.YEAR), localEnd.get(Calendar.MONTH), localEnd.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
         }
-        val diffMs = endCal.timeInMillis - startCal.timeInMillis
+        val diffMs = utcEnd.timeInMillis - utcStart.timeInMillis
         return TimeUnit.MILLISECONDS.toDays(diffMs).toInt()
     }
 
@@ -221,12 +218,12 @@ object LoanDeadlineNotifier {
             val allPayments = dao.getAllLoanPaymentsSync()
             val now = System.currentTimeMillis()
 
-            val currencyCode = try {
+            val defaultCurrencyCode = try {
                 UserPreferences(context).appCurrency.first()
             } catch (_: Exception) {
                 "EGP"
             }
-            val currencySymbol = getCurrencySymbol(currencyCode)
+            val accountsById = dao.getActiveAccountsSync().associateBy { it.id }
             val notificationHelper = NotificationHelper(context)
 
             // Cancel notifications for loans that were deleted, paid off, or fully settled via logs
@@ -270,10 +267,11 @@ object LoanDeadlineNotifier {
 
                 val currentNow = System.currentTimeMillis()
                 if (DeadlineAndReminderUtils.shouldSendLoanDeadlineNotification(context, freshLoan.id, currentNow, minIntervalMs)) {
+                    val loanCurrency = freshLoan.accountId?.let { accountsById[it]?.currency } ?: defaultCurrencyCode
                     notificationHelper.showDeadlineNotification(
                         contactName = freshLoan.contactName,
                         amount = freshRemaining,
-                        currencySymbol = currencySymbol,
+                        currencySymbol = getCurrencySymbol(loanCurrency),
                         notificationId = freshLoan.id.hashCode()
                     )
                     DeadlineAndReminderUtils.markLoanDeadlineNotified(context, freshLoan.id, currentNow)

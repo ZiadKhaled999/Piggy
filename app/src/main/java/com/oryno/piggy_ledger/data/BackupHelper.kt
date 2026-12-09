@@ -8,7 +8,11 @@ object BackupHelper {
 
     fun escapeCsv(value: Any?): String {
         if (value == null) return ""
-        val str = value.toString()
+        if (value is Number) return value.toString()
+        var str = value.toString()
+        if (str.startsWith("=") || str.startsWith("+") || str.startsWith("-") || str.startsWith("@")) {
+            str = "'$str"
+        }
         if (str.contains(",") || str.contains("\"") || str.contains("\n") || str.contains("\r")) {
             return "\"" + str.replace("\"", "\"\"") + "\""
         }
@@ -1120,5 +1124,9 @@ data class FullBackupData(
     val accounts: List<Account>,
     val accountTransactions: List<AccountTransaction>,
     val pendingTransactions: List<PendingTransaction>,
-    val streakDates: Set<String>
+    val streakDates: Set<String>,
+    val assets: List<AssetEntity> = emptyList(),
+    val subscriptions: List<SubscriptionEntity> = emptyList(),
+    val journalEntries: List<JournalEntryEntity> = emptyList(),
+    val postings: List<PostingEntity> = emptyList()
 )

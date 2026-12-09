@@ -102,6 +102,10 @@ CREATE TABLE IF NOT EXISTS account_transactions (
     merchant TEXT NOT NULL,
     timestamp BIGINT NOT NULL,
     source TEXT NOT NULL,
+    "sourceKey" TEXT,
+    reference TEXT,
+    "duplicateGroupId" TEXT,
+    "needsReview" BOOLEAN DEFAULT false,
     "createdAt" BIGINT NOT NULL,
     "updatedAt" BIGINT NOT NULL,
     "isSynced" BOOLEAN DEFAULT true,
@@ -117,6 +121,12 @@ CREATE TABLE IF NOT EXISTS pending_transactions (
     raw_sms_body TEXT NOT NULL,
     sender TEXT NOT NULL,
     timestamp BIGINT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'AUTOMATIC_SMS',
+    "notificationPackage" TEXT,
+    "sourceKey" TEXT,
+    reference TEXT,
+    "duplicateGroupId" TEXT,
+    "needsReview" BOOLEAN DEFAULT false,
     "createdAt" BIGINT NOT NULL,
     "updatedAt" BIGINT NOT NULL,
     "isSynced" BOOLEAN DEFAULT true,
@@ -285,6 +295,7 @@ CREATE TABLE IF NOT EXISTS journal_entries (
 -- 17. Postings table (new)
 CREATE TABLE IF NOT EXISTS postings (
     id TEXT PRIMARY KEY,
+    "userId" TEXT NOT NULL DEFAULT '',
     "journalEntryId" TEXT NOT NULL,
     "accountId" TEXT NOT NULL,
     amount DOUBLE PRECISION NOT NULL,
@@ -327,7 +338,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_subscriptions_account ON subscriptions("accountId");
 
--- Add missing columns to existing tables (newly added data fields)
+-- Add missing columns to existing tables (newly added data fields / Room v27-v28 parity)
 ALTER TABLE goals ADD COLUMN IF NOT EXISTS "backedByAssetId" TEXT;
 ALTER TABLE loans ADD COLUMN IF NOT EXISTS "accountId" TEXT;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS "goldWeightGrams" DOUBLE PRECISION;
@@ -337,6 +348,25 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS "certificatePrincipal" DOUBLE PREC
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS "certificateInterestRate" DOUBLE PRECISION;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS "certificatePayoutFrequency" TEXT;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS "isSystemAccount" BOOLEAN DEFAULT false;
+ALTER TABLE postings ADD COLUMN IF NOT EXISTS "userId" TEXT NOT NULL DEFAULT '';
+ALTER TABLE account_transactions ADD COLUMN IF NOT EXISTS "sourceKey" TEXT;
+ALTER TABLE account_transactions ADD COLUMN IF NOT EXISTS reference TEXT;
+ALTER TABLE account_transactions ADD COLUMN IF NOT EXISTS "duplicateGroupId" TEXT;
+ALTER TABLE account_transactions ADD COLUMN IF NOT EXISTS "needsReview" BOOLEAN DEFAULT false;
+ALTER TABLE pending_transactions ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'AUTOMATIC_SMS';
+ALTER TABLE pending_transactions ADD COLUMN IF NOT EXISTS "notificationPackage" TEXT;
+ALTER TABLE pending_transactions ADD COLUMN IF NOT EXISTS "sourceKey" TEXT;
+ALTER TABLE pending_transactions ADD COLUMN IF NOT EXISTS reference TEXT;
+ALTER TABLE pending_transactions ADD COLUMN IF NOT EXISTS "duplicateGroupId" TEXT;
+ALTER TABLE pending_transactions ADD COLUMN IF NOT EXISTS "needsReview" BOOLEAN DEFAULT false;
+
+-- Backfill userId on existing postings rows using their parent journal_entries row
+UPDATE postings p
+SET "userId" = je."userId"
+FROM journal_entries je
+WHERE p."journalEntryId" = je.id
+  AND COALESCE(p."userId", '') = ''
+  AND COALESCE(je."userId", '') <> '';
 
 -- ENABLE RLS FOR NEW TABLES
 ALTER TABLE assets ENABLE ROW LEVEL SECURITY;
@@ -374,4 +404,109 @@ CREATE POLICY "Enable all access for streak_dates" ON streak_dates FOR ALL USING
 CREATE POLICY "Enable all access for ai_conversations" ON ai_conversations FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Enable all access for ai_chat_messages" ON ai_chat_messages FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Enable all access for onboarding_answers" ON onboarding_answers FOR ALL USING (true) WITH CHECK (true);
+
+-- 19. PiggySync Ordered Change Log Table (SRS v1.0 Section 4.3)
+CREATE TABLE IF NOT EXISTS sync_changes (
+    seq BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    table_name TEXT NOT NULL,
+    row_id TEXT NOT NULL,
+    op TEXT NOT NULL,              -- 'upsert' | 'delete'
+    updated_at BIGINT NOT NULL,
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    data JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sync_changes_user_seq
+    ON sync_changes(user_id, seq);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_sync_changes_idempotent
+    ON sync_changes(user_id, table_name, row_id, updated_at);
+
+ALTER TABLE sync_changes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Enable all access for sync_changes" ON sync_changes;
+CREATE POLICY "Enable all access for sync_changes" ON sync_changes FOR ALL USING (true) WITH CHECK (true);
+
+-- 20. Idempotent Backfill into sync_changes (all 16 synced tables in parent-before-child order)
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'onboarding_answers', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM onboarding_answers t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'user_preferences', "userId", CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM user_preferences t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'streak_dates', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM streak_dates t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'goals', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM goals t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'accounts', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM accounts t WHERE COALESCE("userId", '') <> '' AND COALESCE("isSystemAccount", false) = FALSE
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'loans', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM loans t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'assets', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM assets t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'subscriptions', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM subscriptions t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'journal_entries', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM journal_entries t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'transactions', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM transactions t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'loan_payments', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM loan_payments t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'account_transactions', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM account_transactions t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'pending_transactions', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM pending_transactions t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'postings', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM postings t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'ai_conversations', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM ai_conversations t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
+INSERT INTO sync_changes (user_id, table_name, row_id, op, updated_at, deleted, data)
+SELECT "userId", 'ai_chat_messages', id, CASE WHEN COALESCE("is_deleted", false) THEN 'delete' ELSE 'upsert' END, "updatedAt", COALESCE("is_deleted", false), to_jsonb(t)
+FROM ai_chat_messages t WHERE COALESCE("userId", '') <> ''
+ON CONFLICT (user_id, table_name, row_id, updated_at) DO NOTHING;
+
 

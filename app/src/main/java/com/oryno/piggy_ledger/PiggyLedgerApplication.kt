@@ -165,6 +165,12 @@ class PiggyLedgerApplication : Application() {
             Log.e("PiggyLedgerApp", "Failed to schedule PiggyRemoteConfigWorker", e)
         }
 
+        try {
+            com.oryno.piggy_ledger.service.SyncManager.initializeDiagnostics(this)
+        } catch (e: Exception) {
+            Log.e("PiggyLedgerApp", "Failed to initialize SyncManager diagnostics", e)
+        }
+
         // FIX(sync): periodic cloud sync (6h, CONNECTED, UPDATE) so data converges
         // even without edits; one-time triggers cover immediacy. Best-effort.
         try {
@@ -173,20 +179,19 @@ class PiggyLedgerApplication : Application() {
             Log.e("PiggyLedgerApp", "Failed to schedule SyncWorker", e)
         }
 
-        // FIX(sync): if previous sync attempts were capped, force a full resync now
+        // FIX(sync): if previous sync attempts were capped, trigger full resync now
+        // (flag is cleared inside SyncManager/SyncWorker only once sync actually succeeds).
         try {
             if (com.oryno.piggy_ledger.service.SyncWorker.needsFullResync(this)) {
-                Log.i("PiggyLedgerApp", "Full resync flagged, triggering immediate sync")
-                com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(this)
-                com.oryno.piggy_ledger.service.SyncWorker.clearFullResyncFlag(this)
+                Log.i("PiggyLedgerApp", "Full resync flagged, triggering instant sync")
+                com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this)
             }
         } catch (e: Exception) {
             Log.e("PiggyLedgerApp", "Failed to check or trigger full resync", e)
         }
 
-        // FIX(sync): register network callback to trigger sync when connectivity
-        // is restored. This ensures offline changes sync as soon as WiFi returns,
-        // even if WorkManager periodic/one-time work gave up or is delayed.
+        // FIX(sync): register network callback to trigger instant sync as soon as
+        // connectivity returns or becomes validated, avoiding WorkManager scheduling delays.
         try {
             registerNetworkCallback()
         } catch (e: Exception) {
@@ -205,20 +210,36 @@ class PiggyLedgerApplication : Application() {
                 .build()
 
             networkCallback = object : ConnectivityManager.NetworkCallback() {
+                @Volatile
+                private var lastValidated: Boolean = false
+
                 override fun onAvailable(network: Network) {
-                    Log.i("PiggyLedgerApp", "Network became available, triggering sync")
-                    // Small delay to let Clerk session stabilize if needed
-                    CoroutineScope(Dispatchers.IO).launch {
-                        try {
-                            kotlinx.coroutines.delay(2000)
-                            com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(this@PiggyLedgerApplication)
-                        } catch (e: Exception) {
-                            Log.e("PiggyLedgerApp", "Network callback sync trigger failed", e)
-                        }
+                    val caps = connectivityManager.getNetworkCapabilities(network)
+                    val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != false
+                    val isValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                    lastValidated = isValidated
+                    if (hasInternet) {
+                        Log.i("PiggyLedgerApp", "Network available (validated=$isValidated), triggering instant sync")
+                        com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this@PiggyLedgerApplication)
+                    }
+                }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    val isValidated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (hasInternet && isValidated && !lastValidated) {
+                        lastValidated = true
+                        Log.i("PiggyLedgerApp", "Network validated, triggering instant sync")
+                        com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this@PiggyLedgerApplication)
+                    } else if (!hasInternet) {
+                        lastValidated = false
                     }
                 }
 
                 override fun onLost(network: Network) {
+                    if (connectivityManager.activeNetwork == null) {
+                        lastValidated = false
+                    }
                     Log.i("PiggyLedgerApp", "Network lost")
                 }
             }

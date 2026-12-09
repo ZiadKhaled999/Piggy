@@ -2,6 +2,8 @@ package com.oryno.piggy_ledger.service
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -9,17 +11,23 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.GetTokenOptions
 import com.clerk.api.session.fetchToken
+import com.oryno.piggy_ledger.data.SyncRunStatus
+import com.oryno.piggy_ledger.data.UserPreferences
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 class SyncWorker(
@@ -28,94 +36,87 @@ class SyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     private val prefs: SharedPreferences by lazy {
-        applicationContext.getSharedPreferences("sync_state", Context.MODE_PRIVATE)
+        applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     override suspend fun doWork(): Result {
-        // FIX(sync): previously the syncAll() Boolean was discarded and success()
-        // was always returned, so offline/401/500 failures were forgotten until
-        // logout. Retry (with backoff) on failure; logged-out = nothing to do.
         if (Clerk.userFlow.value == null) return Result.success()
 
         return try {
-            // FIX(sync): refresh token BEFORE sync attempt. If 401/unauth, this
-            // gives us a fresh token. If refresh also fails, user is truly
-            // signed out — fail fast, don't retry forever.
             val authHeader = getValidAuthHeader()
             if (authHeader == null) {
-                Log.w("SyncWorker", "No valid auth header after refresh, user likely signed out")
+                Log.w(TAG, "No valid auth header after refresh, user likely signed out")
                 return Result.failure()
             }
 
-            val ok = SyncManager(applicationContext).syncAll(authHeader)
-            if (ok) {
-                prefs.edit().putBoolean("needs_full_resync", false).apply()
-                Result.success()
-            } else {
-                // syncAll returned false but didn't throw - could be 4xx/5xx
-                // Check if we should retry or give up
-                handleSyncFailure()
+            val outcome = SyncManager(applicationContext).syncAllDetailed(authHeader)
+            when {
+                outcome.ok -> {
+                    prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, false).apply()
+                    Result.success()
+                }
+                outcome.status == SyncRunStatus.SIGNED_OUT -> Result.success()
+                else -> handleSyncFailure(outcome)
             }
         } catch (e: Exception) {
-            Log.w("SyncWorker", "syncAll() threw, attempt $runAttemptCount", e)
-            handleSyncFailure(e)
+            Log.w(TAG, "syncAll() threw, attempt $runAttemptCount", e)
+            handleExceptionFailure(e)
         }
     }
 
     private suspend fun getValidAuthHeader(): String? {
         val session = Clerk.sessionFlow.value ?: return null
 
-        // First attempt: get existing token
         var result = session.fetchToken(GetTokenOptions())
         if (result is ClerkResult.Success && !result.value.jwt.isNullOrEmpty()) {
             return "Bearer ${result.value.jwt}"
         }
 
-        // Token expired or invalid - force refresh
-        Log.i("SyncWorker", "Token expired, attempting force refresh")
+        Log.i(TAG, "Token expired, attempting force refresh")
         try {
             result = session.fetchToken(GetTokenOptions(skipCache = true))
             if (result is ClerkResult.Success && !result.value.jwt.isNullOrEmpty()) {
-                Log.i("SyncWorker", "Token force-refreshed successfully")
+                Log.i(TAG, "Token force-refreshed successfully")
                 return "Bearer ${result.value.jwt}"
             }
-            Log.w("SyncWorker", "Force refresh returned no token: $result")
+            Log.w(TAG, "Force refresh returned no token: $result")
         } catch (e: Exception) {
-            Log.w("SyncWorker", "Force refresh threw", e)
+            Log.w(TAG, "Force refresh threw", e)
         }
         return null
     }
 
-    private fun handleSyncFailure(e: Exception? = null): Result {
-        // FIX(sync): hard cap on retries. WorkManager's exponential backoff
-        // (10s -> 5h) means after ~8-10 retries the next attempt is hours away,
-        // effectively "never syncs again". Cap at 8, flag for next app-open.
+    private fun handleSyncFailure(outcome: SyncExecutionResult): Result {
         if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
-            Log.w("SyncWorker", "sync failed $MAX_RETRY_ATTEMPTS times, capping retries and flagging for full resync")
-            prefs.edit().putBoolean("needs_full_resync", true).apply()
+            Log.w(TAG, "sync failed $MAX_RETRY_ATTEMPTS times, capping retries and flagging full resync")
+            prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
             return Result.failure()
         }
 
-        // FIX(sync): distinguish error type for smarter retry
-        val isTransient = when {
-            e != null -> isTransientException(e)
-            else -> true // syncAll returned false without exception - assume transient (5xx, timeout)
-        }
-
-        return if (isTransient) {
-            Log.w("SyncWorker", "Transient failure (attempt $runAttemptCount), will retry with backoff")
+        return if (outcome.isTransientFailure) {
+            Log.w(TAG, "Transient failure (${outcome.status}, attempt $runAttemptCount), retrying with backoff")
             Result.retry()
         } else {
-            Log.w("SyncWorker", "Non-transient failure (attempt $runAttemptCount), failing fast")
-            prefs.edit().putBoolean("needs_full_resync", true).apply()
+            Log.w(TAG, "Non-transient failure (${outcome.status}, attempt $runAttemptCount), failing fast")
+            if (outcome.status == SyncRunStatus.PERMANENT_ERROR) {
+                prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
+            }
+            Result.failure()
+        }
+    }
+
+    private fun handleExceptionFailure(e: Exception): Result {
+        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
+            prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
+            return Result.failure()
+        }
+        return if (isTransientException(e)) Result.retry() else {
+            prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
             Result.failure()
         }
     }
 
     private fun isTransientException(e: Exception): Boolean {
-        // 5xx, 404 (eventual consistency), IOException, timeout, socket exception = transient
-        // 401, 403 = non-transient (auth/resource issue)
-        // 400 = non-transient (bad request - won't fix itself)
         val message = e.message?.lowercase() ?: ""
         return e is java.io.IOException
             || e is java.net.SocketTimeoutException
@@ -131,41 +132,126 @@ class SyncWorker(
 
     companion object {
         private const val TAG = "SyncWorker"
+        private const val PREFS_NAME = "sync_state"
+        private const val KEY_NEEDS_FULL_RESYNC = "needs_full_resync"
         private const val MAX_RETRY_ATTEMPTS = 8
-        const val UNIQUE_ONE_TIME = "SyncWork"
+        const val UNIQUE_ONE_TIME = "piggy-sync"
         const val UNIQUE_PERIODIC = "SyncPeriodic"
+
+        private val immediateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private var pendingCoalescedJob: Job? = null
+        private val jobLock = Any()
 
         private fun syncConstraints() = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-        // FIX(sync): single scheduling entry-point.
-        // APPEND_OR_REPLACE chains new work after current one (only replaces if failed/cancelled)
-        // This prevents killing an in-flight sync when network callback fires mid-upload.
+        /**
+         * Primary entry point after any local write or lifecycle trigger:
+         * 1. Enqueues expedited WorkManager (`piggy-sync`, APPEND_OR_REPLACE, CONNECTED)
+         *    so even if the app is backgrounded or offline right now, Android guarantees delivery.
+         * 2. If network is currently available AND user is authenticated, also triggers an
+         *    in-process immediate sync (short 150ms coalesce for multi-row writes) so online
+         *    devices sync in sub-second latency without waiting for WorkManager's scheduler.
+         */
         fun scheduleOneTime(context: Context) {
+            val appCtx = context.applicationContext ?: context
             try {
                 val req = OneTimeWorkRequestBuilder<SyncWorker>()
                     .setConstraints(syncConstraints())
+                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .build()
-                WorkManager.getInstance(context).enqueueUniqueWork(
+                WorkManager.getInstance(appCtx).enqueueUniqueWork(
                     UNIQUE_ONE_TIME,
                     ExistingWorkPolicy.APPEND_OR_REPLACE,
                     req
                 )
             } catch (e: Exception) {
-                Log.e(TAG, "SyncWork enqueue failed, will retry later", e)
+                Log.w(TAG, "SyncWork enqueue skipped/failed (e.g. unit test or stopped WM): ${e.message}")
+            }
+            triggerImmediateCoalesced(appCtx, delayMs = 150L)
+        }
+
+        /**
+         * Zero-delay immediate sync used when ConnectivityManager detects internet came online
+         * or when user taps "Sync Now". Runs SyncManager directly AND schedules expedited WorkManager
+         * fallback in case the OS suspends the process mid-flight.
+         */
+        fun triggerInstantOnConnectivity(context: Context) {
+            val appCtx = context.applicationContext ?: context
+            try {
+                val req = OneTimeWorkRequestBuilder<SyncWorker>()
+                    .setConstraints(syncConstraints())
+                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                    .build()
+                WorkManager.getInstance(appCtx).enqueueUniqueWork(
+                    UNIQUE_ONE_TIME,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
+                    req
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Connectivity WorkManager enqueue failed: ${e.message}")
+            }
+            triggerImmediateCoalesced(appCtx, delayMs = 0L)
+        }
+
+        private fun triggerImmediateCoalesced(appContext: Context, delayMs: Long) {
+            if (!isOnlineAndPossiblyAuthed(appContext)) {
+                immediateScope.launch {
+                    SyncManager.refreshPendingDiagnostics(appContext)
+                }
+                return
+            }
+            synchronized(jobLock) {
+                pendingCoalescedJob?.cancel()
+                pendingCoalescedJob = immediateScope.launch {
+                    if (delayMs > 0L) delay(delayMs)
+                    try {
+                        // Refresh pending count immediately
+                        SyncManager.refreshPendingDiagnostics(appContext)
+                        // If Clerk session isn't initialized quite yet on cold boot/reconnect, wait briefly once
+                        if (Clerk.userFlow.value == null && UserPreferences.getAuthenticatedSync(appContext)) {
+                            delay(400L)
+                        }
+                        if (Clerk.userFlow.value != null) {
+                            SyncManager(appContext).syncAll()
+                        }
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Immediate sync skipped/failed: ${t.message}")
+                    }
+                }
             }
         }
 
-        // FIX(sync): UPDATE preserves schedule while applying new constraints/backoff
+        private fun isOnlineAndPossiblyAuthed(context: Context): Boolean {
+            val authed = try {
+                Clerk.userFlow.value != null || UserPreferences.getAuthenticatedSync(context)
+            } catch (_: Throwable) {
+                false
+            }
+            if (!authed) return false
+
+            return try {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    ?: return false
+                val network = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(network) ?: return false
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
         fun schedulePeriodic(context: Context) {
+            val appCtx = context.applicationContext ?: context
             try {
                 val req = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
                     .setConstraints(syncConstraints())
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
                     .build()
-                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                WorkManager.getInstance(appCtx).enqueueUniquePeriodicWork(
                     UNIQUE_PERIODIC,
                     ExistingPeriodicWorkPolicy.UPDATE,
                     req
@@ -175,25 +261,33 @@ class SyncWorker(
             }
         }
 
-        // FIX(sync): logout wipes Room; a stray queued/periodic worker pulling
-        // after the wipe (while still authed) would repopulate just-deleted rows.
         fun cancelAll(context: Context) {
+            val appCtx = context.applicationContext ?: context
+            synchronized(jobLock) {
+                pendingCoalescedJob?.cancel()
+                pendingCoalescedJob = null
+            }
             try {
-                WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_ONE_TIME)
-                WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC)
+                WorkManager.getInstance(appCtx).cancelUniqueWork(UNIQUE_ONE_TIME)
+                WorkManager.getInstance(appCtx).cancelUniqueWork(UNIQUE_PERIODIC)
             } catch (e: Exception) {
                 Log.e(TAG, "SyncWork cancel failed", e)
             }
         }
 
         fun needsFullResync(context: Context): Boolean {
-            return context.getSharedPreferences("sync_state", Context.MODE_PRIVATE)
-                .getBoolean("needs_full_resync", false)
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_NEEDS_FULL_RESYNC, false)
+        }
+
+        fun flagFullResync(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
         }
 
         fun clearFullResyncFlag(context: Context) {
-            context.getSharedPreferences("sync_state", Context.MODE_PRIVATE)
-                .edit().putBoolean("needs_full_resync", false).apply()
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_NEEDS_FULL_RESYNC, false).apply()
         }
     }
 }

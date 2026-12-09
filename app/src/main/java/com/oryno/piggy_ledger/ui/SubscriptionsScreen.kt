@@ -93,7 +93,7 @@ fun SubscriptionsScreen(
     val viewModel: SubscriptionViewModel = viewModel(factory = object : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-            return SubscriptionViewModel(repository, dao) as T
+            return SubscriptionViewModel(repository, dao, context.applicationContext) as T
         }
     })
 

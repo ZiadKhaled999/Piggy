@@ -239,6 +239,15 @@ object SubscriptionNotificationScheduler {
                 codes.add(renewalLeadRequestCode(subscriptionId, lead))
                 codes.add(trialLeadRequestCode(subscriptionId, lead))
             }
+            val prefs = context.getSharedPreferences("piggy_deadline_reminder_prefs", Context.MODE_PRIVATE)
+            prefs.getString("sub_renewal_leads_$subscriptionId", null)
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?.forEach { lead -> codes.add(renewalLeadRequestCode(subscriptionId, lead)) }
+            prefs.getString("sub_trial_leads_$subscriptionId", null)
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                ?.forEach { lead -> codes.add(trialLeadRequestCode(subscriptionId, lead)) }
             REPEAT_ALARM_HOURS.forEach { hour ->
                 codes.add(repeatSlotRequestCode(subscriptionId, hour, isTrial = false))
                 codes.add(repeatSlotRequestCode(subscriptionId, hour, isTrial = true))
@@ -307,7 +316,6 @@ object SubscriptionNotificationScheduler {
                     )
                     DeadlineAndReminderUtils.markSubscriptionNotified(context, subscription.id, tag, now)
                 }
-                return
             }
 
             if (subscription.hasFreeTrial &&
@@ -356,7 +364,9 @@ object SubscriptionNotificationScheduler {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val db = PiggyLedgerDatabase.getInstance(context)
-                val subs = db.piggyLedgerDao().getAllSubscriptionsSyncFull()
+                val dao = db.piggyLedgerDao()
+                SubscriptionAutoDebitHelper.processDueAutoDebits(context, dao)
+                val subs = dao.getAllSubscriptionsSyncFull()
                 subs.forEach { sub ->
                     if (!sub.is_deleted &&
                         sub.status.equals("ACTIVE", ignoreCase = true) &&

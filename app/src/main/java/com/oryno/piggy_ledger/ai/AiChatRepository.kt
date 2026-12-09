@@ -20,7 +20,20 @@ import kotlin.coroutines.coroutineContext
 
 import com.oryno.piggy_ledger.data.AiConversation
 
-class AiChatRepository(private val dao: PiggyLedgerDao) {
+class AiChatRepository(
+    private val dao: PiggyLedgerDao,
+    private val context: android.content.Context? = null
+) {
+
+    private fun resolveActiveUserId(): String = try {
+        com.clerk.api.Clerk.userFlow.value?.id
+    } catch (_: Throwable) {
+        null
+    } ?: "local_user"
+
+    private fun triggerSync(ctx: android.content.Context? = context) {
+        ctx?.let { com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(it) }
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -46,26 +59,27 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
     }
 
     suspend fun saveConversation(conversation: AiConversation) {
-        val user = com.clerk.api.Clerk.userFlow.value
-        val userId = user?.id ?: "local_user"
+        val userId = resolveActiveUserId()
         val updatedConversation = if (conversation.userId.isBlank()) conversation.copy(userId = userId) else conversation
         dao.insertConversation(updatedConversation)
+        triggerSync()
     }
 
     suspend fun updateConversationTitle(id: String, title: String) {
         dao.updateConversationTitle(id, title)
+        triggerSync()
     }
 
     suspend fun updateConversationPinned(id: String, isPinned: Boolean) {
         dao.updateConversationPinned(id, isPinned)
+        triggerSync()
     }
 
     suspend fun deleteConversation(context: android.content.Context, id: String) {
-        dao.deleteConversationById(id)
-        dao.deleteChatMessagesForConversation(id)
-        try {
-            com.oryno.piggy_ledger.service.SyncManager(context).deleteFromCloud("ai_conversations", id)
-        } catch (e: Exception) {}
+        val now = System.currentTimeMillis()
+        dao.deleteConversationById(id, now)
+        dao.deleteChatMessagesForConversation(id, now)
+        triggerSync(context)
     }
 
     fun getChatMessagesForConversation(conversationId: String): Flow<List<AiChatMessage>> {
@@ -90,8 +104,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         conversationId: String = "default",
         messageId: String = UUID.randomUUID().toString()
     ): String {
-        val user = com.clerk.api.Clerk.userFlow.value
-        val userId = user?.id ?: "local_user"
+        val userId = resolveActiveUserId()
         dao.insertChatMessage(
             AiChatMessage(
                 id = messageId,
@@ -101,19 +114,23 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 userId = userId
             )
         )
+        triggerSync()
         return messageId
     }
 
     suspend fun clearHistoryForConversation(conversationId: String) {
         dao.deleteChatMessagesForConversation(conversationId)
+        triggerSync()
     }
 
     suspend fun clearHistory() {
         dao.clearChatMessages()
+        triggerSync()
     }
 
     suspend fun deleteMessage(id: String) {
         dao.deleteChatMessageById(id)
+        triggerSync()
     }
 
     private fun formatString(
@@ -155,7 +172,9 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         LOANS,
         STREAK,
         PENDING_SMS,
-        PACE_CALC
+        PACE_CALC,
+        INVESTMENTS,
+        SUBSCRIPTIONS
     }
 
     private data class QueryTimeframe(
@@ -201,19 +220,53 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             )
         }
         if (lower.contains("today") || lower.contains("النهاردة") || lower.contains("النهارده") || lower.contains("اليوم")) {
-            return QueryTimeframe(1, formatString(context, R.string.ai_timeframe_today, "today"), now - dayMs)
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            return QueryTimeframe(1, formatString(context, R.string.ai_timeframe_today, "today"), cal.timeInMillis)
         }
         if (lower.contains("yesterday") || lower.contains("امبارح") || lower.contains("أمس")) {
-            return QueryTimeframe(2, formatString(context, R.string.ai_timeframe_yesterday, "last 2 days"), now - 2L * dayMs)
+            val cal = java.util.Calendar.getInstance().apply {
+                add(java.util.Calendar.DAY_OF_YEAR, -1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            return QueryTimeframe(2, formatString(context, R.string.ai_timeframe_yesterday, "yesterday"), cal.timeInMillis)
         }
-        if (lower.contains("this week") || lower.contains("last week") || lower.contains("الأسبوع") || lower.contains("الاسبوع")) {
-            return QueryTimeframe(7, formatString(context, R.string.ai_timeframe_this_week, "this week"), now - 7L * dayMs)
+        if (lower.contains("this week") || lower.contains("الأسبوع") || lower.contains("الاسبوع")) {
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.DAY_OF_WEEK, firstDayOfWeek)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            return QueryTimeframe(7, formatString(context, R.string.ai_timeframe_this_week, "this week"), cal.timeInMillis)
         }
-        if (lower.contains("this month") || lower.contains("last month") || lower.contains("الشهر")) {
-            return QueryTimeframe(30, formatString(context, R.string.ai_timeframe_this_month, "this month"), now - 30L * dayMs)
+        if (lower.contains("this month") || lower.contains("الشهر الحالي") || (lower.contains("الشهر") && !lower.contains("اللي فات") && !lower.contains("الماضي") && !lower.contains("last month"))) {
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.DAY_OF_MONTH, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            return QueryTimeframe(30, formatString(context, R.string.ai_timeframe_this_month, "this month"), cal.timeInMillis)
         }
-        if (lower.contains("this year") || lower.contains("last year") || lower.contains("السنة") || lower.contains("السنه")) {
-            return QueryTimeframe(365, formatString(context, R.string.ai_timeframe_this_year, "this year"), now - 365L * dayMs)
+        if (lower.contains("this year") || lower.contains("السنة الحالية") || (lower.contains("السنة") && !lower.contains("اللي فاتت") && !lower.contains("الماضية") && !lower.contains("last year"))) {
+            val cal = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.DAY_OF_YEAR, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            return QueryTimeframe(365, formatString(context, R.string.ai_timeframe_this_year, "this year"), cal.timeInMillis)
         }
         return null
     }
@@ -265,6 +318,9 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         val mentionsAccounts = lower.contains("account") || lower.contains("balance") || lower.contains("bank") ||
             lower.contains("wallet") || lower.contains("liquidity") || lower.contains("net worth") ||
             lower.contains("حساب") || lower.contains("رصيد") || lower.contains("أرصدة") || lower.contains("محفظة") || lower.contains("بنك") || lower.contains("فلوسي")
+        val mentionsInvestments = AiVisualBlockBuilder.isInvestmentsQuery(userText) ||
+            AiVisualBlockBuilder.isCommodityChartQuery(userText)
+        val mentionsSubscriptions = AiVisualBlockBuilder.isSubscriptionsQuery(userText)
         val mentionsSpendingOrAudit = focusKeyword != null || timeframe != null ||
             lower.contains("spend") || lower.contains("expense") || lower.contains("budget") ||
             lower.contains("audit") || lower.contains("cash flow") || lower.contains("trend") ||
@@ -276,6 +332,16 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
         val planned = linkedSetOf<PlannedStepType>()
 
         when {
+            mentionsInvestments -> {
+                planned.add(PlannedStepType.INVESTMENTS)
+                planned.add(PlannedStepType.ACCOUNTS)
+                planned.add(PlannedStepType.TRANSACTIONS)
+            }
+            mentionsSubscriptions -> {
+                planned.add(PlannedStepType.SUBSCRIPTIONS)
+                planned.add(PlannedStepType.ACCOUNTS)
+                planned.add(PlannedStepType.TRANSACTIONS)
+            }
             mentionsStreak && !mentionsLoans && !mentionsGoals -> {
                 planned.add(PlannedStepType.STREAK)
                 planned.add(PlannedStepType.TRANSACTIONS)
@@ -371,8 +437,13 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             val loans = dao.getAllLoansSync().filter { !it.is_deleted }
             val loanPayments = dao.getAllLoanPaymentsSync().filter { !it.is_deleted }
             val pending = dao.getAllPendingTransactionsSync().filter { !it.is_deleted }
-            val subscriptions = dao.getAllSubscriptionsSync()
-            val assets = dao.getAllAssetsSync()
+            val subscriptions = dao.getAllSubscriptionsSync().filter { !it.is_deleted }
+            val assets = dao.getAllAssetsSync().filter { !it.is_deleted }
+            val liveRates = kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                com.oryno.piggy_ledger.data.repository.MarketRatesRepository(dao)
+                    .getOrFetchMarketRates(countryCode = "EG", forceRefresh = false)
+            } ?: dao.getLiveMarketRatesSync() ?: com.oryno.piggy_ledger.data.LiveMarketRatesEntity()
+            val portfolioValuation = com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase()(assets, liveRates)
             val journalTransfers = dao.getAllJournalEntriesSync()
                 .filter { !it.is_deleted && it.type == com.oryno.piggy_ledger.data.JournalType.TRANSFER }
                 .sortedByDescending { it.date }
@@ -455,6 +526,14 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                     PlannedStepType.PACE_CALC -> formatString(
                         context, R.string.ai_step_pace_calc,
                         "Calculating daily spending pace ($timeframeLabel)", timeframeLabel
+                    )
+                    PlannedStepType.INVESTMENTS -> formatString(
+                        context, R.string.ai_step_invest_check,
+                        "Checking investments & live market rates"
+                    )
+                    PlannedStepType.SUBSCRIPTIONS -> formatString(
+                        context, R.string.ai_step_subs_check,
+                        "Reviewing recurring subscriptions"
                     )
                 }
 
@@ -617,6 +696,46 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             "$sign${formatCompactAmount(netFlow, primaryCurrency)}"
                         )
                     }
+                    PlannedStepType.INVESTMENTS -> {
+                        if (assets.isEmpty()) {
+                            formatString(
+                                context,
+                                R.string.ai_step_invest_rates_only,
+                                "Live Gold 21K: ${formatCompactAmount(liveRates.gold21k, "EGP")}/g",
+                                formatCompactAmount(liveRates.gold21k, "EGP")
+                            )
+                        } else {
+                            formatString(
+                                context,
+                                R.string.ai_step_invest_result,
+                                "${assets.size} holdings • Live Value ${formatCompactAmount(portfolioValuation.totalValue, primaryCurrency)}",
+                                assets.size,
+                                formatCompactAmount(portfolioValuation.totalValue, primaryCurrency)
+                            )
+                        }
+                    }
+                    PlannedStepType.SUBSCRIPTIONS -> {
+                        if (subscriptions.isEmpty()) {
+                            formatString(context, R.string.ai_step_subs_empty, "0 subscriptions tracked")
+                        } else {
+                            val activeMonthly = subscriptions
+                                .filter { it.isActive && it.status.equals("ACTIVE", ignoreCase = true) }
+                                .sumOf { sub ->
+                                    when (sub.billingCycle.uppercase(java.util.Locale.US)) {
+                                        "WEEKLY" -> sub.amount * 4.33
+                                        "YEARLY", "ANNUAL" -> sub.amount / 12.0
+                                        else -> sub.amount
+                                    }
+                                }
+                            formatString(
+                                context,
+                                R.string.ai_step_subs_result,
+                                "Found ${subscriptions.size} subscriptions • ${formatCompactAmount(activeMonthly, primaryCurrency)}/mo",
+                                subscriptions.size,
+                                formatCompactAmount(activeMonthly, primaryCurrency)
+                            )
+                        }
+                    }
                 }
 
                 // 3. Mark step completed with its nested accomplishment line
@@ -690,10 +809,22 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 "- ${sub.name}: ${sub.amount} ${sub.currency} (${sub.billingCycle}, Status: ${sub.status}, Total Paid: ${sub.totalSpent} ${sub.currency})"
             }
 
-            val assetSummary = if (assets.isEmpty()) "None."
-            else assets.joinToString("\n") { asset ->
-                "- ${asset.name} (${asset.type}): Weight ${asset.weightGrams}g (${asset.purity}) | Principal/Purchase: ${asset.principalAmount} / ${asset.purchasePrice}"
+            val totalAssetCost = assets.sumOf {
+                if (it.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) it.principalAmount else it.purchasePrice
             }
+            val liveRatesLine = "Gold 24K: ${liveRates.gold24k} EGP/g | Gold 21K: ${liveRates.gold21k} EGP/g | Gold 18K: ${liveRates.gold18k} EGP/g | Gold Overall Avg: ${(liveRates.gold24k + liveRates.gold21k + liveRates.gold18k) / 3.0} EGP/g | Silver 999: ${liveRates.silver999} EGP/g | Silver 925: ${liveRates.silver925} EGP/g | Silver 900: ${liveRates.silver900} EGP/g"
+            val assetSummary = if (assets.isEmpty()) "None. ($liveRatesLine)"
+            else assets.joinToString("\n") { asset ->
+                val liveVal = portfolioValuation.assetValuations[asset.id] ?: 0.0
+                val costVal = if (asset.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) asset.principalAmount else asset.purchasePrice
+                val gain = liveVal - costVal
+                val spec = if (asset.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) {
+                    "Principal ${asset.principalAmount} $primaryCurrency @ ${asset.annualRate}% APY"
+                } else {
+                    "Weight ${asset.weightGrams}g (${asset.purity})"
+                }
+                "- ${asset.name} (${asset.type}): $spec | Cost: $costVal | Live Value: $liveVal $primaryCurrency | Return: ${if (gain >= 0) "+" else ""}$gain"
+            } + "\nPortfolio Total Value: ${portfolioValuation.totalValue} $primaryCurrency | Total Cost: $totalAssetCost $primaryCurrency | Live Rates -> $liveRatesLine"
 
             val transferSummary = if (journalTransfers.isEmpty()) "None."
             else journalTransfers.joinToString("\n") { tr ->
@@ -1105,7 +1236,15 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
     }
 
     suspend fun processSmsTransaction(accountId: String, amount: Double, merchant: String, applyFee: Boolean, isIncome: Boolean) {
-        dao.processSmsTransaction(accountId, amount, merchant, applyFee, isIncome)
+        dao.processSmsTransaction(
+            accountId = accountId,
+            amount = amount,
+            merchant = merchant,
+            applyInstaPayFee = applyFee,
+            isIncome = isIncome,
+            userId = resolveActiveUserId()
+        )
+        triggerSync()
     }
 
     private fun extractJson(content: String): String {
@@ -1128,6 +1267,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
             "get_pending_sms", "pending_sms", "sms_alerts" -> "get_pending_sms"
             "calculate_spending_pace", "spending_pace", "daily_pace" -> "calculate_spending_pace"
             "get_subscriptions_status", "get_subscriptions", "subscriptions", "recurring" -> "get_subscriptions_status"
+            "get_investments_and_rates", "get_investments", "investments", "get_assets", "assets", "get_market_rates", "gold_price", "silver_price" -> "get_investments_and_rates"
             "get_full_ledger", "full_ledger", "get_all_data", "get_everything", "full_snapshot" -> "get_full_ledger"
             else -> rawName.trim().lowercase()
         }
@@ -1210,8 +1350,12 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 "Calculating daily spending pace ($tfLabel)", tfLabel
             )
             "get_subscriptions_status" -> formatString(
-                context, R.string.ai_step_tx_general,
+                context, R.string.ai_step_subs_check,
                 "Reviewing recurring subscriptions"
+            )
+            "get_investments_and_rates" -> formatString(
+                context, R.string.ai_step_invest_check,
+                "Checking investments & live market rates"
             )
             "get_full_ledger" -> formatString(
                 context, R.string.ai_step_tx_audit,
@@ -1412,7 +1556,7 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 }
 
                 "get_subscriptions_status" -> {
-                    val subs = dao.getAllSubscriptionsSync()
+                    val subs = dao.getAllSubscriptionsSync().filter { !it.is_deleted }
                     if (subs.isEmpty()) {
                         ToolExecutionResult(
                             title = title,
@@ -1421,19 +1565,49 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                             llmPayload = "SUBSCRIPTIONS: 0 recurring subscriptions recorded."
                         )
                     } else {
-                        val activeMonthlyTotal = subs.filter { it.isActive && it.status == "ACTIVE" }.sumOf { it.amount }
+                        val activeMonthlyTotal = subs.filter { it.isActive && it.status.equals("ACTIVE", ignoreCase = true) }.sumOf { s ->
+                            when (s.billingCycle.uppercase(java.util.Locale.US)) {
+                                "WEEKLY" -> s.amount * 4.33
+                                "YEARLY", "ANNUAL" -> s.amount / 12.0
+                                else -> s.amount
+                            }
+                        }
                         val lines = subs.joinToString("\n") { s ->
                             val nextDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(s.nextRenewalDate))
                             val accName = accountsMap[s.accountId]?.name ?: "Unlinked"
-                            "- ${s.name}: ${s.amount} ${s.currency} / ${s.billingCycle} | Status: ${s.status} | Next Renewal: $nextDate | Account: $accName | Total Spent: ${s.totalSpent} ${s.currency}"
+                            "- ${s.name}: ${s.amount} ${s.currency} / ${s.billingCycle} | Status: ${s.status} | Next Renewal: $nextDate | Account: $accName | Total Paid: ${s.totalSpent} ${s.currency} (${s.totalPaidCount}x)"
                         }
                         ToolExecutionResult(
                             title = title,
                             detailSummary = "Found ${subs.size} subscriptions",
                             argumentsSummary = argsSummary,
-                            llmPayload = "SUBSCRIPTIONS (${subs.size}, Active Total: $activeMonthlyTotal $primaryCurrency):\n$lines"
+                            llmPayload = "SUBSCRIPTIONS (${subs.size}, Active Monthly Equiv Total: $activeMonthlyTotal $primaryCurrency):\n$lines"
                         )
                     }
+                }
+
+                "get_investments_and_rates" -> {
+                    val assets = dao.getAllAssetsSync().filter { !it.is_deleted }
+                    val rates = kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                        com.oryno.piggy_ledger.data.repository.MarketRatesRepository(dao)
+                            .getOrFetchMarketRates(countryCode = "EG", forceRefresh = false)
+                    } ?: dao.getLiveMarketRatesSync() ?: com.oryno.piggy_ledger.data.LiveMarketRatesEntity()
+                    val valuation = com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase()(assets, rates)
+                    val totalCost = assets.sumOf {
+                        if (it.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) it.principalAmount else it.purchasePrice
+                    }
+                    val assetLines = if (assets.isEmpty()) "None." else assets.joinToString("\n") { asset ->
+                        val liveVal = valuation.assetValuations[asset.id] ?: 0.0
+                        val costVal = if (asset.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) asset.principalAmount else asset.purchasePrice
+                        val gain = liveVal - costVal
+                        "- ${asset.name} (${asset.type}): Weight ${asset.weightGrams}g (${asset.purity}) | Principal/Cost: $costVal | Live Value: $liveVal $primaryCurrency | Net Return: ${if (gain >= 0) "+" else ""}$gain"
+                    }
+                    ToolExecutionResult(
+                        title = title,
+                        detailSummary = "Live Gold 21K ${formatCompactAmount(rates.gold21k, "EGP")}/g • ${assets.size} assets",
+                        argumentsSummary = argsSummary,
+                        llmPayload = "LIVE MARKET RATES (EG): Gold 24K=${rates.gold24k}, Gold 21K=${rates.gold21k}, Gold 18K=${rates.gold18k}, Silver 999=${rates.silver999}, Silver 925=${rates.silver925}, Silver 900=${rates.silver900} EGP/g.\nPORTFOLIO SUMMARY: Total Live Value=${valuation.totalValue} $primaryCurrency | Cost Basis=$totalCost $primaryCurrency | Gold=${valuation.goldValue} | Silver=${valuation.silverValue} | Certificates=${valuation.certificateValue}\nHOLDINGS:\n$assetLines"
+                    )
                 }
 
                 "get_streak_status" -> {
@@ -2192,7 +2366,8 @@ class AiChatRepository(private val dao: PiggyLedgerDao) {
                 !userText.lowercase().contains("transaction") &&
                 !userText.lowercase().contains("مصاريف") &&
                 !userText.lowercase().contains("معاملات")
-            if (!isPureStreakPrompt && isSpendingForecastOrBreakdownQuery(userText) && !markdownContainsPipeTable(generatedMarkdownText)) {
+            val isCommodityPrompt = AiVisualBlockBuilder.isMarketCommodityOnlyQuery(userText)
+            if (!isPureStreakPrompt && !isCommodityPrompt && isSpendingForecastOrBreakdownQuery(userText) && !markdownContainsPipeTable(generatedMarkdownText)) {
                 val allTxs = dao.getAllAccountTransactionsSync()
                     .filter { !it.is_deleted }
                     .sortedByDescending { it.timestamp }

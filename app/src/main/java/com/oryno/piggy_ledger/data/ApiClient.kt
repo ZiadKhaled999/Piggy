@@ -2,25 +2,44 @@ package com.oryno.piggy_ledger.data
 
 import android.util.Log
 import com.oryno.piggy_ledger.BuildConfig
-import io.ktor.client.*
+import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.logging.LogLevel
+import io.ktor.client.plugins.logging.Logger
+import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
-import io.ktor.client.engine.android.*
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.*
-import io.ktor.client.plugins.logging.*
-import io.ktor.serialization.kotlinx.json.*
+import io.ktor.http.isSuccess
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import java.io.IOException
+
+sealed class ApiSyncResult<out T> {
+    data class Success<T>(val data: T) : ApiSyncResult<T>()
+    data class HttpError(
+        val code: Int,
+        val message: String,
+        val isTransient: Boolean
+    ) : ApiSyncResult<Nothing>()
+    data class NetworkError(
+        val message: String,
+        val exception: Throwable? = null
+    ) : ApiSyncResult<Nothing>()
+}
 
 object ApiClient {
-    // FIX(sync): timeouts so a stalled radio can't hang syncAll() (24 sequential
-    // calls) forever; log level gated so release builds never dump JWT/PII bodies.
+    // FIX(sync): timeouts so a stalled radio can't hang syncAll() forever;
+    // log level gated so release builds never dump JWT/PII bodies.
     val ktorClient = HttpClient(Android) {
         install(ContentNegotiation) {
             json(Json {
@@ -46,25 +65,59 @@ object ApiClient {
 
     private val apiUrl = BuildConfig.NEON_API_URL
 
-    suspend fun push(auth: String, request: PushRequest): PushResponse? =
-        try {
+    suspend fun pushDetailed(auth: String, request: PushRequest): ApiSyncResult<PushResponse> =
+        executeSyncCall("push") {
             ktorClient.post("$apiUrl/sync/push") {
                 header(HttpHeaders.Authorization, auth)
                 contentType(ContentType.Application.Json)
                 setBody(request)
-            }.body()
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e("ApiClient", "push failed", e)
-            null
+            }
         }
 
-    suspend fun pull(auth: String, since: Long, limit: Int): PullResponse? =
-        try {
+    suspend fun pullDetailed(auth: String, since: Long, limit: Int): ApiSyncResult<PullResponse> =
+        executeSyncCall("pull") {
             ktorClient.get("$apiUrl/sync/pull?since=$since&limit=$limit") {
                 header(HttpHeaders.Authorization, auth)
-            }.body()
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e("ApiClient", "pull failed", e)
-            null
+            }
         }
+
+    suspend fun push(auth: String, request: PushRequest): PushResponse? =
+        (pushDetailed(auth, request) as? ApiSyncResult.Success)?.data
+
+    suspend fun pull(auth: String, since: Long, limit: Int): PullResponse? =
+        (pullDetailed(auth, since, limit) as? ApiSyncResult.Success)?.data
+
+    private suspend inline fun <reified T> executeSyncCall(
+        label: String,
+        block: () -> HttpResponse
+    ): ApiSyncResult<T> {
+        return try {
+            val response = block()
+            val statusCode = response.status.value
+            if (response.status.isSuccess()) {
+                ApiSyncResult.Success(response.body<T>())
+            } else {
+                val errBody = try {
+                    response.bodyAsText().take(300)
+                } catch (_: Exception) {
+                    response.status.description
+                }
+                val isTransient = statusCode == 404 || statusCode == 408 || statusCode == 429 || statusCode >= 500
+                if (BuildConfig.DEBUG) {
+                    Log.w("ApiClient", "$label HTTP $statusCode: $errBody")
+                }
+                ApiSyncResult.HttpError(
+                    code = statusCode,
+                    message = "HTTP $statusCode: ${errBody.ifBlank { response.status.description }}",
+                    isTransient = isTransient
+                )
+            }
+        } catch (e: IOException) {
+            if (BuildConfig.DEBUG) Log.w("ApiClient", "$label IO failed: ${e.message}")
+            ApiSyncResult.NetworkError(e.message ?: "Network error", e)
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) Log.e("ApiClient", "$label unexpected failure", e)
+            ApiSyncResult.NetworkError(e.message ?: "Unexpected sync client error", e)
+        }
+    }
 }

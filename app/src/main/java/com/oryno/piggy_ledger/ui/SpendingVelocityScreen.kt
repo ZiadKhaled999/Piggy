@@ -3,10 +3,13 @@ package com.oryno.piggy_ledger.ui
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +57,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -73,9 +78,11 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityMatrixData
 import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityShareHelper
+import com.oryno.piggy_ledger.ui.analytics.VelocityBenchmarkMode
 import com.oryno.piggy_ledger.ui.analytics.buildSpendingVelocityMatrixData
 import com.oryno.piggy_ledger.ui.analytics.computeLitRows
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.pow
 
@@ -92,6 +99,10 @@ fun SpendingVelocityScreen(
     val allTransactionsRaw by viewModel.allAccountTransactions.collectAsState()
     val isPrivacyMode by viewModel.isPrivacyModeEnabled.collectAsState()
     val appCurrency by viewModel.appCurrency.collectAsState()
+    val monthlyBudget by viewModel.monthlyBudget.collectAsState()
+
+    var benchmarkMode by remember { mutableStateOf(VelocityBenchmarkMode.PRIOR_PERIOD) }
+    var excludeTransfers by remember { mutableStateOf(true) }
 
     val validAccountIds = remember(userAccounts) { userAccounts.map { it.id }.toSet() }
     val selectedAccount = remember(userAccounts, accountId) {
@@ -110,12 +121,16 @@ fun SpendingVelocityScreen(
         }
     }
 
-    val matrixData = remember(scopedExpenses, periodMode, periodOffset) {
+    val matrixData = remember(scopedExpenses, periodMode, periodOffset, benchmarkMode, monthlyBudget, excludeTransfers) {
         buildSpendingVelocityMatrixData(
             expenses = scopedExpenses,
             mode = periodMode,
             offset = periodOffset,
-            locale = Locale.getDefault()
+            locale = Locale.getDefault(),
+            benchmarkMode = benchmarkMode,
+            monthlyBudget = monthlyBudget,
+            allHistoricalExpenses = allTransactionsRaw,
+            excludeTransfers = excludeTransfers
         )
     }
 
@@ -129,6 +144,10 @@ fun SpendingVelocityScreen(
         currencySymbol = currencySymbol,
         isPrivacyMode = isPrivacyMode,
         onBack = onBack,
+        benchmarkMode = benchmarkMode,
+        onBenchmarkModeChange = { benchmarkMode = it },
+        excludeTransfers = excludeTransfers,
+        onExcludeTransfersChange = { excludeTransfers = it },
         onShareClick = {
             shareBitmap = SpendingVelocityShareHelper.createVelocityCardBitmap(
                 context = context,
@@ -170,8 +189,14 @@ fun SpendingVelocityContent(
     currencySymbol: String,
     isPrivacyMode: Boolean,
     onBack: () -> Unit,
-    onShareClick: () -> Unit
+    onShareClick: () -> Unit,
+    benchmarkMode: VelocityBenchmarkMode = VelocityBenchmarkMode.PRIOR_PERIOD,
+    onBenchmarkModeChange: (VelocityBenchmarkMode) -> Unit = {},
+    excludeTransfers: Boolean = true,
+    onExcludeTransfersChange: (Boolean) -> Unit = {}
 ) {
+    var selectedBucket by remember { mutableStateOf<Int?>(null) }
+
     val headlineStr = if (isPrivacyMode) {
         "••••"
     } else if (data.headlineAmount >= 100.0 || data.headlineAmount == 0.0 || data.headlineAmount % 1.0 == 0.0) {
@@ -191,7 +216,7 @@ fun SpendingVelocityContent(
     }
 
     val footerText = when {
-        data.benchmarkFullTotal <= 0.0 -> stringResource(R.string.velocity_spending_neutral)
+        data.benchmarkMode == VelocityBenchmarkMode.NONE || data.benchmarkFullTotal <= 0.0 -> stringResource(R.string.velocity_spending_neutral)
         data.activeTotalSoFar <= data.benchmarkTotalAtCutoff -> stringResource(R.string.velocity_spending_less)
         else -> stringResource(R.string.velocity_spending_more)
     }
@@ -272,7 +297,7 @@ fun SpendingVelocityContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (isCompactH) 8.dp else 14.dp))
+            Spacer(modifier = Modifier.height(if (isCompactH) 6.dp else 10.dp))
 
             // Top Hero Display Metric: Selected period cumulative spend + period subtitle
             Text(
@@ -319,7 +344,133 @@ fun SpendingVelocityContent(
                     .testTag("velocity_headline_subtitle")
             )
 
-            Spacer(modifier = Modifier.height(if (isCompactH) 10.dp else 16.dp))
+            // Daily Burn & Projection Metrics Pill
+            if (data.isCurrentOngoingPeriod && data.dailyBurnRate > 0.0) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF222226),
+                        modifier = Modifier.padding(horizontal = 3.dp)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.velocity_daily_burn)}: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.dailyBurnRate)}/d",
+                            color = Color(0xFFD4D4D8),
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF222226),
+                        modifier = Modifier.padding(horizontal = 3.dp)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.velocity_projected_total)}: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.projectedTotal)}",
+                            color = Color(0xFFFFA26B),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // Interactive Scrubber Tooltip Card when user taps/drags a bucket
+            if (selectedBucket != null && selectedBucket!! in 0 until data.columnsCount) {
+                val bIdx = selectedBucket!!
+                val bDate = data.bucketDateRanges.getOrNull(bIdx) ?: ""
+                val bLabel = data.bucketLabels.getOrNull(bIdx) ?: "${bIdx + 1}"
+                val bSpend = data.bucketSpends.getOrNull(bIdx) ?: 0.0
+                val bCum = data.activeCumulativeSeries.getOrNull(bIdx) ?: 0.0
+                val bBench = data.benchmarkCumulativeSeries.getOrNull(bIdx) ?: 0.0
+                val isPastActive = bIdx > data.activeCutoffIndex
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF202024),
+                    border = BorderStroke(1.dp, Color(0xFF3B3B42)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("velocity_scrubber_card")
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${stringResource(R.string.velocity_scrubber_bucket)} $bLabel ($bDate)",
+                                color = Color(0xFFFAFAFA),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Surface(
+                                onClick = { selectedBucket = null },
+                                shape = CircleShape,
+                                color = Color.Transparent,
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.close),
+                                        tint = Color(0xFF9CA3AF),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (isPastActive) "Spend: —" else "Spend: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bSpend)}",
+                                    color = Color(0xFFD4D4D8),
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = if (isPastActive) "Cumulative: —" else "Total: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bCum)}",
+                                    color = Color(0xFFFFA26B),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            if (data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0) {
+                                val delta = bCum - bBench
+                                val isAhead = delta <= 0.0
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "Benchmark: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bBench)}",
+                                        color = Color(0xFFA1A1AA),
+                                        fontSize = 12.sp
+                                    )
+                                    if (!isPastActive) {
+                                        Text(
+                                            text = if (isAhead) "${stringResource(R.string.velocity_pace_ahead)} ($currencySymbol${String.format(Locale.getDefault(), "%,.0f", abs(delta))})" else "${stringResource(R.string.velocity_pace_behind)} (+$currencySymbol${String.format(Locale.getDefault(), "%,.0f", abs(delta))})",
+                                            color = if (isAhead) Color(0xFF34D399) else Color(0xFFFF6626),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (isCompactH) 8.dp else 12.dp))
 
             // Cumulative Pixel-Matrix Chart Canvas filling main viewport
             PixelMatrixCumulativeChart(
@@ -327,13 +478,15 @@ fun SpendingVelocityContent(
                 currencySymbol = currencySymbol,
                 isPrivacyMode = isPrivacyMode,
                 fontScale = widthScale,
+                selectedBucket = selectedBucket,
+                onSelectBucket = { selectedBucket = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("velocity_pixel_matrix_canvas")
             )
 
-            Spacer(modifier = Modifier.height(if (isCompactH) 8.dp else 12.dp))
+            Spacer(modifier = Modifier.height(if (isCompactH) 6.dp else 10.dp))
 
             // Bottom Comparison Insight Caption ("You're spending less...")
             Text(
@@ -345,7 +498,7 @@ fun SpendingVelocityContent(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .padding(bottom = if (isCompactH) 10.dp else 16.dp, start = 12.dp, end = 12.dp)
+                    .padding(bottom = if (isCompactH) 8.dp else 12.dp, start = 12.dp, end = 12.dp)
                     .testTag("velocity_footer_caption")
             )
         }
@@ -358,11 +511,54 @@ private fun PixelMatrixCumulativeChart(
     currencySymbol: String,
     isPrivacyMode: Boolean,
     fontScale: Float = 1f,
+    selectedBucket: Int? = null,
+    onSelectBucket: (Int?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val textMeasurer = rememberTextMeasurer()
 
-    Canvas(modifier = modifier) {
+    val chartModifier = modifier
+        .pointerInput(data.columnsCount) {
+            detectTapGestures(
+                onTap = { offset ->
+                    val cols = data.columnsCount.coerceAtLeast(1)
+                    val rawSlotW = size.width / cols.toFloat()
+                    val gap = (rawSlotW * 0.13f).coerceIn(1.4f * density, 2.2f * density)
+                    val cellByW = ((size.width - gap * (cols - 1)) / cols.toFloat()).coerceAtLeast(1f)
+                    val actualGridW = cols * cellByW + (cols - 1) * gap
+                    val originLeft = (size.width - actualGridW) / 2f
+                    val col = ((offset.x - originLeft) / (cellByW + gap)).toInt().coerceIn(0, cols - 1)
+                    if (selectedBucket == col) onSelectBucket(null) else onSelectBucket(col)
+                }
+            )
+        }
+        .pointerInput(data.columnsCount) {
+            detectDragGestures(
+                onDragStart = { offset ->
+                    val cols = data.columnsCount.coerceAtLeast(1)
+                    val rawSlotW = size.width / cols.toFloat()
+                    val gap = (rawSlotW * 0.13f).coerceIn(1.4f * density, 2.2f * density)
+                    val cellByW = ((size.width - gap * (cols - 1)) / cols.toFloat()).coerceAtLeast(1f)
+                    val actualGridW = cols * cellByW + (cols - 1) * gap
+                    val originLeft = (size.width - actualGridW) / 2f
+                    val col = ((offset.x - originLeft) / (cellByW + gap)).toInt().coerceIn(0, cols - 1)
+                    onSelectBucket(col)
+                },
+                onDrag = { change, _ ->
+                    change.consume()
+                    val cols = data.columnsCount.coerceAtLeast(1)
+                    val rawSlotW = size.width / cols.toFloat()
+                    val gap = (rawSlotW * 0.13f).coerceIn(1.4f * density, 2.2f * density)
+                    val cellByW = ((size.width - gap * (cols - 1)) / cols.toFloat()).coerceAtLeast(1f)
+                    val actualGridW = cols * cellByW + (cols - 1) * gap
+                    val originLeft = (size.width - actualGridW) / 2f
+                    val col = ((change.position.x - originLeft) / (cellByW + gap)).toInt().coerceIn(0, cols - 1)
+                    onSelectBucket(col)
+                }
+            )
+        }
+
+    Canvas(modifier = chartModifier) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
@@ -399,20 +595,29 @@ private fun PixelMatrixCumulativeChart(
         val benchBase = Color(0xFF2A2A2E)
         val benchTop = Color(0xFF37373C)
 
-        val hasBenchmark = data.benchmarkFullTotal > 0.0
+        val hasBenchmark = data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0
         val benchRowsList = IntArray(cols) { col ->
             if (hasBenchmark) {
                 computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
             } else {
-                // Logical steady-pace baseline silhouette when no prior period data exists yet
-                val pace = (col + 1).toDouble() / cols.toDouble()
-                (pace * rows * 0.88).toInt().coerceIn(1, rows - 2)
+                0
             }
         }
         val activeRowsList = IntArray(cols) { col ->
             if (col <= data.activeCutoffIndex) {
                 computeLitRows(data.activeCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
             } else 0
+        }
+
+        // Draw vertical highlight guide if a bucket is selected
+        if (selectedBucket != null && selectedBucket in 0 until cols) {
+            val selX = originLeft + selectedBucket * (cellSize + gap)
+            drawRoundRect(
+                color = Color(0x2BFF9800),
+                topLeft = Offset(selX - gap / 4f, originBottom - rows * (cellSize + gap)),
+                size = Size(cellSize + gap / 2f, rows * (cellSize + gap)),
+                cornerRadius = CornerRadius(cornerR * 2, cornerR * 2)
+            )
         }
 
         // 1. Draw visible gray empty boxes above active bars & across remaining period columns

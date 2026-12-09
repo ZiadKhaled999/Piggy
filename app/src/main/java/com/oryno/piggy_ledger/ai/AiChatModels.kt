@@ -370,6 +370,85 @@ sealed class UiBlock {
             @SerialName("frozen_dates") val frozenDates: List<String> = emptyList()
         )
     }
+
+    @Serializable
+    @SerialName("INVESTMENTS_TABLE")
+    data class InvestmentsTableBlock(
+        val title: String = "",
+        @SerialName("currency_code") val currencyCode: String = "EGP",
+        @SerialName("total_value_formatted") val totalValueFormatted: String = "",
+        @SerialName("total_cost_formatted") val totalCostFormatted: String = "",
+        @SerialName("net_gain_loss_formatted") val netGainLossFormatted: String = "",
+        @SerialName("net_gain_loss_pct") val netGainLossPct: String = "",
+        @SerialName("is_profit") val isProfit: Boolean = true,
+        @SerialName("gold_value_formatted") val goldValueFormatted: String = "",
+        @SerialName("silver_value_formatted") val silverValueFormatted: String = "",
+        @SerialName("cert_value_formatted") val certValueFormatted: String = "",
+        val headers: List<String> = emptyList(),
+        val rows: List<InvestmentRowItem> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class InvestmentRowItem(
+            @SerialName("asset_id") val assetId: String = "",
+            @SerialName("asset_name") val assetName: String = "",
+            @SerialName("asset_type") val assetType: String = "GOLD",
+            @SerialName("purity_or_rate") val purityOrRate: String = "",
+            @SerialName("qty_or_principal") val qtyOrPrincipal: String = "",
+            @SerialName("cost_formatted") val costFormatted: String = "",
+            @SerialName("live_value_formatted") val liveValueFormatted: String = "",
+            @SerialName("gain_loss_formatted") val gainLossFormatted: String = "",
+            @SerialName("gain_loss_pct") val gainLossPct: String = "",
+            @SerialName("is_profit") val isProfit: Boolean = true,
+            @SerialName("start_date_label") val startDateLabel: String = ""
+        )
+    }
+
+    @Serializable
+    @SerialName("COMMODITY_LIVE_CHART")
+    data class CommodityLiveChartBlock(
+        @SerialName("metal_type") val metalType: String = "GOLD",
+        @SerialName("selected_purity") val selectedPurity: String = "21k",
+        @SerialName("currency_code") val currencyCode: String = "EGP",
+        val gold24k: Double = 4120.0,
+        val gold21k: Double = 3605.0,
+        val gold18k: Double = 3090.0,
+        val silver999: Double = 52.0,
+        val silver925: Double = 48.0,
+        val silver900: Double = 46.8,
+        @SerialName("last_updated_millis") val lastUpdatedMillis: Long = 0L
+    ) : UiBlock()
+
+    @Serializable
+    @SerialName("SUBSCRIPTION_CARDS")
+    data class SubscriptionCardsBlock(
+        val title: String = "",
+        @SerialName("monthly_total_formatted") val monthlyTotalFormatted: String = "",
+        @SerialName("active_count") val activeCount: Int = 0,
+        @SerialName("paused_count") val pausedCount: Int = 0,
+        @SerialName("archived_count") val archivedCount: Int = 0,
+        @SerialName("currency_code") val currencyCode: String = "EGP",
+        @SerialName("initial_status_filter") val initialStatusFilter: String = "ALL",
+        val items: List<SubscriptionCardData> = emptyList()
+    ) : UiBlock() {
+        @Serializable
+        data class SubscriptionCardData(
+            val id: String = "",
+            val name: String = "",
+            @SerialName("logo_url") val logoUrl: String? = null,
+            @SerialName("amount_formatted") val amountFormatted: String = "",
+            @SerialName("monthly_equiv_formatted") val monthlyEquivFormatted: String = "",
+            @SerialName("billing_cycle") val billingCycle: String = "MONTHLY",
+            val category: String = "subscriptions",
+            val status: String = "ACTIVE",
+            @SerialName("has_free_trial") val hasFreeTrial: Boolean = false,
+            @SerialName("diff_days") val diffDays: Int = 0,
+            @SerialName("renewal_date_label") val renewalDateLabel: String = "",
+            @SerialName("linked_account_name") val linkedAccountName: String? = null,
+            @SerialName("total_paid_count") val totalPaidCount: Int = 0,
+            @SerialName("total_spent_formatted") val totalSpentFormatted: String = "",
+            @SerialName("auto_debit") val autoDebit: Boolean = false
+        )
+    }
 }
 
 // Groq API Models

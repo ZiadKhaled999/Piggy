@@ -505,10 +505,7 @@ override fun onResume() {
                 val isAuth = userPreferences.isAuthenticated.first()
                 val needsFullResync = com.oryno.piggy_ledger.service.SyncWorker.needsFullResync(this@MainActivity)
                 if (isAuth || needsFullResync) {
-                    com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(this@MainActivity)
-                    if (needsFullResync) {
-                        com.oryno.piggy_ledger.service.SyncWorker.clearFullResyncFlag(this@MainActivity)
-                    }
+                    com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this@MainActivity)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("MainActivity", "Foreground sync trigger failed", e)

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -78,8 +79,8 @@ fun AllTransactionsScreen(
     var showFilterSheet by remember { mutableStateOf(false) }
     var selectedTxForDetails by remember { mutableStateOf<AccountTransaction?>(null) }
 
-    val now = remember { Calendar.getInstance() }
-    val thisMonthStart = remember(now) {
+    val dayKey = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val thisMonthStart = remember(dayKey) {
         Calendar.getInstance().apply {
             set(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0)
@@ -88,7 +89,7 @@ fun AllTransactionsScreen(
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
-    val lastMonthStart = remember(now) {
+    val lastMonthStart = remember(dayKey) {
         Calendar.getInstance().apply {
             set(Calendar.DAY_OF_MONTH, 1)
             add(Calendar.MONTH, -1)
@@ -99,7 +100,7 @@ fun AllTransactionsScreen(
         }.timeInMillis
     }
     val lastMonthEnd = thisMonthStart
-    val last3MonthsStart = remember(now) {
+    val last3MonthsStart = remember(dayKey) {
         Calendar.getInstance().apply {
             add(Calendar.MONTH, -3)
             set(Calendar.HOUR_OF_DAY, 0)
@@ -108,7 +109,7 @@ fun AllTransactionsScreen(
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
-    val thisYearStart = remember(now) {
+    val thisYearStart = remember(dayKey) {
         Calendar.getInstance().apply {
             set(Calendar.DAY_OF_YEAR, 1)
             set(Calendar.HOUR_OF_DAY, 0)
@@ -177,11 +178,17 @@ fun AllTransactionsScreen(
         }.sortedByDescending { it.timestamp }
     }
 
-    val totalSpent = remember(filteredTransactions) {
-        filteredTransactions.filter { it.amount < 0 }.sumOf { -it.amount }
+    val accountCurrencyMap = remember(accounts) { accounts.associate { it.id to it.currency } }
+    val displayCurrency = selectedAccountId?.let { accountCurrencyMap[it] } ?: appCurrency
+    val totalSpent = remember(filteredTransactions, accountCurrencyMap, displayCurrency) {
+        filteredTransactions
+            .filter { it.amount < 0 }
+            .sumOf { tx -> CurrencyConverter.convert(-tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) }
     }
-    val totalIncome = remember(filteredTransactions) {
-        filteredTransactions.filter { it.amount > 0 }.sumOf { it.amount }
+    val totalIncome = remember(filteredTransactions, accountCurrencyMap, displayCurrency) {
+        filteredTransactions
+            .filter { it.amount > 0 }
+            .sumOf { tx -> CurrencyConverter.convert(tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) }
     }
 
     val hasActiveFilters = selectedAccountId != null ||
@@ -765,7 +772,10 @@ fun AllTransactionsScreen(
                     it.key.equals("cat_$cleaned", ignoreCase = true) ||
                     cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
             }
-            val icon = cat?.icon ?: Icons.Default.Category
+            val icon = when {
+                cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
+                else -> cat?.icon ?: Icons.Default.Category
+            }
             val title = if (desc.isNotBlank()) desc else localizedCatName
             val sub = if (desc.isNotBlank()) localizedCatName else ""
             Triple(title, icon, sub)
@@ -866,6 +876,7 @@ fun AllTransactionsScreen(
                         value = when (tx.source) {
                             "AUTOMATIC_SMS" -> stringResource(R.string.source_logged_sms)
                             "AUTOMATIC_NOTIFICATION" -> stringResource(R.string.source_logged_app_notification)
+                            "LOAN_SYNC" -> stringResource(R.string.source_logged_loan_sync)
                             else -> stringResource(R.string.source_logged_manual)
                         }
                     )
@@ -937,7 +948,11 @@ private fun MinimalTransactionRow(
                 it.key.equals("cat_$cleaned", ignoreCase = true) ||
                 cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
         }
-        Triple(localizedCatName, cat?.icon ?: Icons.Default.Category, desc)
+        val icon = when {
+            cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
+            else -> cat?.icon ?: Icons.Default.Category
+        }
+        Triple(localizedCatName, icon, desc)
     } else {
         val legacyMeta = getCategoryAndIconForMerchant(tx.merchant)
         Triple(legacyMeta.first, legacyMeta.second, tx.merchant)

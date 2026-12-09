@@ -176,6 +176,7 @@ class TransferViewModel(
             )
 
             result.onSuccess {
+                repository.notifyExternalWriteAndSync()
                 _uiState.update {
                     it.copy(
                         isSubmitting = false,

@@ -84,6 +84,7 @@ fun DashboardScreen(
     val transactions by viewModel.allTransactions.collectAsState()
     val accounts by viewModel.userAccounts.collectAsState()
     val loans by viewModel.loans.collectAsState()
+    val loanPayments by viewModel.allLoanPayments.collectAsState()
     val accountTransactions by viewModel.allAccountTransactions.collectAsState()
     
     val pendingTransactions by viewModel.allPendingTransactions.collectAsState()
@@ -174,9 +175,20 @@ fun DashboardScreen(
         url?.ifBlank { null }
     }
 
-    val totalBalance = accounts.filter { !it.exclude_from_all }.sumOf { it.current_balance }
-    val activeLoans = loans.filter { !it.isPaidOff }
-    val totalLoan = activeLoans.sumOf { it.amount }
+    val accountCurrencyMap = remember(accounts) { accounts.associate { it.id to it.currency } }
+    val totalBalance = remember(accounts, appCurrency) {
+        accounts.filter { !it.exclude_from_all }.sumOf {
+            CurrencyConverter.convert(it.current_balance, it.currency, appCurrency)
+        }
+    }
+    val activeLoans = loans.filter { !it.is_deleted && !it.isPaidOff }
+    val totalLoan = remember(activeLoans, loanPayments, accountCurrencyMap, appCurrency) {
+        activeLoans.sumOf { loan ->
+            val rem = com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, loanPayments)
+            val loanCurrency = loan.accountId?.let { accountCurrencyMap[it] } ?: appCurrency
+            CurrencyConverter.convert(rem, loanCurrency, appCurrency)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFFF4F6F9))) {
         LazyColumn(
@@ -366,7 +378,19 @@ fun DashboardScreen(
                             Column {
                                 Text(stringResource(R.string.spent), color = TextLight, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 val excludedIds = remember(accounts) { accounts.filter { it.exclude_from_all }.map { it.id }.toSet() }
-                                val totalSpent = accountTransactions.filter { it.amount < 0 && !excludedIds.contains(it.account_id) }.sumOf { Math.abs(it.amount) }
+                                val totalSpent = remember(accountTransactions, excludedIds, accountCurrencyMap, appCurrency) {
+                                    accountTransactions
+                                        .filter { tx ->
+                                            tx.amount < 0 &&
+                                                !excludedIds.contains(tx.account_id) &&
+                                                tx.source != "LOAN_SYNC" &&
+                                                cleanCategoryKey(tx.merchant) != "transfer"
+                                        }
+                                        .sumOf { tx ->
+                                            val txCurr = accountCurrencyMap[tx.account_id] ?: appCurrency
+                                            CurrencyConverter.convert(kotlin.math.abs(tx.amount), txCurr, appCurrency)
+                                        }
+                                }
                                 Text(
                                     text = if (isPrivacyMode) "${getCurrencySymbol(appCurrency)} ••••••" else "${getCurrencySymbol(appCurrency)}${String.format("%,.0f", totalSpent)}",
                                     color = NavyDark,

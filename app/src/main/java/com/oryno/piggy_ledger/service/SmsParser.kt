@@ -26,17 +26,17 @@ object SmsParser {
         // ===== AMOUNT EXTRACTION (PRIORITIZED) =====
         val currencyTokens = """\bEGP\b|\bLE\b|L\.E\.|\bUSD\b|\$|\bEUR\b|€|\bGBP\b|£|₩|\bAED\b|\bSAR\b|\bKWD\b|\bQAR\b|\bBHD\b|\bOMR\b|\bCAD\b|\bAUD\b|\bCHF\b|\bTRY\b|₺|\bNGN\b|₦|\bINR\b|₹|ج\.م|جم|جنيه|جنيها|جنيهًا|ريال|درهم|دينار"""
 
-        // 1. Try transaction keywords with optional connectors followed by optional currency and number
-        var amountMatch = Regex("""(?i)(?:amount|paid|spent|charged|purchase|pay|debited|credited|transfer|sent|received|withdrawn|payment|سداد|دفع|دفعت|مبلغ|بمبلغ|بقيمة|قيمة|تحويل|تم تحويل|استقبلت|استلام|تم استلام|خصم|تم خصم|حركة خصم|سحب|تم سحب|شراء|إيداع|ايداع)(?:\s*(?:is|of|for|with|value|to|from|مبلغ|بقيمة|بمبلغ|قيمة|:)\s*|\s+)(?:(?:$currencyTokens)\s*)?([\d,،]+(?:\.\d{1,2})?)""").find(body)
+        // 1. Try transaction keywords with optional connectors followed by optional currency and number (excluding phone numbers starting with 01)
+        var amountMatch = Regex("""(?i)(?:amount|paid|spent|charged|purchase|pay|debited|credited|transfer|sent|received|withdrawn|payment|سداد|دفع|دفعت|مبلغ|بمبلغ|بقيمة|قيمة|تحويل|تم تحويل|استقبلت|استلام|تم استلام|خصم|تم خصم|حركة خصم|سحب|تم سحب|شراء|إيداع|ايداع)(?:\s*(?:is|of|for|with|value|to|from|مبلغ|بقيمة|بمبلغ|قيمة|:)\s*|\s+)(?:(?:$currencyTokens)\s*)?(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)""").find(body)
 
         // 2. Try currency-prefixed or currency-suffixed numbers
         if (amountMatch == null) {
-            amountMatch = Regex("""(?i)(?:$currencyTokens)\s*([\d,،]+(?:\.\d{1,2})?)|([\d,،]+(?:\.\d{1,2})?)\s*(?:$currencyTokens)""").find(body)
+            amountMatch = Regex("""(?i)(?:$currencyTokens)\s*(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)|(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)\s*(?:$currencyTokens)""").find(body)
         }
 
         // 3. Try balance / for / of as fallback
         if (amountMatch == null) {
-            amountMatch = Regex("""(?i)(?:for|of|balance|رصيد|رصيدك)(?:\s*is|:|\s*)\s*([\d,،]+(?:\.\d{1,2})?)""").find(body)
+            amountMatch = Regex("""(?i)(?:for|of|balance|رصيد|رصيدك)(?:\s*is|:|\s*)\s*(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)""").find(body)
         }
 
         // 4. Fallback: standard currency decimal pattern (e.g. 1500.00)
@@ -48,22 +48,27 @@ object SmsParser {
             ?: amountMatch?.groups?.get(2)?.value
             ?: amountMatch?.groups?.get(3)?.value
 
-        val cleanAmountStr = amountStr
-            ?.replace(",", "")
-            ?.replace("،", "")
-            ?.replace(Regex("""\s+\d{1,2}/\d{1,2}/\d{2,4}.*"""), "")
-            ?.trim()
-        val amount = cleanAmountStr?.toDoubleOrNull() ?: 0.0
+        val amount = parseAmount(amountStr)
+
+        // ===== REFUND / REVERSAL CHECK (PRECEDENCE) =====
+        val isRefund = body.contains("refund", ignoreCase = true) ||
+            body.contains("refunded", ignoreCase = true) ||
+            body.contains("reversal", ignoreCase = true) ||
+            body.contains("reversed", ignoreCase = true) ||
+            body.contains("استرداد", ignoreCase = true) ||
+            body.contains("رد مبلغ", ignoreCase = true) ||
+            body.contains("إلغاء خصم", ignoreCase = true)
 
         // ===== ACTION TYPE DETECTION =====
         val actionType = when {
+            isRefund -> SmsActionType.DEPOSIT
+
             // Incoming transfers / deposits
             body.contains("استقبلت تحويل لحظي", ignoreCase = true) ||
             body.contains("لقد استقبلت", ignoreCase = true) ||
             body.contains("تم استلام", ignoreCase = true) ||
             body.contains("you received", ignoreCase = true) ||
             body.contains("credited", ignoreCase = true) ||
-            body.contains("refunded", ignoreCase = true) ||
             body.contains("deposit", ignoreCase = true) -> SmsActionType.DEPOSIT
 
             // Outgoing transfers
@@ -88,7 +93,7 @@ object SmsParser {
             body.contains("دفعت", ignoreCase = true) ||
             body.contains("تم دفع", ignoreCase = true) ||
             body.contains("تم الدفع", ignoreCase = true) ||
-            body.contains("pos", ignoreCase = true) -> SmsActionType.PURCHASE
+            body.contains(Regex("""(?i)\bpos\b""")) -> SmsActionType.PURCHASE
 
             else -> SmsActionType.UNKNOWN
         }
@@ -96,8 +101,9 @@ object SmsParser {
         // ===== INCOME vs EXPENSE DETECTION =====
         var isIncome = false
 
-        // Check for DEBIT/EXPENSE patterns FIRST
-        if (body.contains("تم خصم", ignoreCase = true) ||
+        if (isRefund) {
+            isIncome = true
+        } else if (body.contains("تم خصم", ignoreCase = true) ||
             body.contains("حركة خصم", ignoreCase = true) ||
             body.contains("خصم", ignoreCase = true) ||
             body.contains("سحب", ignoreCase = true) ||
@@ -171,11 +177,40 @@ object SmsParser {
         val dateMatch = dateRegex.find(body)
         val date = dateMatch?.value
 
-        val reference = Regex("""(?i)(?:\b(?:ref(?:erence)?|rrn|txn|transaction)|رقم العملية|المرجع)\s*[:#]?\s*((?=.*\d)[A-Z0-9]{6,20})""")
+        val reference = Regex("""(?i)(?:\b(?:ref(?:erence)?|rrn|txn|transaction)|رقم العملية|المرجع)\s*[:#]?\s*((?=.*\d)[A-Za-z0-9\-_]{6,25})""")
             .find(body)
             ?.groupValues
             ?.getOrNull(1)
+            ?.trimEnd('-', '_')
 
         return ParsedSms(amount, merchant, date, isIncome, actionType, reference)
+    }
+
+    private fun parseAmount(amountStr: String?): Double {
+        if (amountStr == null) return 0.0
+        var s = amountStr.replace(Regex("""\s+\d{1,2}/\d{1,2}/\d{2,4}.*"""), "").trim()
+        if (s.isBlank()) return 0.0
+        // Exclude phone numbers or account numbers (10+ digits starting with 0)
+        if (s.matches(Regex("""^0\d{8,}$"""))) return 0.0
+
+        if ((s.contains(',') || s.contains('،')) && s.contains('.')) {
+            val lastComma = maxOf(s.lastIndexOf(','), s.lastIndexOf('،'))
+            val lastDot = s.lastIndexOf('.')
+            s = if (lastDot > lastComma) {
+                // standard 1,500.50 -> strip commas
+                s.replace(",", "").replace("،", "")
+            } else {
+                // European 1.500,50 -> strip dots, replace comma with dot
+                s.replace(".", "").replace(",", ".").replace("،", ".")
+            }
+        } else if (s.contains(',') || s.contains('،')) {
+            // Check if comma is decimal (e.g. 100,50 or 50,5)
+            s = if (s.matches(Regex("""^\d+[,،]\d{1,2}$"""))) {
+                s.replace(',', '.').replace('،', '.')
+            } else {
+                s.replace(",", "").replace("،", "")
+            }
+        }
+        return s.toDoubleOrNull() ?: 0.0
     }
 }

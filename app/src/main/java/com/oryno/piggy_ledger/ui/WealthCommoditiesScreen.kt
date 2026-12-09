@@ -104,7 +104,7 @@ fun WealthCommoditiesScreen(
     val viewModel: WealthViewModel = viewModel(factory = object : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-            return WealthViewModel(dao) as T
+            return WealthViewModel(dao, context.applicationContext) as T
         }
     })
 

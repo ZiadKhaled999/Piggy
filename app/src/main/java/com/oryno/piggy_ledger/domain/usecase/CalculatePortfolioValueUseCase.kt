@@ -70,7 +70,8 @@ class CalculatePortfolioValueUseCase {
     }
 
     private fun calculateCertificateValue(asset: AssetEntity, currentDate: Long): Double {
-        val daysElapsed = maxOf(0.0, (currentDate - asset.startDate) / 86400000.0)
+        val effectiveEndDate = asset.maturityDate?.let { minOf(currentDate, it) } ?: currentDate
+        val daysElapsed = maxOf(0.0, (effectiveEndDate - asset.startDate) / 86400000.0)
         val dailyRate = (asset.annualRate / 100.0) / 365.0
         val accruedInterest = asset.principalAmount * dailyRate * daysElapsed
         return asset.principalAmount + accruedInterest

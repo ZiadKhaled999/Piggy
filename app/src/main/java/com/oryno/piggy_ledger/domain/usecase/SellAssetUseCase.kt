@@ -10,6 +10,12 @@ import java.util.UUID
 
 class SellAssetUseCase(private val dao: PiggyLedgerDao) {
 
+    private fun resolveActiveUserId(): String = try {
+        com.clerk.api.Clerk.userFlow.value?.id
+    } catch (_: Throwable) {
+        null
+    } ?: "local_user"
+
     suspend operator fun invoke(
         assetId: String,
         quantitySoldGrams: Double,
@@ -24,6 +30,9 @@ class SellAssetUseCase(private val dao: PiggyLedgerDao) {
 
         SystemAccountsHelper.ensureSystemAccountsCreated(dao)
 
+        val resolvedUserId = asset.userId.ifBlank {
+            destinationAccount.userId.ifBlank { resolveActiveUserId() }
+        }
         val totalQuantity = if (asset.type == AssetType.CERTIFICATE) 1.0 else asset.weightGrams
         val validQuantitySold = if (asset.type == AssetType.CERTIFICATE) 1.0 else minOf(quantitySoldGrams, totalQuantity)
 
@@ -31,15 +40,18 @@ class SellAssetUseCase(private val dao: PiggyLedgerDao) {
         val realizedProfit = actualSaleAmount - costBasisSold
 
         val journalEntryId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
         val journalEntry = JournalEntryEntity(
             id = journalEntryId,
-            date = System.currentTimeMillis(),
+            userId = resolvedUserId,
+            date = now,
             description = "Sold asset: ${asset.name}",
             type = JournalType.INCOME
         )
 
         // Posting 1: Debit destination cash account (+actualSaleAmount)
         val debitDestination = PostingEntity(
+            userId = resolvedUserId,
             journalEntryId = journalEntryId,
             accountId = destinationAccountId,
             amount = actualSaleAmount,
@@ -48,45 +60,55 @@ class SellAssetUseCase(private val dao: PiggyLedgerDao) {
 
         // Posting 2: Credit asset (-costBasisSold)
         val creditAsset = PostingEntity(
+            userId = resolvedUserId,
             journalEntryId = journalEntryId,
             accountId = asset.id,
             amount = costBasisSold,
             isDebit = false
         )
 
-        // Posting 3: Credit Realized Gains system account (+realizedProfit) to balance ledger
-        val creditGains = PostingEntity(
+        // Posting 3: Credit realized gain (if >= 0) or Debit realized loss (if < 0) with positive amount
+        val gainOrLossPosting = PostingEntity(
+            userId = resolvedUserId,
             journalEntryId = journalEntryId,
             accountId = SystemAccountsHelper.SYS_UNCAT_INCOME_ID,
-            amount = realizedProfit,
-            isDebit = false
+            amount = kotlin.math.abs(realizedProfit),
+            isDebit = realizedProfit < 0.0
         )
 
-        dao.insertJournalEntry(journalEntry)
-        dao.insertPostings(listOf(debitDestination, creditAsset, creditGains))
-
-        // Update cash account balance
+        val updatedAvailableCredit = if (destinationAccount.type == com.oryno.piggy_ledger.data.AccountType.CARD && destinationAccount.available_credit != null) {
+            destinationAccount.available_credit + actualSaleAmount
+        } else {
+            destinationAccount.available_credit
+        }
         val updatedBank = destinationAccount.copy(
             current_balance = destinationAccount.current_balance + actualSaleAmount,
+            available_credit = updatedAvailableCredit,
             isSynced = false,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = now
         )
-        dao.updateAccount(updatedBank)
 
-        // Update or dispose asset
         val remainingGrams = totalQuantity - validQuantitySold
-        if (remainingGrams <= 0.001 || asset.type == AssetType.CERTIFICATE) {
-            dao.deleteAssetById(assetId)
-        } else {
+        val shouldDelete = remainingGrams <= 0.001 || asset.type == AssetType.CERTIFICATE
+        val updatedAsset = if (shouldDelete) null else {
             val remainingRatio = remainingGrams / totalQuantity
-            val updatedAsset = asset.copy(
+            asset.copy(
                 weightGrams = remainingGrams,
                 purchasePrice = asset.purchasePrice * remainingRatio,
-                updatedAt = System.currentTimeMillis(),
+                updatedAt = now,
                 isSynced = false
             )
-            dao.updateAsset(updatedAsset)
         }
+
+        dao.executeAssetSale(
+            assetId = assetId,
+            updatedAsset = updatedAsset,
+            deleteAsset = shouldDelete,
+            journalEntry = journalEntry,
+            postings = listOf(debitDestination, creditAsset, gainOrLossPosting),
+            updatedDestinationAccount = updatedBank,
+            now = now
+        )
 
         return Result.success(true)
     }

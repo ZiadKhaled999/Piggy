@@ -181,6 +181,7 @@ import androidx.compose.material.icons.filled.Search
 
 import androidx.compose.material.icons.filled.Tag
 
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Fingerprint
@@ -249,33 +250,33 @@ fun SettingsScreen(
         }
     }
 
+    val responsive = rememberResponsiveSpec()
+    val usesShellPadding = settingsMode != SettingsMode.PRO &&
+        settingsMode != SettingsMode.PROFILE &&
+        settingsMode != SettingsMode.BACKUP &&
+        settingsMode != SettingsMode.SYNC_DIAGNOSTICS &&
+        settingsMode != SettingsMode.FEEDBACK &&
+        settingsMode != SettingsMode.RATING &&
+        settingsMode != SettingsMode.BIOMETRIC_LOCK &&
+        settingsMode != SettingsMode.LOCK_TIMEOUT &&
+        settingsMode != SettingsMode.SCREEN_PROTECTION &&
+        settingsMode != SettingsMode.APP_LOGOS
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (settingsMode != SettingsMode.PRO && 
-                    settingsMode != SettingsMode.PROFILE && 
-                    settingsMode != SettingsMode.BACKUP && 
-                    settingsMode != SettingsMode.FEEDBACK &&
-                    settingsMode != SettingsMode.RATING &&
-                    settingsMode != SettingsMode.BIOMETRIC_LOCK &&
-                    settingsMode != SettingsMode.LOCK_TIMEOUT &&
-                    settingsMode != SettingsMode.SCREEN_PROTECTION &&
-                    settingsMode != SettingsMode.APP_LOGOS
-                ) Modifier.padding(horizontal = 24.dp) else Modifier
+                if (usesShellPadding) {
+                    Modifier
+                        .statusBarsPadding()
+                        .padding(horizontal = if (responsive.width <= 360.dp) 16.dp else responsive.horizontalPadding)
+                } else {
+                    Modifier
+                }
             )
     ) {
-        if (settingsMode != SettingsMode.PRO &&
-            settingsMode != SettingsMode.PROFILE && 
-            settingsMode != SettingsMode.BACKUP && 
-            settingsMode != SettingsMode.FEEDBACK &&
-            settingsMode != SettingsMode.RATING &&
-            settingsMode != SettingsMode.BIOMETRIC_LOCK &&
-            settingsMode != SettingsMode.LOCK_TIMEOUT &&
-            settingsMode != SettingsMode.SCREEN_PROTECTION &&
-            settingsMode != SettingsMode.APP_LOGOS
-        ) {
-            Spacer(modifier = Modifier.height(24.dp))
+        if (usesShellPadding) {
+            Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 8.dp else 12.dp))
         }
         
         when (settingsMode) {
@@ -366,7 +367,15 @@ fun SettingsMainContent(
             iconRes = R.drawable.img_settings_backup,
             onClick = { onModeChange(SettingsMode.BACKUP) }
         )
-        
+
+        SettingsItem(
+            title = stringResource(R.string.sync_diagnostics_title),
+            iconRes = null,
+            iconVector = Icons.Default.CloudSync,
+            onClick = { onModeChange(SettingsMode.SYNC_DIAGNOSTICS) },
+            modifier = Modifier.testTag("settings_sync_diagnostics_item")
+        )
+
         SettingsItem(
             title = stringResource(R.string.security),
             iconRes = R.drawable.img_settings_security,
@@ -398,10 +407,11 @@ fun SettingsItem(
     title: String,
     iconRes: Int?,
     iconVector: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = PinkPrimary.copy(alpha = 0.03f)),
         border = androidx.compose.foundation.BorderStroke(1.5.dp, PinkPrimary.copy(alpha = 0.2f))
@@ -510,6 +520,14 @@ fun DetailSettingsView(
         return
     }
 
+    if (mode == SettingsMode.SYNC_DIAGNOSTICS) {
+        SyncDiagnosticsView(
+            viewModel = viewModel,
+            onBack = onBack
+        )
+        return
+    }
+
     if (mode == SettingsMode.FEEDBACK) {
         FeedbackSettingsView(
             viewModel = viewModel,
@@ -594,6 +612,8 @@ fun DetailSettingsView(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = NavyDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             if (mode == SettingsMode.ACCOUNT_IDENTIFIERS) {
@@ -713,10 +733,43 @@ fun SecuritySettingsView(
     val isScreenshotProtected by viewModel.isScreenshotProtectionEnabled.collectAsStateWithLifecycle()
     val lockTimeout by viewModel.lockTimeoutSeconds.collectAsStateWithLifecycle()
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    SecuritySettingsContent(
+        isBiometricEnabled = isBiometricEnabled,
+        isScreenshotProtected = isScreenshotProtected,
+        lockTimeoutSeconds = lockTimeout,
+        onNavigateToTimeout = { onNavigate(SettingsMode.LOCK_TIMEOUT) },
+        onNavigateToBiometric = { onNavigate(SettingsMode.BIOMETRIC_LOCK) },
+        onNavigateToScreenProtection = { onNavigate(SettingsMode.SCREEN_PROTECTION) }
+    )
+}
+
+@Composable
+fun SecuritySettingsContent(
+    isBiometricEnabled: Boolean,
+    isScreenshotProtected: Boolean,
+    lockTimeoutSeconds: Long,
+    onNavigateToTimeout: () -> Unit,
+    onNavigateToBiometric: () -> Unit,
+    onNavigateToScreenProtection: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val responsive = rememberResponsiveSpec()
+    val heroHeight = responsive.dp(156f, min = 116f, max = 180f)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (responsive.isCompactHeight) 12.dp else 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         // Hero Image
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
@@ -725,21 +778,23 @@ fun SecuritySettingsView(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp),
+                    .height(heroHeight),
                 contentScale = ContentScale.Crop
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 2.dp else 6.dp))
 
         // Lock Timeout Card -> Opens dedicated timeout page
         SecurityClickItem(
             title = stringResource(R.string.lock_timeout),
             description = stringResource(R.string.lock_timeout_desc),
-            value = formatTimeout(lockTimeout),
+            value = formatTimeout(lockTimeoutSeconds),
             icon = Icons.Outlined.Schedule,
-            onClick = { onNavigate(SettingsMode.LOCK_TIMEOUT) },
-            modifier = Modifier.testTag("security_lock_timeout_card")
+            onClick = onNavigateToTimeout,
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .testTag("security_lock_timeout_card")
         )
 
         // Biometric Lock Card -> Opens dedicated biometric setup page
@@ -750,8 +805,10 @@ fun SecuritySettingsView(
                 if (isBiometricEnabled) R.string.security_status_enabled else R.string.security_status_disabled
             ),
             icon = Icons.Default.Fingerprint,
-            onClick = { onNavigate(SettingsMode.BIOMETRIC_LOCK) },
-            modifier = Modifier.testTag("security_biometric_lock_card")
+            onClick = onNavigateToBiometric,
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .testTag("security_biometric_lock_card")
         )
 
         // Screen Protection Card -> Opens dedicated screen protection page
@@ -762,8 +819,10 @@ fun SecuritySettingsView(
                 if (isScreenshotProtected) R.string.security_status_enabled else R.string.security_status_disabled
             ),
             icon = Icons.Outlined.VisibilityOff,
-            onClick = { onNavigate(SettingsMode.SCREEN_PROTECTION) },
-            modifier = Modifier.testTag("security_screen_protection_card")
+            onClick = onNavigateToScreenProtection,
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .testTag("security_screen_protection_card")
         )
     }
 }
@@ -777,6 +836,13 @@ fun SecurityClickItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val responsive = rememberResponsiveSpec()
+    val isNarrow = responsive.width <= 360.dp
+    val cardHorizontalPad = if (isNarrow) 14.dp else 16.dp
+    val cardVerticalPad = if (isNarrow) 13.dp else 15.dp
+    val iconContainerSize = if (responsive.isTinyWidth) 40.dp else 44.dp
+    val iconGap = if (isNarrow) 12.dp else 14.dp
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -789,13 +855,13 @@ fun SecurityClickItem(
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(horizontal = cardHorizontalPad, vertical = cardVerticalPad)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(iconContainerSize)
                     .background(Color(0xFFF2F4F7), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -803,40 +869,107 @@ fun SecurityClickItem(
                     imageVector = icon,
                     contentDescription = null,
                     tint = Color(0xFF0F172A),
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(if (responsive.isTinyWidth) 19.dp else 21.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(iconGap))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
+                SecurityTitleBadgeRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = {
+                        Text(
+                            text = title,
+                            fontSize = responsive.sp(15.5f, min = 13.5f, max = 16.5f),
+                            lineHeight = responsive.sp(20f, min = 18f, max = 22f),
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    badge = {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFFFFF1F2),
+                            border = BorderStroke(1.dp, Color(0xFFFDA4AF).copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = value,
+                                fontSize = responsive.sp(12.5f, min = 11f, max = 13.5f),
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFE11D48),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = description,
-                    fontSize = 13.sp,
+                    fontSize = responsive.sp(13f, min = 11.5f, max = 14f),
+                    lineHeight = responsive.sp(18f, min = 16f, max = 20f),
                     color = Color(0xFF64748B),
-                    lineHeight = 18.sp
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = value,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFE11D48)
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Color(0xFF94A3B8),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecurityTitleBadgeRow(
+    modifier: Modifier = Modifier,
+    title: @Composable () -> Unit,
+    badge: @Composable () -> Unit
+) {
+    androidx.compose.ui.layout.Layout(
+        content = {
+            title()
+            badge()
+        },
+        modifier = modifier
+    ) { measurables, constraints ->
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val hGap = 8.dp.roundToPx()
+        val vGap = 6.dp.roundToPx()
+
+        val titlePlaceable = measurables[0].measure(looseConstraints)
+        val badgePlaceable = measurables[1].measure(looseConstraints)
+
+        val fitsOnOneLine = titlePlaceable.width + hGap + badgePlaceable.width <= constraints.maxWidth
+        val layoutWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(
+            constraints.minWidth,
+            titlePlaceable.width + hGap + badgePlaceable.width
+        )
+
+        if (fitsOnOneLine) {
+            val rowHeight = maxOf(titlePlaceable.height, badgePlaceable.height)
+            layout(layoutWidth, rowHeight) {
+                titlePlaceable.placeRelative(
+                    x = 0,
+                    y = (rowHeight - titlePlaceable.height) / 2
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = Color(0xFF94A3B8),
-                    modifier = Modifier.size(18.dp)
+                badgePlaceable.placeRelative(
+                    x = (layoutWidth - badgePlaceable.width).coerceAtLeast(0),
+                    y = (rowHeight - badgePlaceable.height) / 2
                 )
+            }
+        } else {
+            val totalHeight = titlePlaceable.height + vGap + badgePlaceable.height
+            layout(layoutWidth, totalHeight) {
+                titlePlaceable.placeRelative(x = 0, y = 0)
+                badgePlaceable.placeRelative(x = 0, y = titlePlaceable.height + vGap)
             }
         }
     }

@@ -2295,4 +2295,28 @@
     <string name="sync_all_tables_synced">جميع الجداول المحلية متزامنة مع السحابة.</string>
     <string name="sync_last_error_title">آخر خطأ مزامنة</string>
     <string name="sync_full_resync_flagged">مجدول لإعادة مزامنة كاملة في التشغيل القادم</string>
+
+    <string name="auth_step_progress_a11y">الخطوة %1$d من %2$d</string>
+    <string name="auth_email_placeholder">name@example.com</string>
+    <string name="auth_fullname_placeholder">الاسم الكامل</string>
+    <string name="auth_password_placeholder">أنشئ كلمة مرور قوية</string>
+    <string name="auth_contact_birthday_title">رقم الهاتف وتاريخ الميلاد</string>
+    <string name="auth_contact_birthday_subtitle">سنستخدم هذه البيانات لتخصيص تجربتك وحفظ ملفك الشخصي.</string>
+    <string name="auth_phone_input_placeholder">+20 100 000 0000</string>
+    <string name="auth_birthdate_label">تاريخ الميلاد</string>
+    <string name="auth_error_invalid_phone">من فضلك أدخل رقم هاتف صحيح أو اتركه فارغاً للتخطي.</string>
+    <string name="auth_error_save_profile_failed">تعذر حفظ بيانات ملفك الشخصي: %1$s</string>
+    <string name="auth_signup_name_title">ما اسمك؟</string>
+    <string name="auth_signup_name_subtitle">أدخل اسمك الكامل لتخصيص حسابك في بيجي ليدجر.</string>
+    <string name="auth_error_enter_name">من فضلك أدخل اسمك الكامل</string>
+    <string name="auth_signup_email_title">أدخل بريدك الإلكتروني</string>
+    <string name="auth_signup_email_subtitle">سنرسل رمز تحقق لمرة واحدة إلى هذا البريد.</string>
+    <string name="auth_error_invalid_email_format">من فضلك أدخل بريداً إلكترونياً صحيحاً</string>
+    <string name="auth_signup_password_title">أنشئ كلمة مرور</string>
+    <string name="auth_signup_password_subtitle">اختر 8 أحرف على الأقل لحماية حسابك.</string>
+    <string name="auth_error_enter_password">من فضلك أنشئ كلمة مرور</string>
+    <string name="auth_signup_phone_title">أدخل رقم هاتفك</string>
+    <string name="auth_signup_phone_subtitle">أضف رقمك للحفاظ على مزامنة ملفك الشخصي وسهولة استعادته.</string>
+    <string name="auth_signup_age_title">أدخل تاريخ ميلادك</string>
+    <string name="auth_signup_age_subtitle">سنستخدم هذا لتخصيص تجربتك داخل التطبيق.</string>
 </resources>

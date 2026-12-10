@@ -2322,4 +2322,28 @@
     <string name="sync_all_tables_synced">All local tables are synced with the cloud.</string>
     <string name="sync_last_error_title">Last Sync Error</string>
     <string name="sync_full_resync_flagged">Full resync scheduled on next successful run</string>
+
+    <string name="auth_step_progress_a11y">Step %1$d of %2$d</string>
+    <string name="auth_email_placeholder">name@example.com</string>
+    <string name="auth_fullname_placeholder">Alex Morgan</string>
+    <string name="auth_password_placeholder">Create a strong password</string>
+    <string name="auth_contact_birthday_title">Phone &amp; birthday</string>
+    <string name="auth_contact_birthday_subtitle">We\'ll use this to personalize your experience and keep your profile synced.</string>
+    <string name="auth_phone_input_placeholder">+1 (555) 012-3456</string>
+    <string name="auth_birthdate_label">Birth date</string>
+    <string name="auth_error_invalid_phone">Please enter a valid phone number or leave it blank to skip.</string>
+    <string name="auth_error_save_profile_failed">Could not save your profile details: %1$s</string>
+    <string name="auth_signup_name_title">What\'s your name?</string>
+    <string name="auth_signup_name_subtitle">Enter your full name to personalize your Piggy Ledger account.</string>
+    <string name="auth_error_enter_name">Please enter your full name</string>
+    <string name="auth_signup_email_title">Enter your email</string>
+    <string name="auth_signup_email_subtitle">We\'ll send a one-time verification code to this address.</string>
+    <string name="auth_error_invalid_email_format">Please enter a valid email address</string>
+    <string name="auth_signup_password_title">Create a password</string>
+    <string name="auth_signup_password_subtitle">Choose at least 8 characters to keep your account secure.</string>
+    <string name="auth_error_enter_password">Please create a password</string>
+    <string name="auth_signup_phone_title">Enter your phone number</string>
+    <string name="auth_signup_phone_subtitle">Add your number to keep your profile synced and easy to recover.</string>
+    <string name="auth_signup_age_title">Enter your age</string>
+    <string name="auth_signup_age_subtitle">We\'ll use this to personalize your experience.</string>
 </resources>

@@ -268,7 +268,10 @@ internal fun <T> DateWheelColumn(
     selectedItem: T,
     onItemSelected: (T) -> Unit,
     labelProvider: (T) -> String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Center,
+    contentAlignment: Alignment = Alignment.Center,
+    selectedTextColor: Color = NavyDark
 ) {
     val itemHeight = 44.dp
     val initialIndex = remember(items.size) {
@@ -319,9 +322,9 @@ internal fun <T> DateWheelColumn(
         items(count = items.size) { index ->
             val distance = abs(index - centeredIndex)
             val textColor = when (distance) {
-                0 -> NavyDark
-                1 -> NavyDark.copy(alpha = 0.55f)
-                else -> Color(0xFF94A3B8).copy(alpha = 0.65f)
+                0 -> selectedTextColor
+                1 -> selectedTextColor.copy(alpha = 0.48f)
+                else -> Color(0xFF94A3B8).copy(alpha = 0.55f)
             }
             val textSize = when (distance) {
                 0 -> 18.sp
@@ -342,14 +345,14 @@ internal fun <T> DateWheelColumn(
                             listState.animateScrollToItem(index)
                         }
                     },
-                contentAlignment = Alignment.Center
+                contentAlignment = contentAlignment
             ) {
                 Text(
                     text = labelProvider(items[index]),
                     color = textColor,
                     fontSize = textSize,
                     fontWeight = weight,
-                    textAlign = TextAlign.Center,
+                    textAlign = textAlign,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -358,7 +361,7 @@ internal fun <T> DateWheelColumn(
     }
 }
 
-private fun parseBirthDate(raw: String, minYear: Int, maxYear: Int): Triple<Int, Int, Int> {
+internal fun parseBirthDate(raw: String, minYear: Int, maxYear: Int): Triple<Int, Int, Int> {
     val defaultYear = (maxYear - 25).coerceIn(minYear, maxYear)
     val parts = raw.trim().split("-")
     if (parts.size == 3) {
@@ -372,7 +375,7 @@ private fun parseBirthDate(raw: String, minYear: Int, maxYear: Int): Triple<Int,
     return Triple(defaultYear, 1, 1)
 }
 
-private fun daysInMonth(year: Int, month: Int): Int {
+internal fun daysInMonth(year: Int, month: Int): Int {
     val cal = Calendar.getInstance().apply {
         set(Calendar.YEAR, year)
         set(Calendar.MONTH, month - 1)

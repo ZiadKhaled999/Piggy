@@ -106,18 +106,19 @@ fun CylindricalFeatureWheel(
     val dirSign = if (isRtl) -1f else 1f
     val a11yDescription = stringResource(R.string.auth_wheel_a11y)
 
-    val stageHeight: Dp = if (isCompactHeight) 188.dp else 220.dp
+    val stageHeight: Dp = if (isCompactHeight) 256.dp else 324.dp
     val edgePadding: Dp = if (isCompactWidth) 16.dp else 22.dp
-    val iconSize: Dp = if (isCompactWidth || isCompactHeight) 36.dp else 42.dp
-    val labelSize: TextUnit = if (isCompactWidth || isCompactHeight) 30.sp else 34.sp
-    val radiusDp: Dp = if (isCompactHeight) 96.dp else 115.dp
-    val maxIconShiftDp: Dp = iconSize + 12.dp
+    val iconSize: Dp = if (isCompactWidth || isCompactHeight) 52.dp else 64.dp
+    val labelSize: TextUnit = if (isCompactWidth || isCompactHeight) 40.sp else 50.sp
+    val radiusDp: Dp = if (isCompactHeight) 134.dp else 170.dp
+    val maxIconShiftDp: Dp = iconSize + if (isCompactWidth || isCompactHeight) 16.dp else 18.dp
+    val rowHeight: Dp = if (isCompactHeight) 84.dp else 98.dp
 
     val radiusPx = with(density) { radiusDp.toPx() }
     val maxIconShiftPx = with(density) { maxIconShiftDp.toPx() }
-    val iconEnterOffsetPx = with(density) { (-10).dp.toPx() }
-    val dragDivisorPx = with(density) { 54.dp.toPx() }
-    val perspectivePx = with(density) { 900.dp.toPx() }
+    val iconEnterOffsetPx = with(density) { (-16).dp.toPx() }
+    val dragDivisorPx = with(density) { (if (isCompactHeight) 70.dp else 80.dp).toPx() }
+    val perspectivePx = with(density) { 1140.dp.toPx() }
 
     val itemCount = WHEEL_FEATURES.size
     val autoPlayIntervalMs = 2200L
@@ -244,7 +245,7 @@ fun CylindricalFeatureWheel(
                     .align(Alignment.CenterStart)
                     .fillMaxWidth()
                     .padding(start = edgePadding, end = edgePadding)
-                    .height(64.dp)
+                    .height(rowHeight)
                     .graphicsLayer {
                         translationY = translateY
                         rotationX = rotateXDeg

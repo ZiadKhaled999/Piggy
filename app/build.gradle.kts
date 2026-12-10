@@ -20,8 +20,8 @@ android {
     applicationId = "com.oryno.piggy_ledger"
     minSdk = 24
     targetSdk = 36
-    versionCode = 831
-    versionName = "4.4.4.2026126"
+    versionCode = 833
+    versionName = "4.4.6.20261210"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

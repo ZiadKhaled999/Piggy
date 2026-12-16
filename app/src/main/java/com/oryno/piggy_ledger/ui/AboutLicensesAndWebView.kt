@@ -11,7 +11,6 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,33 +28,24 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,14 +55,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.oryno.piggy_ledger.R
-import kotlinx.coroutines.launch
 
 data class OpenSourceLibrary(
     val name: String,
@@ -493,15 +480,12 @@ fun DarkPinkWebViewScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OpenSourceLicensesScreen(
     onBack: () -> Unit,
     onOpenUrl: (String, String) -> Unit
 ) {
     BackHandler { onBack() }
-
-    var selectedLibrary by remember { mutableStateOf<OpenSourceLibrary?>(null) }
 
     val responsive = rememberResponsiveSpec()
 
@@ -513,268 +497,116 @@ fun OpenSourceLicensesScreen(
     ) {
         PinkLightStromalBackground(modifier = Modifier.fillMaxSize())
 
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = responsive.horizontalPadding,
+                end = responsive.horizontalPadding,
+                top = if (responsive.isVeryCompactHeight) 56.dp else 66.dp,
+                bottom = if (responsive.isCompactHeight) 16.dp else 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (responsive.isTinyWidth) 8.dp else 10.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = if (responsive.isTinyWidth) 12.dp else 16.dp,
-                        vertical = if (responsive.isVeryCompactHeight) 6.dp else 10.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = onBack,
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
+            item(key = "licenses_header") {
+                Column(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("licenses_back_button")
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_icon),
-                            tint = Color(0xFF0F172A),
-                            modifier = Modifier.size(if (responsive.isTinyWidth) 20.dp else 22.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(if (responsive.isTinyWidth) 10.dp else 12.dp))
-                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.open_source_licenses),
                         color = Color(0xFF0F172A),
-                        fontSize = responsive.sp(20f, min = 16.5f, max = 20f),
+                        fontSize = responsive.sp(22f, min = 18f, max = 22f),
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.about_licenses_subtitle),
-                        color = Color(0xFF475569),
-                        fontSize = responsive.sp(12.5f, min = 11f, max = 12.5f),
+                        color = Color(0xFF64748B),
+                        fontSize = responsive.sp(13f, min = 11.5f, max = 13f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    horizontal = responsive.horizontalPadding,
-                    vertical = if (responsive.isCompactHeight) 8.dp else 12.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(if (responsive.isTinyWidth) 8.dp else 10.dp)
-            ) {
-                items(APP_OPEN_SOURCE_LIBRARIES, key = { it.name }) { lib ->
-                    Surface(
-                        onClick = { selectedLibrary = lib },
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color.White.copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("license_item_${lib.name}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = if (responsive.isTinyWidth) 12.dp else 16.dp,
-                                    vertical = if (responsive.isTinyWidth) 12.dp else 14.dp
-                                ),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = lib.name,
-                                    color = Color(0xFF0F172A),
-                                    fontSize = responsive.sp(14.5f, min = 13f, max = 14.5f),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "${lib.author} • ${lib.version}",
-                                    color = Color(0xFF64748B),
-                                    fontSize = responsive.sp(12f, min = 11f, max = 12f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFFFFEEF4),
-                                    border = BorderStroke(1.dp, Color(0xFFFBCFE8))
-                                ) {
-                                    Text(
-                                        text = lib.licenseType,
-                                        color = Color(0xFFBE185D),
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = Color(0xFF94A3B8),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    selectedLibrary?.let { lib ->
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val scope = rememberCoroutineScope()
-        val dismissSheet: () -> Unit = {
-            scope.launch {
-                try {
-                    sheetState.hide()
-                } catch (_: Exception) {}
-                selectedLibrary = null
-            }
-        }
-
-        ModalBottomSheet(
-            onDismissRequest = { selectedLibrary = null },
-            sheetState = sheetState,
-            containerColor = Color.White,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            dragHandle = null
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(
-                        horizontal = if (responsive.isCompactWidth) 18.dp else 24.dp,
-                        vertical = if (responsive.isCompactHeight) 14.dp else 20.dp
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = lib.name,
-                            color = Color(0xFF0F172A),
-                            fontSize = responsive.sp(18f, min = 15.5f, max = 18f),
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "${lib.author} (${lib.licenseType})",
-                            color = Color(0xFFBE185D),
-                            fontSize = responsive.sp(12.5f, min = 11f, max = 12.5f),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Surface(
-                        onClick = dismissSheet,
-                        shape = CircleShape,
-                        color = Color(0xFFF1F5F9),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.close),
-                                tint = Color(0xFF0F172A),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
+            items(APP_OPEN_SOURCE_LIBRARIES, key = { it.name }) { lib ->
                 Surface(
+                    onClick = { onOpenUrl(lib.name, lib.url) },
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(
-                            min = 140.dp,
-                            max = when {
-                                responsive.isVeryCompactHeight -> 180.dp
-                                responsive.isCompactHeight -> 230.dp
-                                else -> 320.dp
-                            }
-                        )
-                ) {
-                    Text(
-                        text = lib.licenseText,
-                        color = Color(0xFF334155),
-                        fontSize = 11.5.sp,
-                        lineHeight = 17.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(14.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Surface(
-                    onClick = {
-                        val targetName = lib.name
-                        val targetUrl = lib.url
-                        selectedLibrary = null
-                        onOpenUrl(targetName, targetUrl)
-                    },
-                    shape = CircleShape,
-                    color = Color(0xFFBE185D),
+                    color = Color.White.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, Color(0xFFFBCFE8).copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
+                        .testTag("license_item_${lib.name}")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
+                            .padding(
+                                horizontal = if (responsive.isTinyWidth) 14.dp else 16.dp,
+                                vertical = if (responsive.isTinyWidth) 12.dp else 14.dp
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = lib.url.removePrefix("https://"),
-                            color = Color.White,
-                            fontSize = responsive.sp(13.5f, min = 12f, max = 13.5f),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = lib.name,
+                                color = Color(0xFF0F172A),
+                                fontSize = responsive.sp(14.5f, min = 13f, max = 14.5f),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "${lib.author} • ${lib.licenseType}",
+                                color = Color(0xFF64748B),
+                                fontSize = responsive.sp(12f, min = 11f, max = 12f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            contentDescription = lib.url,
+                            tint = Color(0xFFBE185D),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
+            }
+        }
+
+        Surface(
+            onClick = onBack,
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.80f),
+            border = BorderStroke(1.dp, Color(0xFFF3D5E5)),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(
+                    start = if (responsive.isTinyWidth) 12.dp else 16.dp,
+                    top = if (responsive.isVeryCompactHeight) 6.dp else 10.dp
+                )
+                .size(48.dp)
+                .testTag("licenses_back_button")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.back_icon),
+                    tint = Color(0xFF0F172A),
+                    modifier = Modifier.size(if (responsive.isTinyWidth) 20.dp else 22.dp)
+                )
             }
         }
     }

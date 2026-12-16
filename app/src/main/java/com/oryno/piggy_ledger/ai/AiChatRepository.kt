@@ -1,6 +1,9 @@
 package com.oryno.piggy_ledger.ai
 
-import com.oryno.piggy_ledger.BuildConfig
+import com.clerk.api.Clerk
+import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.session.GetTokenOptions
+import com.clerk.api.session.fetchToken
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.AiChatMessage
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
@@ -22,11 +25,60 @@ import com.oryno.piggy_ledger.data.AiConversation
 
 class AiChatRepository(
     private val dao: PiggyLedgerDao,
-    private val context: android.content.Context? = null
+    private val context: android.content.Context? = null,
+    private val gatewayUrl: String = DEFAULT_GATEWAY_URL,
+    private val client: OkHttpClient = defaultHttpClient(),
+    private val clerkTokenFetcher: (suspend (forceRefresh: Boolean) -> String?)? = null
 ) {
 
+    companion object {
+        const val DEFAULT_GATEWAY_URL = "https://piggy-ai-gateway.albhyrytwamrwhy.workers.dev/"
+        const val DEEPSEEK_CHAT_MODEL = "deepseek-chat"
+
+        private fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+
+        suspend fun fetchActiveClerkJwt(forceRefresh: Boolean): String? {
+            val session = try {
+                Clerk.sessionFlow.value
+            } catch (_: Throwable) {
+                null
+            } ?: return null
+
+            return try {
+                val res = session.fetchToken(GetTokenOptions(skipCache = forceRefresh))
+                if (res is ClerkResult.Success) {
+                    res.value.jwt.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    private suspend fun resolveClerkJwt(forceRefresh: Boolean = false): String? {
+        val fetcher = clerkTokenFetcher ?: ::fetchActiveClerkJwt
+        val initial = try {
+            fetcher(forceRefresh)?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
+        if (initial != null || forceRefresh) return initial
+        return try {
+            fetcher(true)?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun resolveActiveUserId(): String = try {
-        com.clerk.api.Clerk.userFlow.value?.id
+        Clerk.userFlow.value?.id
     } catch (_: Throwable) {
         null
     } ?: "local_user"
@@ -43,16 +95,6 @@ class AiChatRepository(
         @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
         explicitNulls = false
     }
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-        .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
-    
-    // We get the key from BuildConfig (requires GROQ_API_KEY in .env)
-    // You can override this if Groq is preferred or DeepSeek is preferred.
-    private val apiKey: String = BuildConfig.GROQ_API_KEY
 
     fun getAllConversations(): Flow<List<AiConversation>> {
         return dao.getAllConversationsFlow()
@@ -906,12 +948,6 @@ class AiChatRepository(
         }
     }
 
-    private data class AiEndpointTarget(
-        val url: String,
-        val model: String,
-        val bearerToken: String
-    )
-
     suspend fun getAiResponse(messages: List<ChatMessageRequest>): Result<SovereignAiResponse> {
         return streamAiResponse(
             messages = messages,
@@ -930,34 +966,20 @@ class AiChatRepository(
             return@withContext Result.failure(Exception("Please enter a question."))
         }
 
-        val workerUrl = "https://piggy-ai-gateway.albhyrytwamrwhy.workers.dev/"
-        val targets = buildList {
-            add(AiEndpointTarget(workerUrl, "@cf/meta/llama-3.1-8b-instruct-fp8", "DUMMY_KEY_CF"))
-            add(AiEndpointTarget(workerUrl, "@cf/meta/llama-3.1-8b-instruct-fast", "DUMMY_KEY_CF"))
-            if (apiKey.isNotBlank() &&
-                !apiKey.contains("YOUR_GROQ_API_KEY", ignoreCase = true) &&
-                !apiKey.contains("placeholder", ignoreCase = true)
-            ) {
-                add(
-                    AiEndpointTarget(
-                        "https://api.groq.com/openai/v1/chat/completions",
-                        "llama-3.3-70b-versatile",
-                        apiKey
-                    )
-                )
-            }
-        }
+        var bearerJwt = resolveClerkJwt(forceRefresh = false)
+            ?: return@withContext Result.failure(Exception("Please sign in to your account to use Piggy AI."))
 
+        var attemptedTokenRefresh = false
         var lastException: Exception? = null
 
-        for ((idx, target) in targets.withIndex()) {
-            // Try streaming first, then gracefully fall back to non-streamed if endpoint rejects stream=true
-            for (useStreaming in listOf(true, false)) {
+        // Try streaming first, then gracefully fall back to non-streamed if gateway/stream fails cleanly
+        for (useStreaming in listOf(true, false)) {
+            while (true) {
                 try {
                     onThinkingStarted()
 
                     val requestBody = GroqRequest(
-                        model = target.model,
+                        model = DEEPSEEK_CHAT_MODEL,
                         messages = sanitizedMessages,
                         temperature = 0.6,
                         maxTokens = 4096,
@@ -967,8 +989,8 @@ class AiChatRepository(
                     val requestStr = json.encodeToString(requestBody)
 
                     val request = Request.Builder()
-                        .url(target.url)
-                        .addHeader("Authorization", "Bearer ${target.bearerToken}")
+                        .url(gatewayUrl)
+                        .addHeader("Authorization", "Bearer $bearerJwt")
                         .addHeader("Content-Type", "application/json")
                         .apply {
                             if (useStreaming) {
@@ -978,15 +1000,32 @@ class AiChatRepository(
                         .post(requestStr.toRequestBody("application/json".toMediaType()))
                         .build()
 
+                    var shouldRetryWithRefreshedToken = false
                     val outcome: Pair<Result<SovereignAiResponse>?, Exception?> = client.newCall(request).execute().use { response ->
                         val code = response.code
                         val isSuccessful = response.isSuccessful
                         val contentType = response.header("Content-Type").orEmpty()
                         val body = response.body
 
+                        if (code == 401) {
+                            if (!attemptedTokenRefresh) {
+                                shouldRetryWithRefreshedToken = true
+                                return@use null to null
+                            }
+                            return@use Result.failure<SovereignAiResponse>(
+                                Exception("Your session has expired. Please sign in again to continue.")
+                            ) to null
+                        }
+
+                        if (code == 403) {
+                            return@use Result.failure<SovereignAiResponse>(
+                                Exception("Access denied. Please sign in with an authorized account.")
+                            ) to null
+                        }
+
                         if (!isSuccessful || body == null) {
                             val errBody = body?.string().orEmpty()
-                            android.util.Log.w("AiChat", "Attempt ${idx + 1} stream=$useStreaming (${target.model}) HTTP $code: $errBody")
+                            android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP $code: $errBody")
                             val (_, embeddedError) = extractAssistantContent(errBody)
                             val message = when (code) {
                                 429 -> "Piggy is receiving high demand right now. Please try again shortly."
@@ -1003,7 +1042,7 @@ class AiChatRepository(
                             // Peek first non-blank line to handle gateways returning JSON despite stream=true
                             val rawStreamed = StringBuilder()
                             var isSseDetected = looksLikeSseHeader
-                            var nonSseAccumulated = StringBuilder()
+                            val nonSseAccumulated = StringBuilder()
                             var firstLineChecked = false
                             var lastEmittedClean = ""
 
@@ -1077,10 +1116,22 @@ class AiChatRepository(
                                 }
                                 return@use Result.success(parsed) to null
                             } else {
-                                android.util.Log.w("AiChat", "Attempt ${idx + 1} (${target.model}) returned empty/error body: $responseBody")
+                                android.util.Log.w("AiChat", "DeepSeek non-stream returned empty/error body: $responseBody")
                                 return@use null to Exception(embeddedError ?: "AI did not produce text content. Please try again.")
                             }
                         }
+                    }
+
+                    if (shouldRetryWithRefreshedToken) {
+                        attemptedTokenRefresh = true
+                        val refreshed = resolveClerkJwt(forceRefresh = true)
+                        if (!refreshed.isNullOrBlank()) {
+                            bearerJwt = refreshed
+                            continue
+                        }
+                        return@withContext Result.failure(
+                            Exception("Your session has expired. Please sign in again to continue.")
+                        )
                     }
 
                     val result = outcome.first
@@ -1088,27 +1139,22 @@ class AiChatRepository(
                         return@withContext result
                     }
                     lastException = outcome.second
-                    // If streaming call succeeded at HTTP level or failed with non-4xx, only retry non-streaming when stream=true failed cleanly
-                    if (!useStreaming) break
+                    break
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: java.net.UnknownHostException) {
-                    android.util.Log.e("AiChat", "DNS/Network issue on attempt ${idx + 1}: ${e.message}")
+                    android.util.Log.e("AiChat", "DNS/Network issue: ${e.message}")
                     lastException = Exception("Internet connection appears to be offline.")
                     return@withContext Result.failure(lastException)
                 } catch (e: java.net.SocketTimeoutException) {
-                    android.util.Log.w("AiChat", "Timeout on attempt ${idx + 1}: ${e.message}")
+                    android.util.Log.w("AiChat", "Timeout on DeepSeek gateway: ${e.message}")
                     lastException = Exception("Connection timed out. Please check your network and retry.")
                     break
                 } catch (e: Exception) {
-                    android.util.Log.e("AiChat", "Exception on attempt ${idx + 1} stream=$useStreaming: ${e.message}", e)
+                    android.util.Log.e("AiChat", "Exception stream=$useStreaming: ${e.message}", e)
                     lastException = Exception("Service encountered a brief hiccup. Please try again.")
-                    if (!useStreaming) break
+                    break
                 }
-            }
-
-            if (idx < targets.lastIndex) {
-                delay(400)
             }
         }
 
@@ -1904,33 +1950,19 @@ class AiChatRepository(
             return@withContext Result.failure(Exception("Please enter a question."))
         }
 
-        val workerUrl = "https://piggy-ai-gateway.albhyrytwamrwhy.workers.dev/"
-        val targets = buildList {
-            add(AiEndpointTarget(workerUrl, "@cf/meta/llama-3.1-8b-instruct-fp8", "DUMMY_KEY_CF"))
-            add(AiEndpointTarget(workerUrl, "@cf/meta/llama-3.1-8b-instruct-fast", "DUMMY_KEY_CF"))
-            if (apiKey.isNotBlank() &&
-                !apiKey.contains("YOUR_GROQ_API_KEY", ignoreCase = true) &&
-                !apiKey.contains("placeholder", ignoreCase = true)
-            ) {
-                add(
-                    AiEndpointTarget(
-                        "https://api.groq.com/openai/v1/chat/completions",
-                        "llama-3.3-70b-versatile",
-                        apiKey
-                    )
-                )
-            }
-        }
+        var bearerJwt = resolveClerkJwt(forceRefresh = false)
+            ?: return@withContext Result.failure(Exception("Please sign in to your account to use Piggy AI."))
 
+        var attemptedTokenRefresh = false
         var lastException: Exception? = null
 
-        for ((idx, target) in targets.withIndex()) {
-            for (useStreaming in listOf(true, false)) {
+        for (useStreaming in listOf(true, false)) {
+            while (true) {
                 try {
                     onThinkingStarted()
 
                     val requestBody = GroqRequest(
-                        model = target.model,
+                        model = DEEPSEEK_CHAT_MODEL,
                         messages = sanitizedMessages,
                         temperature = 0.55,
                         maxTokens = 4096,
@@ -1940,8 +1972,8 @@ class AiChatRepository(
                     val requestStr = json.encodeToString(requestBody)
 
                     val request = Request.Builder()
-                        .url(target.url)
-                        .addHeader("Authorization", "Bearer ${target.bearerToken}")
+                        .url(gatewayUrl)
+                        .addHeader("Authorization", "Bearer $bearerJwt")
                         .addHeader("Content-Type", "application/json")
                         .apply {
                             if (useStreaming) addHeader("Accept", "text/event-stream")
@@ -1949,11 +1981,28 @@ class AiChatRepository(
                         .post(requestStr.toRequestBody("application/json".toMediaType()))
                         .build()
 
+                    var shouldRetryWithRefreshedToken = false
                     val outcome: Pair<Result<AgentRoundResult>?, Exception?> = client.newCall(request).execute().use { response ->
                         val code = response.code
                         val isSuccessful = response.isSuccessful
                         val contentType = response.header("Content-Type").orEmpty()
                         val body = response.body
+
+                        if (code == 401) {
+                            if (!attemptedTokenRefresh) {
+                                shouldRetryWithRefreshedToken = true
+                                return@use null to null
+                            }
+                            return@use Result.failure<AgentRoundResult>(
+                                Exception("Your session has expired. Please sign in again to continue.")
+                            ) to null
+                        }
+
+                        if (code == 403) {
+                            return@use Result.failure<AgentRoundResult>(
+                                Exception("Access denied. Please sign in with an authorized account.")
+                            ) to null
+                        }
 
                         if (!isSuccessful || body == null) {
                             val errBody = body?.string().orEmpty()
@@ -2149,10 +2198,22 @@ class AiChatRepository(
                         }
                     }
 
+                    if (shouldRetryWithRefreshedToken) {
+                        attemptedTokenRefresh = true
+                        val refreshed = resolveClerkJwt(forceRefresh = true)
+                        if (!refreshed.isNullOrBlank()) {
+                            bearerJwt = refreshed
+                            continue
+                        }
+                        return@withContext Result.failure(
+                            Exception("Your session has expired. Please sign in again to continue.")
+                        )
+                    }
+
                     val result = outcome.first
                     if (result != null) return@withContext result
                     lastException = outcome.second
-                    if (!useStreaming) break
+                    break
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: java.net.UnknownHostException) {
@@ -2163,10 +2224,9 @@ class AiChatRepository(
                     break
                 } catch (e: Exception) {
                     lastException = Exception("Service encountered a brief hiccup. Please try again.")
-                    if (!useStreaming) break
+                    break
                 }
             }
-            if (idx < targets.lastIndex) delay(400)
         }
 
         Result.failure(lastException ?: Exception("Service is temporarily busy. Please try again."))

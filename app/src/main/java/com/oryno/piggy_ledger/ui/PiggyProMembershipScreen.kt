@@ -76,8 +76,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
@@ -87,6 +89,7 @@ import com.oryno.piggy_ledger.ui.paywall.PaywallCatalog
 import com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds
 import com.oryno.piggy_ledger.ui.paywall.PaywallSingleSlideDemoSheet
 import com.oryno.piggy_ledger.ui.paywall.PaywallSlideSpec
+import com.oryno.piggy_ledger.ui.paywall.SubscriptionCelebrationOverlay
 import com.revenuecat.purchases.CustomerInfo
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -104,6 +107,8 @@ private data class ProPerkPreviewSpec(
 fun PiggyProMembershipScreen(
     viewModel: PiggyLedgerViewModel,
     customerInfo: CustomerInfo?,
+    showSubscriptionCelebration: Boolean = false,
+    onSubscriptionCelebrationFinished: () -> Unit = {},
     onNavigateToAppLogos: () -> Unit = {},
     onNavigateToBackup: () -> Unit = {},
     onCustomerInfoUpdated: (CustomerInfo) -> Unit = {},
@@ -128,6 +133,8 @@ fun PiggyProMembershipScreen(
 
     PiggyProMembershipContent(
         statusSubtitle = statusText,
+        showSubscriptionCelebration = showSubscriptionCelebration,
+        onSubscriptionCelebrationFinished = onSubscriptionCelebrationFinished,
         onClose = onClose,
         onManagePlaySubscription = { openPlayStoreSubscriptions(context) }
     )
@@ -137,12 +144,18 @@ fun PiggyProMembershipScreen(
 @Composable
 fun PiggyProMembershipContent(
     statusSubtitle: String,
+    showSubscriptionCelebration: Boolean = false,
+    onSubscriptionCelebrationFinished: () -> Unit = {},
     onClose: (() -> Unit)?,
     onManagePlaySubscription: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
     var activePerkPreview by remember { mutableStateOf<ProPerkPreviewSpec?>(null) }
+
+    LaunchedEffect(Unit) {
+        PiggyAnalytics.trackScreen("pro_membership_screen")
+    }
 
     val accountsTitle = stringResource(R.string.pro_yours_perk_accounts_title)
     val accountsDetail = stringResource(R.string.pro_yours_perk_accounts_detail)
@@ -310,6 +323,7 @@ fun PiggyProMembershipContent(
                     title = accountsTitle,
                     subtitle = stringResource(R.string.pro_yours_perk_accounts_sub),
                     onClick = {
+                        PiggyAnalytics.trackEvent("pro_perk_preview_opened", mapOf("perk" to "accounts"))
                         activePerkPreview = ProPerkPreviewSpec(
                             title = accountsTitle,
                             description = accountsDetail,
@@ -325,6 +339,7 @@ fun PiggyProMembershipContent(
                     title = aiTitle,
                     subtitle = stringResource(R.string.pro_yours_perk_ai_sub),
                     onClick = {
+                        PiggyAnalytics.trackEvent("pro_perk_preview_opened", mapOf("perk" to "ai"))
                         activePerkPreview = ProPerkPreviewSpec(
                             title = aiTitle,
                             description = aiDetail,
@@ -338,6 +353,7 @@ fun PiggyProMembershipContent(
                     title = budgetsTitle,
                     subtitle = stringResource(R.string.pro_yours_perk_budgets_sub),
                     onClick = {
+                        PiggyAnalytics.trackEvent("pro_perk_preview_opened", mapOf("perk" to "budgets"))
                         activePerkPreview = ProPerkPreviewSpec(
                             title = budgetsTitle,
                             description = budgetsDetail,
@@ -363,6 +379,7 @@ fun PiggyProMembershipContent(
                     title = analyticsTitle,
                     subtitle = stringResource(R.string.pro_yours_perk_analytics_sub),
                     onClick = {
+                        PiggyAnalytics.trackEvent("pro_perk_preview_opened", mapOf("perk" to "analytics"))
                         activePerkPreview = ProPerkPreviewSpec(
                             title = analyticsTitle,
                             description = analyticsDetail,
@@ -376,6 +393,7 @@ fun PiggyProMembershipContent(
                     title = stringResource(R.string.pro_yours_perk_logos_title),
                     subtitle = stringResource(R.string.pro_yours_perk_logos_sub),
                     onClick = {
+                        PiggyAnalytics.trackEvent("pro_perk_preview_opened", mapOf("perk" to "logos"))
                         activePerkPreview = ProPerkPreviewSpec(
                             title = logosHugeTitle,
                             description = logosSub,
@@ -389,6 +407,7 @@ fun PiggyProMembershipContent(
                     title = stringResource(R.string.pro_yours_perk_backup_title),
                     subtitle = stringResource(R.string.pro_yours_perk_backup_sub),
                     onClick = {
+                        PiggyAnalytics.trackEvent("pro_perk_preview_opened", mapOf("perk" to "backup"))
                         activePerkPreview = ProPerkPreviewSpec(
                             title = exportHugeTitle,
                             description = exportSub,
@@ -414,6 +433,7 @@ fun PiggyProMembershipContent(
                     title = stringResource(R.string.pro_yours_restore_title),
                     subtitle = stringResource(R.string.pro_yours_restore_sub),
                     onClick = {
+                        PiggyAnalytics.trackEvent("pro_manage_play_subscription_clicked")
                         if (onManagePlaySubscription != null) {
                             onManagePlaySubscription()
                         } else {
@@ -423,6 +443,12 @@ fun PiggyProMembershipContent(
                     modifier = Modifier.testTag("pro_perk_restore_row")
                 )
             }
+        }
+
+        if (showSubscriptionCelebration) {
+            SubscriptionCelebrationOverlay(
+                onFinished = onSubscriptionCelebrationFinished
+            )
         }
     }
 

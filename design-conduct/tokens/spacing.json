@@ -1,0 +1,30 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "system": "PiggyUI",
+    "provenanceNote": "Adaptive tokens from ResponsiveSpec in ui/Responsive.kt:19-61 [code]; inline padding & spacedBy counts from extract_tokens.py [code].",
+    "breakpoints": {
+      "tinyWidthLt": "330dp",
+      "compactWidthLt": "360dp",
+      "compactHeightLt": "640dp",
+      "veryCompactHeightLt": "560dp",
+      "tabletContentMaxWidth": "600dp"
+    }
+  },
+  "dimension": {
+    "spacing": {
+      "xxs": { "$type": "dimension", "$value": "2dp", "$description": "Tight badge/icon inner gap [code].", "paddingCount": 47, "topFiles": ["ui/AiChatScreen.kt", "ui/OnboardingScreen.kt", "ui/DashboardScreen.kt"] },
+      "xs": { "$type": "dimension", "$value": "4dp", "$description": "Compact micro gap between badge & label [code].", "paddingCount": 143, "spacedByCount": 23, "topFiles": ["ui/SubscriptionsScreen.kt", "ui/AiChatScreen.kt", "ui/SettingsScreen.kt"] },
+      "smCompact": { "$type": "dimension", "$value": "6dp", "$description": "Chip/grid dense spacing [code].", "paddingCount": 70, "spacedByCount": 56, "topFiles": ["ui/EditAccountScreen.kt", "ui/AiChatScreen.kt", "ui/AddAccountScreen.kt"] },
+      "sm": { "$type": "dimension", "$value": "8dp", "$description": "Most frequent padding & spacedBy token across UI [code].", "paddingCount": 172, "spacedByCount": 74, "topFiles": ["ui/SubscriptionsScreen.kt", "ui/AiChatScreen.kt", "ui/AddAccountScreen.kt"] },
+      "smPlus": { "$type": "dimension", "$value": "10dp", "$description": "List row / rich visual block gap [code].", "paddingCount": 88, "spacedByCount": 66, "topFiles": ["ui/AiChatScreen.kt", "ui/chat/AiRichVisualBlocks.kt", "ui/SubscriptionsScreen.kt"] },
+      "md": { "$type": "dimension", "$value": "12dp", "$description": "Standard section/item spacing (ResponsiveSpec compact height = 12dp) [code].", "paddingCount": 129, "spacedByCount": 43, "topFiles": ["ui/SubscriptionsScreen.kt", "ui/AiChatScreen.kt", "ui/AddLoanBottomSheet.kt"] },
+      "mdCard": { "$type": "dimension", "$value": "14dp", "$description": "Tiny-width horizontal/card padding floor (Responsive.kt:32,38) [code].", "paddingCount": 97, "spacedByCount": 18, "topFiles": ["ui/AiChatScreen.kt", "ui/AccountsScreen.kt", "ui/WealthCommoditiesScreen.kt"] },
+      "lg": { "$type": "dimension", "$value": "16dp", "$description": "Standard card inner padding (<360dp) & default sectionSpacing (Responsive.kt:39,43) [code].", "paddingCount": 145, "spacedByCount": 25, "topFiles": ["ui/EditAccountScreen.kt", "ui/SettingsScreen.kt", "ui/WealthCommoditiesScreen.kt"] },
+      "screenCompact": { "$type": "dimension", "$value": "18dp", "$description": "Compact-width (<360dp) screen horizontal inset (Responsive.kt:33) [code].", "paddingCount": 33, "topFiles": ["ui/AiChatScreen.kt", "ui/WealthCommoditiesScreen.kt", "ui/MarketCommodityDetailScreen.kt"] },
+      "cardStandard": { "$type": "dimension", "$value": "20dp", "$description": "Standard-width (>=360dp) card padding (Responsive.kt:40) [code].", "paddingCount": 77, "spacedByCount": 5, "topFiles": ["ui/AiChatScreen.kt", "ui/AssetDetailScreen.kt", "ui/PiggyProMembershipScreen.kt"] },
+      "screenStandard": { "$type": "dimension", "$value": "24dp", "$description": "Standard-width (>=360dp) screen horizontal margin (Responsive.kt:34) [code].", "paddingCount": 129, "topFiles": ["ui/AccountsScreen.kt", "ui/DashboardScreen.kt", "ui/EditAccountScreen.kt"] },
+      "xl": { "$type": "dimension", "$value": "32dp", "$description": "Hero spacing / generous bottom breathability [code].", "paddingCount": 25, "topFiles": ["ui/AccountsScreen.kt", "ui/WealthCommoditiesScreen.kt", "ui/BackupSettingsView.kt"] }
+    }
+  }
+}

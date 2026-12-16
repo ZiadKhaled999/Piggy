@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>We got Solutions for you</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html,
+    body {
+      width: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      overflow-y: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      background: linear-gradient(180deg, #e85d8a 0%, #f189a8 36%, #fad2de 72%, #fff9fb 100%);
+      color: #1e1e24;
+    }
+
+    .app-shell {
+      width: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      height: 100vh;
+      height: 100dvh;
+      max-width: min(560px, 94vw);
+      margin: 0 auto;
+      padding: calc(clamp(14px, 3vh, 32px) + env(safe-area-inset-top, 0px))
+               clamp(12px, 4vw, 24px)
+               calc(clamp(14px, 3vh, 30px) + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      z-index: 10;
+    }
+
+    .top-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      z-index: 30;
+    }
+
+    .header-title {
+      color: #ffffff;
+      font-size: clamp(19px, 3.2vh, 28px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      text-align: center;
+      text-shadow: 0 2px 12px rgba(155, 42, 82, 0.2);
+    }
+
+    .deck-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 250px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(4px, 1.2vh, 12px) 0;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.25s ease, visibility 0.25s ease;
+    }
+
+    .deck-stage.stack-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* GPU-composited compact card with isolated layout/paint and static/pseudo-element shadow layers */
+    .solution-card {
+      position: absolute;
+      width: min(350px, 88vw);
+      height: 270px;
+      height: clamp(230px, 38vh, 305px);
+      height: clamp(230px, 38dvh, 305px);
+      max-height: 44vh;
+      max-height: 44dvh;
+      background: #ffffff;
+      border-radius: 20px;
+      border-radius: clamp(18px, 2.4vh, 24px);
+      padding: clamp(14px, 2.2vh, 20px) clamp(15px, 4vw, 20px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 1;
+      visibility: visible;
+      contain: layout style paint;
+      will-change: transform, opacity;
+      box-shadow: 0 14px 28px rgba(155, 58, 92, 0.11);
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.28s ease;
+    }
+
+    /* Composited elevated shadow layer activated via opacity instead of repainting box-shadow */
+    .solution-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow:
+        0 28px 54px rgba(155, 58, 92, 0.22),
+        0 8px 20px rgba(0, 0, 0, 0.05);
+      transition: opacity 0.25s ease;
+      will-change: opacity;
+    }
+
+    .solution-card.is-front {
+      z-index: 25;
+      cursor: grab;
+      touch-action: none;
+      transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
+    }
+
+    .solution-card.is-front::after {
+      opacity: 0.65;
+    }
+
+    .solution-card.is-front:active,
+    .solution-card.is-front.dragging {
+      cursor: grabbing;
+      transition: none;
+    }
+
+    .solution-card.is-front:active::after,
+    .solution-card.is-front.dragging::after {
+      opacity: 1;
+    }
+
+    .solution-card.stack-1 {
+      z-index: 15;
+      transform: translate3d(11px, 6px, 0) rotate(6.2deg) scale(0.97);
+      pointer-events: none;
+    }
+
+    .solution-card.stack-2 {
+      z-index: 10;
+      transform: translate3d(-13px, 12px, 0) rotate(-8deg) scale(0.94);
+      pointer-events: none;
+    }
+
+    .solution-card.stack-3 {
+      z-index: 6;
+      transform: translate3d(17px, 16px, 0) rotate(10.5deg) scale(0.91);
+      pointer-events: none;
+    }
+
+    .solution-card.stack-4 {
+      z-index: 3;
+      transform: translate3d(-19px, 20px, 0) rotate(-12deg) scale(0.88);
+      pointer-events: none;
+    }
+
+    /* 5th-card finale states: edge impact & elastic comeback bounce */
+    .solution-card.edge-impact {
+      z-index: 55;
+      pointer-events: none;
+      transition: transform 0.28s cubic-bezier(0.25, 0.9, 0.35, 1) !important;
+    }
+
+    .solution-card.comeback-bounce {
+      z-index: 55;
+      pointer-events: none;
+      transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1),
+                  opacity 0.32s ease !important;
+    }
+
+    .card-header {
+      display: flex;
+      flex-direction: row-reverse;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .author-info {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .author-name {
+      color: #1b1b1e;
+      font-size: clamp(14.5px, 2.1vh, 17px);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.012em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .author-role {
+      color: #8c6b77;
+      font-size: clamp(11px, 1.5vh, 13px);
+      font-weight: 500;
+      line-height: 1.25;
+      letter-spacing: -0.005em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .avatar-badge {
+      width: clamp(36px, 5vh, 44px);
+      height: clamp(36px, 5vh, 44px);
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 10px rgba(155, 58, 92, 0.12);
+    }
+
+    .avatar-badge img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .card-body {
+      flex: 1;
+      min-height: 0;
+      margin-top: clamp(10px, 1.6vh, 14px);
+      display: flex;
+      align-items: flex-start;
+      overflow: hidden;
+    }
+
+    .solution-text {
+      color: #232327;
+      font-size: clamp(15px, 2.25vh, 18.5px);
+      font-weight: 400;
+      line-height: 1.4;
+      letter-spacing: -0.015em;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      width: 100%;
+    }
+
+    .pagination-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 6px 4px;
+      min-height: 24px;
+      position: relative;
+      z-index: 40;
+      flex-shrink: 0;
+      transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
+    }
+
+    .pagination-bar.hidden {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* GPU-composited pagination dots: fixed layout box + scaleX transform instead of width reflows */
+    .pagination-dot {
+      position: relative;
+      width: 16px;
+      height: 8px;
+      border-radius: 999px;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      background-color: #e85d8a;
+      opacity: 0.3;
+      transform-origin: center center;
+      transform: translate3d(0, 0, 0) scaleX(0.5);
+      will-change: transform, opacity;
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.26s ease;
+    }
+
+    .pagination-dot.active {
+      transform: translate3d(0, 0, 0) scaleX(1.625);
+      opacity: 1;
+    }
+
+    .pagination-dot.live-sync {
+      transition: none !important;
+    }
+
+    .hand-guide {
+      position: absolute;
+      bottom: clamp(12px, 2.5vh, 22px);
+      left: max(18px, calc(50% - min(175px, 44vw) + 12px));
+      z-index: 35;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+      will-change: transform, opacity;
+      transition: opacity 0.32s ease, transform 0.32s ease;
+      animation: handSwipeGuide 3.1s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+    }
+
+    .hand-guide.hidden {
+      opacity: 0 !important;
+      transform: translate3d(0, 10px, 0) scale(0.92) !important;
+      animation-play-state: paused;
+    }
+
+    .hand-ripple {
+      position: absolute;
+      top: -6px;
+      left: 6px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      background: rgba(232, 93, 138, 0.25);
+      will-change: transform, opacity;
+      animation: handRippleAnim 3.1s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+    }
+
+    /* GPU-composited hand trail using scaleX instead of animating width */
+    .hand-trail {
+      position: absolute;
+      top: 8px;
+      right: 34px;
+      height: 5px;
+      width: 72px;
+      border-radius: 999px;
+      transform-origin: right center;
+      transform: scaleX(0);
+      opacity: 0;
+      background: linear-gradient(
+        270deg,
+        rgba(232, 93, 138, 0.8) 0%,
+        rgba(241, 137, 168, 0.35) 65%,
+        rgba(241, 137, 168, 0) 100%
+      );
+      will-change: transform, opacity;
+      animation: handTrailAnim 3.1s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+    }
+
+    .hand-chevron {
+      position: absolute;
+      right: -18px;
+      top: 4px;
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: handChevronAnim 3.1s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+    }
+
+    @keyframes handSwipeGuide {
+      0% {
+        transform: translate3d(-12px, 8px, 0) rotate(-10deg) scale(0.98);
+        opacity: 0;
+      }
+      14% {
+        transform: translate3d(-8px, 1px, 0) rotate(-6deg) scale(1.03);
+        opacity: 1;
+      }
+      24% {
+        transform: translate3d(-6px, 2px, 0) rotate(-3deg) scale(0.91);
+        opacity: 1;
+      }
+      42% {
+        transform: translate3d(24px, -2px, 0) rotate(4deg) scale(0.93);
+        opacity: 1;
+      }
+      68% {
+        transform: translate3d(82px, -6px, 0) rotate(13deg) scale(0.94);
+        opacity: 1;
+      }
+      82% {
+        transform: translate3d(102px, -8px, 0) rotate(16deg) scale(1);
+        opacity: 0;
+      }
+      100% {
+        transform: translate3d(-12px, 8px, 0) rotate(-10deg) scale(0.98);
+        opacity: 0;
+      }
+    }
+
+    @keyframes handRippleAnim {
+      0%, 18% {
+        transform: scale(0.5);
+        opacity: 0;
+      }
+      26% {
+        transform: scale(1.08);
+        opacity: 0.95;
+      }
+      56% {
+        transform: scale(1.58);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1.58);
+        opacity: 0;
+      }
+    }
+
+    @keyframes handTrailAnim {
+      0%, 22% {
+        transform: scaleX(0);
+        opacity: 0;
+      }
+      46% {
+        transform: scaleX(1);
+        opacity: 0.95;
+      }
+      74% {
+        transform: scaleX(0.42);
+        opacity: 0.25;
+      }
+      86%, 100% {
+        transform: scaleX(0);
+        opacity: 0;
+      }
+    }
+
+    @keyframes handChevronAnim {
+      0%, 24% {
+        opacity: 0;
+        transform: translate3d(-4px, 0, 0);
+      }
+      44% {
+        opacity: 0.9;
+        transform: translate3d(3px, 0, 0);
+      }
+      72%, 100% {
+        opacity: 0;
+        transform: translate3d(8px, 0, 0);
+      }
+    }
+
+    /* GPU-composited liquid white water-drop ripple takeover */
+    .water-drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      pointer-events: none;
+      overflow: hidden;
+      contain: layout style paint;
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .water-drop-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .water-drop-core {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      margin-top: -12px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow:
+        0 0 0 6px rgba(255, 255, 255, 0.55),
+        0 0 28px 12px rgba(255, 255, 255, 0.85);
+      transform: translate3d(var(--drop-x, 50vw), var(--drop-y, 50vh), 0) scale(0.01);
+      will-change: transform;
+      transition: transform 0.78s cubic-bezier(0.22, 0.88, 0.32, 1);
+    }
+
+    .water-drop-ring {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      margin-top: -12px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 18px rgba(232, 93, 138, 0.16);
+      transform: translate3d(var(--drop-x, 50vw), var(--drop-y, 50vh), 0) scale(0.01);
+      opacity: 0.9;
+      will-change: transform, opacity;
+      transition: transform 0.86s cubic-bezier(0.18, 0.86, 0.28, 1),
+                  opacity 0.72s ease;
+    }
+
+    .water-drop-overlay.expanding .water-drop-core {
+      transform: translate3d(var(--drop-x, 50vw), var(--drop-y, 50vh), 0) scale(var(--drop-scale, 130));
+    }
+
+    .water-drop-overlay.expanding .water-drop-ring {
+      transform: translate3d(var(--drop-x, 50vw), var(--drop-y, 50vh), 0) scale(calc(var(--drop-scale, 130) * 1.12));
+      opacity: 0;
+    }
+
+    /* Ultra-small mobile widths (<= 350px) */
+    @media (max-width: 350px) {
+      .solution-card {
+        width: 90vw;
+        padding: 13px 14px;
+      }
+    }
+
+    /* Tablets and desktop screens */
+    @media (min-width: 768px) {
+      .solution-card {
+        width: min(410px, 60vw);
+        height: 280px;
+        height: clamp(245px, 34vh, 315px);
+        height: clamp(245px, 34dvh, 315px);
+        max-height: 42vh;
+        max-height: 42dvh;
+      }
+
+      .hand-guide {
+        left: calc(50% - min(205px, 30vw) + 16px);
+      }
+    }
+
+    /* Short / landscape mobile screens */
+    @media (max-height: 520px) {
+      .app-shell {
+        padding-top: calc(10px + env(safe-area-inset-top, 0px));
+        padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      }
+
+      .header-title {
+        font-size: clamp(17px, 4.2vh, 22px);
+      }
+
+      .deck-stage {
+        min-height: 190px;
+      }
+
+      .solution-card {
+        width: min(360px, 78vw);
+        height: 210px;
+        height: clamp(185px, 56vh, 240px);
+        height: clamp(185px, 56dvh, 240px);
+        max-height: 60vh;
+        max-height: 60dvh;
+        padding: 12px 16px;
+      }
+
+      .card-body {
+        margin-top: 8px;
+      }
+
+      .hand-guide {
+        bottom: 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell" id="appShell">
+    <header class="top-header">
+      <h1 class="header-title">We got Solutions for you</h1>
+    </header>
+
+    <section class="deck-stage" id="deckStage" aria-label="Interactive solution cards">
+      <div class="hand-guide" id="handGuide" aria-hidden="true">
+        <span class="hand-trail"></span>
+        <span class="hand-ripple"></span>
+        <svg width="46" height="50" viewBox="0 0 46 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path
+            d="M17.5 8.5C17.5 6.567 19.067 5 21 5C22.933 5 24.5 6.567 24.5 8.5V21.5H25.75C27.2688 21.5 28.5 22.7312 28.5 24.25V24.8C29.15 24.28 29.97 23.98 30.86 23.98C32.9587 23.98 34.66 25.6813 34.66 27.78V33.6C34.66 40.3408 29.1958 45.805 22.455 45.805H20.85C15.9396 45.805 11.79 42.39 10.69 37.62L8.42 27.78C7.98 25.87 9.18 23.96 11.09 23.52C12.56 23.18 14.07 23.84 14.84 25.12L17.5 29.55V8.5Z"
+            fill="#FFFFFF"
+            stroke="#E85D8A"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+          />
+          <line x1="21" y1="12" x2="21" y2="23" stroke="#E85D8A" stroke-width="1.8" stroke-linecap="round" />
+          <line x1="24.5" y1="15" x2="24.5" y2="23" stroke="#E85D8A" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <svg class="hand-chevron" width="14" height="18" viewBox="0 0 14 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3 3L10.5 9L3 15" stroke="#E85D8A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </div>
+    </section>
+
+    <nav class="pagination-bar" id="paginationBar" aria-label="Card pagination"></nav>
+  </main>
+
+  <div class="water-drop-overlay" id="waterDropOverlay" aria-hidden="true">
+    <div class="water-drop-ring" id="waterDropRing"></div>
+    <div class="water-drop-core" id="waterDropCore"></div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /**
+       * Generates a self-contained inline SVG portrait avatar data URI with zero external requests.
+       */
+      function createAvatarDataUri(bgColor, shirtColor, hairColor) {
+        const svg =
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">` +
+          `<rect width="80" height="80" rx="40" fill="${bgColor}"/>` +
+          `<circle cx="40" cy="31" r="14" fill="#F6D5C6"/>` +
+          `<path d="M18 69c2.5-12.5 11.5-20 22-20s19.5 7.5 22 20" fill="${shirtColor}"/>` +
+          `<path d="M26 27c1.5-9 8.5-14 14-14 7 0 13.5 5 14 14-3.5-4.5-8.5-7-14-7-5.5 0-10.5 2.5-14 7z" fill="${hairColor}"/>` +
+          `<circle cx="35.2" cy="31.5" r="1.6" fill="#2A2428"/>` +
+          `<circle cx="44.8" cy="31.5" r="1.6" fill="#2A2428"/>` +
+          `<path d="M36.5 37.5c2 2.2 5 2.2 7 0" stroke="#9C5A54" stroke-width="2" stroke-linecap="round" fill="none"/>` +
+          `</svg>`;
+        return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+      }
+
+      const SOLUTION_CARDS = [
+        {
+          id: 1,
+          author: "Moobliy",
+          role: "CEO",
+          solution: "Start with one small step you can finish in ten minutes—action clears overthinking faster than planning alone.",
+          avatar: createAvatarDataUri("#E4D8F6", "#7E57C2", "#3B284D")
+        },
+        {
+          id: 2,
+          author: "Nadia Mansour",
+          role: "UI/UX Designer",
+          solution: "Silence non-urgent alerts during your first hour so your sharpest attention goes to what truly matters.",
+          avatar: createAvatarDataUri("#F7C8D8", "#E85D8A", "#4A2B36")
+        },
+        {
+          id: 3,
+          author: "Tariq Soliman",
+          role: "Full Stack Developer",
+          solution: "Tie a new habit to an existing daily routine so you never have to rely on mood or willpower to begin.",
+          avatar: createAvatarDataUri("#FAD3C5", "#E47958", "#5A352A")
+        },
+        {
+          id: 4,
+          author: "Lina Haddad",
+          role: "Product Strategist",
+          solution: "When stuck between two choices, test the reversible one first—real feedback beats endless guessing.",
+          avatar: createAvatarDataUri("#EAD0F2", "#A367C9", "#31243B")
+        },
+        {
+          id: 5,
+          author: "Karim Nabil",
+          role: "Engineering Lead",
+          solution: "Take a brief walk without your phone between big tasks to let your mind reset and spot simpler answers.",
+          avatar: createAvatarDataUri("#F6C6D6", "#D94F7C", "#422530")
+        }
+      ];
+
+      const TOTAL_CARDS = SOLUTION_CARDS.length;
+      const SWIPE_THRESHOLD = 62;
+      const STACK_CLASSES = ["is-front", "stack-1", "stack-2", "stack-3", "stack-4"];
+
+      const deckStage = document.getElementById("deckStage");
+      const paginationBar = document.getElementById("paginationBar");
+      const handGuide = document.getElementById("handGuide");
+      const waterDropOverlay = document.getElementById("waterDropOverlay");
+      const waterDropCore = document.getElementById("waterDropCore");
+      const waterDropRing = document.getElementById("waterDropRing");
+
+      // Persistent DOM element pools & cached typography/dimensions
+      const persistentCards = [];
+      let cachedDotElements = [];
+      const cachedCardFontSizes = new Array(TOTAL_CARDS).fill("");
+
+      let activeIndex = 0;
+      let swipesCompleted = 0;
+      let isAnimatingSwipe = false;
+      let isFinaleRunning = false;
+      let handDismissed = false;
+      let finaleTimers = [];
+      let measuredCardSize = { width: 340, height: 270 };
+
+      /**
+       * Escapes HTML special characters for safe template rendering.
+       */
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      /**
+       * Hides the animated swipe hand guide after the user interacts.
+       */
+      function dismissHandGuide() {
+        if (handDismissed) return;
+        handDismissed = true;
+        if (handGuide) {
+          handGuide.classList.add("hidden");
+        }
+      }
+
+      /**
+       * Captures and caches the exact rendered width and height of the front card.
+       * Called only on initial mount and debounced viewport resize.
+       */
+      function updateCachedCardDimensions() {
+        const target =
+          persistentCards[activeIndex] ||
+          persistentCards[0];
+
+        if (target) {
+          const rect = target.getBoundingClientRect();
+          if (rect.width > 40 && rect.height > 40) {
+            measuredCardSize = {
+              width: Math.round(rect.width),
+              height: Math.round(rect.height)
+            };
+          }
+        }
+        return measuredCardSize;
+      }
+
+      /**
+       * Computes and caches optimal `.solution-text` font-size once on mount or debounced resize.
+       * Avoids synchronous layout thrashing during swipes or herd spawning.
+       */
+      function measureAllCardTypography() {
+        for (let i = 0; i < TOTAL_CARDS; i++) {
+          const cardEl = persistentCards[i];
+          if (!cardEl) continue;
+          const bodyEl = cardEl._bodyEl;
+          const textEl = cardEl._textEl;
+          if (!bodyEl || !textEl) continue;
+
+          textEl.style.fontSize = "";
+          const computedSize = parseFloat(window.getComputedStyle(textEl).fontSize) || 18;
+          let currentSize = computedSize;
+          const minFontSize = 12.5;
+
+          let guard = 0;
+          while (textEl.scrollHeight > bodyEl.clientHeight + 1 && currentSize > minFontSize && guard < 25) {
+            currentSize -= 0.5;
+            textEl.style.fontSize = currentSize.toFixed(1) + "px";
+            guard += 1;
+          }
+
+          cachedCardFontSizes[i] = textEl.style.fontSize || "";
+        }
+      }
+
+      /**
+       * Builds the 5 persistent card DOM elements once and attaches gesture handlers.
+       */
+      function initDeck() {
+        if (!deckStage) return;
+
+        const fragment = document.createDocumentFragment();
+        persistentCards.length = 0;
+
+        for (let i = 0; i < TOTAL_CARDS; i++) {
+          const cardData = SOLUTION_CARDS[i];
+          const article = document.createElement("article");
+          article.className = "solution-card " + (STACK_CLASSES[i] || "stack-4");
+          article.dataset.cardIndex = String(i);
+          article.dataset.cardId = String(cardData.id);
+
+          article.innerHTML =
+            `<div class="card-header">` +
+              `<div class="author-info">` +
+                `<div class="author-name">${escapeHtml(cardData.author)}</div>` +
+                `<span class="author-role">${escapeHtml(cardData.role)}</span>` +
+              `</div>` +
+              `<div class="avatar-badge">` +
+                `<img src="${cardData.avatar}" alt="${escapeHtml(cardData.author)}" draggable="false" />` +
+              `</div>` +
+            `</div>` +
+            `<div class="card-body">` +
+              `<p class="solution-text">${escapeHtml(cardData.solution)}</p>` +
+            `</div>`;
+
+          article._bodyEl = article.querySelector(".card-body");
+          article._textEl = article.querySelector(".solution-text");
+
+          attachCardGestures(article, i);
+          persistentCards.push(article);
+          fragment.appendChild(article);
+        }
+
+        deckStage.appendChild(fragment);
+      }
+
+      /**
+       * Renders the pagination dots once and caches their references for zero-query drag syncing.
+       */
+      function renderPagination() {
+        if (!paginationBar) return;
+        paginationBar.innerHTML = "";
+        cachedDotElements = [];
+
+        const fragment = document.createDocumentFragment();
+
+        for (let i = 0; i < TOTAL_CARDS; i++) {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "pagination-dot" + (i === activeIndex ? " active" : "");
+          dot.setAttribute("aria-label", "Go to solution " + (i + 1));
+          dot.addEventListener("click", function () {
+            if (isAnimatingSwipe || isFinaleRunning || i === activeIndex) return;
+            dismissHandGuide();
+            activeIndex = i;
+            syncDeckState();
+          });
+          cachedDotElements.push(dot);
+          fragment.appendChild(dot);
+        }
+
+        paginationBar.appendChild(fragment);
+      }
+
+      /**
+       * GPU-composited pagination dot synchronization using scaleX & opacity on cached dot nodes.
+       */
+      function syncPaginationWithDrag(dragX, liveMode) {
+        const len = cachedDotElements.length;
+        if (!len) return;
+
+        const maxDrag = 160;
+        const progress = Math.min(1, Math.abs(dragX) / maxDrag);
+        const nextIndex = (activeIndex + 1) % TOTAL_CARDS;
+        const shiftX = (dragX * 0.04).toFixed(1);
+
+        for (let idx = 0; idx < len; idx++) {
+          const dot = cachedDotElements[idx];
+          if (liveMode) {
+            dot.classList.add("live-sync");
+          } else {
+            dot.classList.remove("live-sync");
+          }
+
+          if (idx === activeIndex) {
+            const scaleVal = (26 - progress * 18) / 16;
+            const alpha = 1 - progress * 0.65;
+            dot.style.opacity = alpha.toFixed(2);
+            dot.style.transform = `translate3d(${shiftX}px, 0, 0) scaleX(${scaleVal.toFixed(3)})`;
+          } else if (idx === nextIndex) {
+            const scaleVal = (8 + progress * 18) / 16;
+            const alpha = 0.3 + progress * 0.7;
+            dot.style.opacity = alpha.toFixed(2);
+            dot.style.transform = `translate3d(${shiftX}px, 0, 0) scaleX(${scaleVal.toFixed(3)})`;
+          } else {
+            dot.style.opacity = "0.3";
+            dot.style.transform = "translate3d(0px, 0, 0) scaleX(0.5)";
+          }
+        }
+      }
+
+      function clearFinaleTimers() {
+        for (let i = 0; i < finaleTimers.length; i++) {
+          clearTimeout(finaleTimers[i]);
+        }
+        finaleTimers.length = 0;
+      }
+
+      /**
+       * Computes the exact scale factor needed for a 24px circular droplet at (originX, originY)
+       * to completely cover every corner of the viewport.
+       */
+      function computeFullViewportDropScale(originX, originY) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const maxDistX = Math.max(originX, vw - originX);
+        const maxDistY = Math.max(originY, vh - originY);
+        const maxRadius = Math.hypot(maxDistX, maxDistY);
+        return Math.ceil((maxRadius / 12) * 1.12);
+      }
+
+      /**
+       * Executes the 5th-swipe finale:
+       * 1) The 5th card slides to the left or right viewport edge and makes physical contact.
+       * 2) Upon hitting the edge, it rebounds back toward center with a snappy elastic comeback bounce.
+       * 3) At the comeback strike point, a pure white circular liquid water-drop wave expands
+       *    organically across the entire viewport until the screen is clean white (#ffffff).
+       */
+      function triggerFifthSwipeWaterDropFinale(direction) {
+        if (isFinaleRunning) return;
+        isFinaleRunning = true;
+        clearFinaleTimers();
+
+        if (paginationBar) {
+          paginationBar.classList.add("hidden");
+        }
+        dismissHandGuide();
+
+        const sign = direction >= 0 ? 1 : -1;
+        const fifthCard = persistentCards[activeIndex];
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const cardW = measuredCardSize.width;
+
+        // Calculate exact horizontal travel so the card's outer edge kisses the viewport edge on any device width
+        const halfGap = Math.max(16, (vw - cardW) * 0.5);
+        const edgeHitX = sign * Math.min(halfGap + 6, vw * 0.48);
+        const tiltDeg = sign * (vw >= 768 ? 11 : 9.5);
+
+        // Step 1: Slide 5th card to touch the screen edge
+        if (fifthCard) {
+          fifthCard.classList.remove("dragging");
+          fifthCard.classList.add("edge-impact");
+          fifthCard.style.transform = `translate3d(${edgeHitX.toFixed(1)}px, 6px, 0) rotate(${tiltDeg.toFixed(1)}deg) scale(0.98)`;
+        }
+
+        // Step 2: Elastic comeback bounce back toward center after edge contact
+        const bounceTimer = setTimeout(function () {
+          if (!isFinaleRunning) return;
+          if (fifthCard) {
+            fifthCard.classList.remove("edge-impact");
+            fifthCard.classList.add("comeback-bounce");
+            fifthCard.style.transform = `translate3d(${(-sign * 10).toFixed(1)}px, -2px, 0) rotate(${(-sign * 2.2).toFixed(1)}deg) scale(1.03)`;
+          }
+        }, 250);
+        finaleTimers.push(bounceTimer);
+
+        // Step 3: Trigger the liquid white water-drop wave expanding from the rebounding card's center
+        const dropStartTimer = setTimeout(function () {
+          if (!isFinaleRunning) return;
+
+          const originX = Math.round(vw * 0.5);
+          const originY = Math.round(vh * 0.5);
+          const targetScale = computeFullViewportDropScale(originX, originY);
+
+          if (waterDropOverlay && waterDropCore && waterDropRing) {
+            waterDropOverlay.style.setProperty("--drop-x", originX + "px");
+            waterDropOverlay.style.setProperty("--drop-y", originY + "px");
+            waterDropOverlay.style.setProperty("--drop-scale", String(targetScale));
+            waterDropOverlay.classList.remove("expanding");
+            waterDropOverlay.classList.add("active");
+
+            // Commit initial scale(0.01) frame before triggering the GPU expansion
+            requestAnimationFrame(function () {
+              requestAnimationFrame(function () {
+                if (!isFinaleRunning) return;
+                waterDropOverlay.classList.add("expanding");
+              });
+            });
+          }
+
+          if (fifthCard) {
+            fifthCard.style.opacity = "0";
+          }
+        }, 420);
+        finaleTimers.push(dropStartTimer);
+
+        // Hide the underlying deck stack once the white wave covers the cards
+        const hideStackTimer = setTimeout(function () {
+          if (!isFinaleRunning) return;
+          if (deckStage) {
+            deckStage.classList.add("stack-hidden");
+          }
+        }, 880);
+        finaleTimers.push(hideStackTimer);
+      }
+
+      /**
+       * Advances forward to the next card for swipes 1-4, and launches the edge-impact
+       * comeback bounce + water-drop white ripple takeover on the 5th card swipe.
+       */
+      function advanceForward(direction) {
+        if (isAnimatingSwipe || isFinaleRunning) return;
+
+        dismissHandGuide();
+
+        // When the user reaches the 5th card (4 swipes completed) and slides it left or right
+        if (swipesCompleted >= TOTAL_CARDS - 1) {
+          swipesCompleted += 1;
+          triggerFifthSwipeWaterDropFinale(direction);
+          return;
+        }
+
+        isAnimatingSwipe = true;
+        swipesCompleted += 1;
+
+        const frontCard = persistentCards[activeIndex];
+        const nextIndex = (activeIndex + 1) % TOTAL_CARDS;
+        const sign = direction >= 0 ? 1 : -1;
+
+        if (frontCard) {
+          frontCard.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease";
+          frontCard.style.transform = `translate3d(${sign * 420}px, 14px, 0) rotate(${sign * 15}deg)`;
+          frontCard.style.opacity = "0";
+        }
+
+        for (let offset = 1; offset < TOTAL_CARDS; offset++) {
+          const card = persistentCards[(activeIndex + offset) % TOTAL_CARDS];
+          if (!card) continue;
+          card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
+          if (offset === 1) {
+            card.style.transform = "translate3d(0px, 0px, 0) rotate(0deg) scale(1)";
+          } else if (offset === 2) {
+            card.style.transform = "translate3d(11px, 6px, 0) rotate(6.2deg) scale(0.97)";
+          } else if (offset === 3) {
+            card.style.transform = "translate3d(-13px, 12px, 0) rotate(-8deg) scale(0.94)";
+          } else {
+            card.style.transform = "translate3d(17px, 16px, 0) rotate(10.5deg) scale(0.91)";
+          }
+        }
+
+        activeIndex = nextIndex;
+        syncPaginationWithDrag(0, false);
+
+        for (let idx = 0; idx < cachedDotElements.length; idx++) {
+          cachedDotElements[idx].classList.toggle("active", idx === activeIndex);
+        }
+
+        setTimeout(function () {
+          isAnimatingSwipe = false;
+          syncDeckState();
+        }, 300);
+      }
+
+      /**
+       * Attaches pointer drag listeners with requestAnimationFrame throttling so high-frequency
+       * touch/mouse events never trigger redundant style recalculations per frame.
+       */
+      function attachCardGestures(cardEl, cardIndex) {
+        let startX = 0;
+        let startY = 0;
+        let currentX = 0;
+        let latestDx = 0;
+        let latestDy = 0;
+        let isDragging = false;
+        let rafPending = false;
+
+        function applyDragFrame() {
+          rafPending = false;
+          if (!isDragging || isAnimatingSwipe || isFinaleRunning) return;
+
+          const rotateDeg = Math.max(-18, Math.min(18, latestDx * 0.055));
+          const liftY = Math.min(12, Math.abs(latestDy) * 0.08) - Math.abs(latestDx) * 0.02;
+
+          cardEl.style.transform = `translate3d(${latestDx.toFixed(1)}px, ${liftY.toFixed(1)}px, 0) rotate(${rotateDeg.toFixed(2)}deg)`;
+          syncPaginationWithDrag(latestDx, true);
+        }
+
+        function onPointerDown(e) {
+          if (cardIndex !== activeIndex || isAnimatingSwipe || isFinaleRunning) return;
+          isDragging = true;
+          startX = e.clientX;
+          startY = e.clientY;
+          currentX = 0;
+          latestDx = 0;
+          latestDy = 0;
+          dismissHandGuide();
+          cardEl.classList.add("dragging");
+
+          if (cardEl.setPointerCapture && e.pointerId !== undefined) {
+            try {
+              cardEl.setPointerCapture(e.pointerId);
+            } catch (_) {
+              // Ignore if capture is not supported for synthetic events
+            }
+          }
+        }
+
+        function onPointerMove(e) {
+          if (!isDragging || isAnimatingSwipe || isFinaleRunning) return;
+          latestDx = e.clientX - startX;
+          latestDy = e.clientY - startY;
+          currentX = latestDx;
+
+          if (!rafPending) {
+            rafPending = true;
+            requestAnimationFrame(applyDragFrame);
+          }
+        }
+
+        function onPointerUp(e) {
+          if (!isDragging) return;
+          isDragging = false;
+          rafPending = false;
+          cardEl.classList.remove("dragging");
+
+          if (cardEl.releasePointerCapture && e && e.pointerId !== undefined) {
+            try {
+              cardEl.releasePointerCapture(e.pointerId);
+            } catch (_) {
+              // Ignore
+            }
+          }
+
+          if (Math.abs(currentX) >= SWIPE_THRESHOLD) {
+            advanceForward(currentX >= 0 ? 1 : -1);
+          } else {
+            cardEl.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
+            cardEl.style.transform = "translate3d(0px, 0px, 0) rotate(0deg)";
+            syncPaginationWithDrag(0, false);
+          }
+          currentX = 0;
+        }
+
+        cardEl.addEventListener("pointerdown", onPointerDown);
+        cardEl.addEventListener("pointermove", onPointerMove);
+        cardEl.addEventListener("pointerup", onPointerUp);
+        cardEl.addEventListener("pointercancel", onPointerUp);
+      }
+
+      /**
+       * Cycles stack classes and clears transient inline styles across the 5 persistent card elements.
+       */
+      function syncDeckState() {
+        if (!deckStage) return;
+
+        for (let offset = 0; offset < TOTAL_CARDS; offset++) {
+          const cardIdx = (activeIndex + offset) % TOTAL_CARDS;
+          const cardEl = persistentCards[cardIdx];
+          if (!cardEl) continue;
+
+          const stackClass = STACK_CLASSES[offset] || "stack-4";
+          cardEl.className = "solution-card " + stackClass;
+          cardEl.style.transition = "";
+          cardEl.style.transform = "";
+          cardEl.style.opacity = "";
+          cardEl.style.width = "";
+          cardEl.style.height = "";
+        }
+
+        for (let idx = 0; idx < cachedDotElements.length; idx++) {
+          cachedDotElements[idx].classList.toggle("active", idx === activeIndex);
+        }
+        syncPaginationWithDrag(0, false);
+      }
+
+      /**
+       * Resets the deck, pagination, hand cursor, and white water-drop overlay cleanly.
+       */
+      function resetDeckExperience() {
+        clearFinaleTimers();
+        isFinaleRunning = false;
+        isAnimatingSwipe = false;
+        activeIndex = 0;
+        swipesCompleted = 0;
+        handDismissed = false;
+
+        if (waterDropOverlay) {
+          waterDropOverlay.classList.remove("expanding", "active");
+        }
+        if (deckStage) {
+          deckStage.classList.remove("stack-hidden");
+        }
+        if (paginationBar) {
+          paginationBar.classList.remove("hidden");
+        }
+        if (handGuide) {
+          handGuide.classList.remove("hidden");
+        }
+
+        syncDeckState();
+        updateCachedCardDimensions();
+      }
+
+      window.addEventListener("keydown", function (e) {
+        if (isFinaleRunning) {
+          if (e.key === "Escape" || e.key === "r" || e.key === "R") {
+            resetDeckExperience();
+          }
+          return;
+        }
+        if (isAnimatingSwipe) return;
+        if (e.key === "ArrowRight") {
+          dismissHandGuide();
+          advanceForward(1);
+        } else if (e.key === "ArrowLeft") {
+          dismissHandGuide();
+          advanceForward(-1);
+        }
+      });
+
+      // Debounce resize layout measurements with requestAnimationFrame
+      let resizeRafId = null;
+      window.addEventListener("resize", function () {
+        if (resizeRafId !== null) return;
+        resizeRafId = requestAnimationFrame(function () {
+          resizeRafId = null;
+          updateCachedCardDimensions();
+          measureAllCardTypography();
+        });
+      });
+
+      initDeck();
+      renderPagination();
+      syncDeckState();
+      updateCachedCardDimensions();
+      measureAllCardTypography();
+    })();
+  </script>
+</body>
+</html>

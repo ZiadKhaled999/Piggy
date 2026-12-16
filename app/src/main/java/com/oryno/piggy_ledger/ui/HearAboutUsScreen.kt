@@ -32,6 +32,7 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 
 private data class OptionItem(
+    val id: String,
     val title: String,
     val iconRes: Int
 )
@@ -41,6 +42,11 @@ fun HearAboutUsScreen(
     onContinue: (String) -> Unit
 ) {
     var selectedSource by remember { mutableStateOf<String?>(null) }
+    var selectedSourceId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackScreen("hear_about_us")
+    }
 
     val brandName = stringResource(id = R.string.piggy_ledger_brand)
     val fullTitleText = stringResource(id = R.string.how_did_you_hear_about_us, brandName)
@@ -60,14 +66,14 @@ fun HearAboutUsScreen(
     }
 
     val options = listOf(
-        OptionItem(stringResource(id = R.string.source_facebook), R.drawable.ic_logo_facebook),
-        OptionItem(stringResource(id = R.string.source_tiktok), R.drawable.ic_logo_tiktok),
-        OptionItem(stringResource(id = R.string.source_youtube), R.drawable.ic_logo_youtube),
-        OptionItem(stringResource(id = R.string.source_friend_or_family), R.drawable.ic_logo_friend),
-        OptionItem(stringResource(id = R.string.source_creator_or_influencer), R.drawable.ic_logo_influencer),
-        OptionItem(stringResource(id = R.string.source_search_engine), R.drawable.ic_logo_search),
-        OptionItem(stringResource(id = R.string.source_google_play), R.drawable.ic_logo_google_play),
-        OptionItem(stringResource(id = R.string.source_other), R.drawable.ic_logo_other)
+        OptionItem("facebook", stringResource(id = R.string.source_facebook), R.drawable.ic_logo_facebook),
+        OptionItem("tiktok", stringResource(id = R.string.source_tiktok), R.drawable.ic_logo_tiktok),
+        OptionItem("youtube", stringResource(id = R.string.source_youtube), R.drawable.ic_logo_youtube),
+        OptionItem("friend_or_family", stringResource(id = R.string.source_friend_or_family), R.drawable.ic_logo_friend),
+        OptionItem("creator_or_influencer", stringResource(id = R.string.source_creator_or_influencer), R.drawable.ic_logo_influencer),
+        OptionItem("search_engine", stringResource(id = R.string.source_search_engine), R.drawable.ic_logo_search),
+        OptionItem("google_play", stringResource(id = R.string.source_google_play), R.drawable.ic_logo_google_play),
+        OptionItem("other", stringResource(id = R.string.source_other), R.drawable.ic_logo_other)
     )
 
     BoxWithConstraints(
@@ -146,7 +152,14 @@ fun HearAboutUsScreen(
                         scale = scale,
                         isCompact = isCompact,
                         isVeryCompact = isVeryCompact,
-                        onClick = { selectedSource = item.title },
+                        onClick = {
+                            selectedSource = item.title
+                            selectedSourceId = item.id
+                            com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                                "hear_about_us_option_selected",
+                                mapOf("source_id" to item.id, "position" to index)
+                            )
+                        },
                         modifier = Modifier.testTag("hear_about_us_option_$index")
                     )
                 }
@@ -155,7 +168,15 @@ fun HearAboutUsScreen(
             Spacer(modifier = Modifier.height(if (isVeryCompact) 10.dp else if (isCompact) 14.dp else 20.dp))
 
             Button(
-                onClick = { selectedSource?.let { onContinue(it) } },
+                onClick = {
+                    selectedSource?.let { label ->
+                        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                            "hear_about_us_continue_clicked",
+                            mapOf("source_id" to (selectedSourceId ?: "unknown"))
+                        )
+                        onContinue(label)
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(btnHeight)

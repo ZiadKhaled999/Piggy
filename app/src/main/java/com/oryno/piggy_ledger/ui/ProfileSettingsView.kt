@@ -452,6 +452,8 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
             },
             onConfirm = { croppedUri ->
                 selectedImageUriForCrop = null
+                saveMessage = null
+                isSaveError = false
                 viewModel.updateAuthProfile(
                     email = emailInput.trim().ifBlank { userEmail },
                     name = nameInput.trim().ifBlank { userName },
@@ -462,43 +464,63 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
 
                 scope.launch(Dispatchers.IO) {
                     val tempFile = File(context.cacheDir, "clerk_avatar_${System.currentTimeMillis()}.jpg")
+                    val clerkCompressedFile = File(context.cacheDir, "compressed_${tempFile.name}")
                     try {
-                        context.contentResolver.openInputStream(croppedUri)?.use { input ->
-                            FileOutputStream(tempFile).use { output ->
-                                input.copyTo(output)
+                        if (croppedUri.scheme == "file" && !croppedUri.path.isNullOrBlank()) {
+                            val srcFile = File(croppedUri.path!!)
+                            if (srcFile.exists() && srcFile.length() > 0L) {
+                                srcFile.copyTo(tempFile, overwrite = true)
+                            }
+                        } else {
+                            context.contentResolver.openInputStream(croppedUri)?.use { input ->
+                                FileOutputStream(tempFile).use { output ->
+                                    input.copyTo(output)
+                                }
                             }
                         }
 
                         val user = Clerk.userFlow.value ?: Clerk.user
-                        if (user != null && tempFile.exists() && tempFile.length() > 0) {
+                        if (user != null && tempFile.exists() && tempFile.length() > 0L) {
                             Log.d("ProfileSettingsView", "Uploading profile image to Clerk (${tempFile.length()} bytes)...")
                             val uploadResult = user.setProfileImage(tempFile)
                             Log.d("ProfileSettingsView", "Clerk setProfileImage result: $uploadResult")
 
-                            user.reload()
-
-                            val updatedUser = Clerk.userFlow.value ?: Clerk.user
-                            val remoteImageUrl = updatedUser?.imageUrl
-                            if (!remoteImageUrl.isNullOrBlank()) {
+                            if (uploadResult is ClerkResult.Failure<*>) {
+                                val errMsg = extractClerkFailureMessage(context, uploadResult)
+                                Log.w("ProfileSettingsView", "Clerk setProfileImage failed: $errMsg")
                                 withContext(Dispatchers.Main) {
-                                    viewModel.updateAuthProfile(
-                                        email = emailInput.trim().ifBlank { userEmail },
-                                        name = nameInput.trim().ifBlank { userName },
-                                        photoUrl = remoteImageUrl,
-                                        phone = phoneInput.trim(),
-                                        birthDate = birthInput.trim()
-                                    )
+                                    isSaveError = true
+                                    saveMessage = errMsg
+                                }
+                            } else {
+                                user.reload()
+
+                                val updatedUser = Clerk.userFlow.value ?: Clerk.user
+                                val remoteImageUrl = updatedUser?.imageUrl
+                                if (!remoteImageUrl.isNullOrBlank()) {
+                                    withContext(Dispatchers.Main) {
+                                        viewModel.updateAuthProfile(
+                                            email = emailInput.trim().ifBlank { userEmail },
+                                            name = nameInput.trim().ifBlank { userName },
+                                            photoUrl = remoteImageUrl,
+                                            phone = phoneInput.trim(),
+                                            birthDate = birthInput.trim()
+                                        )
+                                    }
                                 }
                             }
                         } else {
-                            Log.w("ProfileSettingsView", "Clerk user is null or temp file empty")
+                            Log.w("ProfileSettingsView", "Clerk user is null or temp file empty (exists=${tempFile.exists()}, len=${tempFile.length()})")
                         }
                     } catch (e: Exception) {
                         Log.e("ProfileSettingsView", "Error updating profile image to Clerk", e)
-                    } finally {
-                        if (tempFile.exists()) {
-                            tempFile.delete()
+                        withContext(Dispatchers.Main) {
+                            isSaveError = true
+                            saveMessage = e.message ?: context.getString(R.string.profile_save_failed)
                         }
+                    } finally {
+                        if (tempFile.exists()) tempFile.delete()
+                        if (clerkCompressedFile.exists()) clerkCompressedFile.delete()
                     }
                 }
             }

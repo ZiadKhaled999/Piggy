@@ -1,0 +1,21 @@
+{
+  "note": "Compact token extraction summary (full raw extractable via _meta/scripts/extract_tokens.py)",
+  "stats": {
+    "total_kt_files_main": 171,
+    "ui_kt_files": 104,
+    "total_hex_color_calls": 2006,
+    "distinct_hex_colors": 378,
+    "hex_outside_theme_calls": 1992,
+    "distinct_hex_outside_theme": 375,
+    "total_dp_literals_ui": 6413,
+    "distinct_font_sizes": 30
+  },
+  "top_inline_hexes": [
+    "0xFFE2E8F0 (265)",
+    "0xFFF1F5F9 (138)",
+    "0xFFF8FAFC",
+    "0xFF0F172A",
+    "0xFF64748B",
+    "0xFFF43F5E"
+  ]
+}

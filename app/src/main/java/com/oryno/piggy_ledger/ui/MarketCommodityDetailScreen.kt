@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +36,9 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.ui.theme.SlateBorder
+import com.oryno.piggy_ledger.ui.theme.SlateMutedBg
+import com.oryno.piggy_ledger.ui.theme.SlatePageBg
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.ui.wealth.WealthViewModel
 import java.util.Locale
@@ -46,7 +51,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 fun MarketCommodityDetailScreen(
     type: String, // "GOLD" or "SILVER"
     variant: String, // "24k", "999", etc.
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isPrivacyMode: Boolean = false,
+    onTogglePrivacy: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -86,7 +93,7 @@ fun MarketCommodityDetailScreen(
     val volatility = 15.0 + (random.nextDouble() * 20.0)
 
     Scaffold(
-        containerColor = Color(0xFFF8FAFC),
+        containerColor = SlatePageBg,
         topBar = {
             TopAppBar(
                 title = {
@@ -103,6 +110,19 @@ fun MarketCommodityDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onTogglePrivacy,
+                        modifier = Modifier.testTag("market_detail_privacy_toggle_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isPrivacyMode) R.drawable.ic_eye_closed else R.drawable.ic_eye_open
+                            ),
+                            contentDescription = "Toggle Privacy Mode",
+                            tint = NavyDark,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                     IconButton(onClick = { viewModel.fetchLivePrices(forceRefresh = true) }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = NavyDark)
                     }
@@ -123,7 +143,7 @@ fun MarketCommodityDetailScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                     shape = RoundedCornerShape(24.dp),
                     color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    border = BorderStroke(1.dp, SlateBorder)
                 ) {
                     Column(modifier = Modifier.padding(24.dp)) {
                         Text(
@@ -134,11 +154,16 @@ fun MarketCommodityDetailScreen(
                             letterSpacing = 1.sp
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+                        val priceText = if (isPrivacyMode) {
+                            "••••"
+                        } else {
+                            "${String.format(Locale.getDefault(), "%,.2f", currentRate)} ${stringResource(R.string.currency_egp)}/g"
+                        }
                         Text(
-                            text = "${String.format(Locale.getDefault(), "%,.2f", currentRate)} ${stringResource(R.string.currency_egp)}/g",
+                            text = priceText,
                             fontSize = responsiveTextSize(
                                 baseSp = 32f,
-                                text = String.format(Locale.getDefault(), "%,.2f", currentRate),
+                                text = priceText,
                                 minSp = 22f
                             ),
                             fontWeight = FontWeight.ExtraBold,
@@ -175,6 +200,7 @@ fun MarketCommodityDetailScreen(
 
                         MarketCommodityChart(
                             basePrice = currentRate,
+                            isPrivacyMode = isPrivacyMode,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(220.dp)
@@ -198,12 +224,12 @@ fun MarketCommodityDetailScreen(
             item {
                 Column(modifier = Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MarketStatCard(stringResource(R.string.highest_24h), high24h, Icons.Default.TrendingUp, Modifier.weight(1f))
-                        MarketStatCard(stringResource(R.string.lowest_24h), low24h, Icons.Default.TrendingDown, Modifier.weight(1f))
+                        MarketStatCard(stringResource(R.string.highest_24h), high24h, Icons.Default.TrendingUp, Modifier.weight(1f), isPrivacyMode = isPrivacyMode)
+                        MarketStatCard(stringResource(R.string.lowest_24h), low24h, Icons.Default.TrendingDown, Modifier.weight(1f), isPrivacyMode = isPrivacyMode)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MarketStatCard(stringResource(R.string.market_spread), spread, Icons.Default.SwapHoriz, Modifier.weight(1f))
-                        MarketStatCard(stringResource(R.string.volatility_index), volatility, Icons.Default.Speed, Modifier.weight(1f), isCurrency = false)
+                        MarketStatCard(stringResource(R.string.market_spread), spread, Icons.Default.SwapHoriz, Modifier.weight(1f), isPrivacyMode = isPrivacyMode)
+                        MarketStatCard(stringResource(R.string.volatility_index), volatility, Icons.Default.Speed, Modifier.weight(1f), isCurrency = false, isPrivacyMode = isPrivacyMode)
                     }
                 }
             }
@@ -241,20 +267,21 @@ private fun MarketStatCard(
     value: Double,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
-    isCurrency: Boolean = true
+    isCurrency: Boolean = true,
+    isPrivacyMode: Boolean = false
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        border = BorderStroke(1.dp, SlateBorder)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFF1F5F9)),
+                    .background(SlateMutedBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -270,7 +297,11 @@ private fun MarketStatCard(
             Text(text = label, fontSize = 12.sp, color = TextLight, fontWeight = FontWeight.Medium)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (isCurrency) "${String.format(Locale.getDefault(), "%,.2f", value)} ${stringResource(R.string.currency_egp)}" else "${String.format(Locale.getDefault(), "%.1f", value)}%",
+                text = when {
+                    isPrivacyMode -> "••••"
+                    isCurrency -> "${String.format(Locale.getDefault(), "%,.2f", value)} ${stringResource(R.string.currency_egp)}"
+                    else -> "${String.format(Locale.getDefault(), "%.1f", value)}%"
+                },
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
                 color = NavyDark
@@ -282,6 +313,7 @@ private fun MarketStatCard(
 @Composable
 private fun MarketCommodityChart(
     basePrice: Double,
+    isPrivacyMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val points = remember(basePrice) {
@@ -438,7 +470,7 @@ private fun MarketCommodityChart(
                         shadowElevation = 4.dp
                     ) {
                         Text(
-                            text = stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", price.toDouble())),
+                            text = if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", price.toDouble())),
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,

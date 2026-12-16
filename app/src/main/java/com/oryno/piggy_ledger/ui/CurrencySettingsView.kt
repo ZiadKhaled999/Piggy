@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.ui.theme.*
 
 @Composable
@@ -79,6 +80,7 @@ fun CurrencySettingsView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            PiggyAnalytics.trackEvent("currency_selected", mapOf("currency" to currency.code))
                             viewModel.setAppCurrency(currency.code)
                         },
                     color = if (isSelected) PinkPrimary.copy(alpha = 0.08f) else Color.Transparent

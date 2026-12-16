@@ -1,0 +1,74 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "system": "PiggyUI",
+    "provenanceNote": "PiggyUI relies predominantly on flat surfaces + 1dp #E2E8F0 borders (297x 1dp borders) rather than heavy drop shadows [code, inferred]."
+  },
+  "borderWidth": {
+    "hairline": {
+      "$type": "dimension",
+      "$value": "1dp",
+      "$description": "Dominant card/input/chip border stroke (90% of all borders) [code].",
+      "count": 297,
+      "topFiles": ["ui/AiChatScreen.kt", "ui/SubscriptionsScreen.kt", "ui/chat/AiRichVisualBlocks.kt"]
+    },
+    "selected": {
+      "$type": "dimension",
+      "$value": "1.5dp",
+      "$description": "Active choice card or focused filter border [code].",
+      "count": 21,
+      "topFiles": ["ui/AddLoanBottomSheet.kt", "ui/OnboardingScreen.kt", "ui/SettingsScreen.kt"]
+    },
+    "emphasized": {
+      "$type": "dimension",
+      "$value": "2dp",
+      "$description": "Selected ring / high-emphasis badge border [code].",
+      "count": 10,
+      "topFiles": ["ui/AboutScreen.kt", "ui/AddLoanBottomSheet.kt", "ui/AssetDetailScreen.kt"]
+    }
+  },
+  "elevation": {
+    "flat": {
+      "$type": "dimension",
+      "$value": "0dp",
+      "$description": "Explicitly flattened cards paired with 1dp border [code].",
+      "count": 9,
+      "topFiles": ["ui/OnboardingScreen.kt", "ui/AiChatScreen.kt", "ui/GoalDetailScreen.kt"]
+    },
+    "subtleCard": {
+      "$type": "dimension",
+      "$value": "2dp",
+      "$description": "Light surface lift on onboarding & dashboard cards [code].",
+      "count": 5,
+      "topFiles": ["ui/DashboardScreen.kt", "ui/ScientificInsightSlides.kt", "ui/FinancialStressSlide.kt"]
+    },
+    "knob": {
+      "$type": "dimension",
+      "$value": "3dp",
+      "$description": "SwipeRightToConfirmBar draggable thumb elevation [code].",
+      "count": 7,
+      "topFiles": ["ui/AddLoanBottomSheet.kt", "ui/DepositBottomSheet.kt", "ui/LoansScreen.kt"]
+    },
+    "floatingBanner": {
+      "$type": "dimension",
+      "$value": "8dp",
+      "$description": "FloatingActionButton (AI chat) & DeadlineInAppAlert banner [code].",
+      "count": 3,
+      "topFiles": ["ui/PiggyLedgerApp.kt", "ui/DashboardScreen.kt"]
+    },
+    "heroCard": {
+      "$type": "dimension",
+      "$value": "12dp",
+      "$description": "Elevated hero medallion/paywall preview shadow [code].",
+      "count": 3,
+      "topFiles": ["ui/AboutScreen.kt", "ui/AppLogosScreen.kt", "ui/paywall/TelegramPaywallSheet.kt"]
+    },
+    "floatingDock": {
+      "$type": "dimension",
+      "$value": "16dp",
+      "$description": "FloatingNavBar outer dock shadow with 0.35 alpha spotColor (PiggyLedgerApp.kt:1047-1049) [code].",
+      "count": 2,
+      "topFiles": ["ui/PiggyLedgerApp.kt", "ui/PiggyProMembershipScreen.kt"]
+    }
+  }
+}

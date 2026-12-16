@@ -50,6 +50,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,17 +63,36 @@ fun SignOutBottomSheet(
     val logoutState by viewModel.logoutState.collectAsState()
     var hasHandledSuccess by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        PiggyAnalytics.trackScreen("sign_out_sheet")
+    }
+
     LaunchedEffect(logoutState) {
-        if (logoutState is LogoutState.Success && !hasHandledSuccess) {
-            hasHandledSuccess = true
-            viewModel.resetLogoutState()
-            onSignOutSuccess()
+        when (val current = logoutState) {
+            is LogoutState.OfflineError -> {
+                PiggyAnalytics.trackEvent(
+                    "sign_out_offline_warning",
+                    mapOf("unsynced_count" to current.unsyncedCount)
+                )
+            }
+            is LogoutState.Error -> {
+                PiggyAnalytics.trackError("sign_out", errorCategory = "sync_error")
+            }
+            is LogoutState.Success -> {
+                if (!hasHandledSuccess) {
+                    hasHandledSuccess = true
+                    viewModel.resetLogoutState()
+                    onSignOutSuccess()
+                }
+            }
+            else -> Unit
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = {
             if (logoutState !is LogoutState.Syncing) {
+                PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "dismiss_backdrop"))
                 viewModel.resetLogoutState()
                 onDismiss()
             }
@@ -148,6 +168,7 @@ fun SignOutBottomSheet(
                     // Buttons
                     Button(
                         onClick = {
+                            PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "confirm_sync"))
                             viewModel.performSyncAndLogout(forceDeleteIfOffline = false, onSuccess = onSignOutSuccess)
                         },
                         modifier = Modifier
@@ -168,6 +189,7 @@ fun SignOutBottomSheet(
 
                     OutlinedButton(
                         onClick = {
+                            PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "stay"))
                             viewModel.resetLogoutState()
                             onDismiss()
                         },
@@ -254,6 +276,7 @@ fun SignOutBottomSheet(
                     // Buttons
                     Button(
                         onClick = {
+                            PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "force_delete_offline"))
                             viewModel.performSyncAndLogout(forceDeleteIfOffline = true, onSuccess = onSignOutSuccess)
                         },
                         modifier = Modifier
@@ -274,6 +297,7 @@ fun SignOutBottomSheet(
 
                     OutlinedButton(
                         onClick = {
+                            PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "stay"))
                             viewModel.resetLogoutState()
                             onDismiss()
                         },
@@ -327,6 +351,7 @@ fun SignOutBottomSheet(
 
                     Button(
                         onClick = {
+                            PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "retry_sync"))
                             viewModel.performSyncAndLogout(forceDeleteIfOffline = false, onSuccess = onSignOutSuccess)
                         },
                         modifier = Modifier
@@ -347,6 +372,7 @@ fun SignOutBottomSheet(
 
                     Button(
                         onClick = {
+                            PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "force_delete_offline"))
                             viewModel.performSyncAndLogout(forceDeleteIfOffline = true, onSuccess = onSignOutSuccess)
                         },
                         modifier = Modifier
@@ -367,6 +393,7 @@ fun SignOutBottomSheet(
 
                     TextButton(
                         onClick = {
+                            PiggyAnalytics.trackEvent("sign_out_action", mapOf("action" to "stay"))
                             viewModel.resetLogoutState()
                             onDismiss()
                         }

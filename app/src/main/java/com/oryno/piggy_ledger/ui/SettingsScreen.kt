@@ -203,6 +203,8 @@ import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
 
 import com.oryno.piggy_ledger.ui.theme.AccentBlue
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 
 @Composable
 fun SettingsScreen(
@@ -215,6 +217,12 @@ fun SettingsScreen(
     var modeStack by remember(initialMode) { mutableStateOf(listOf(initialMode)) }
     val settingsMode = modeStack.lastOrNull() ?: SettingsMode.MAIN
     val context = LocalContext.current
+
+    LaunchedEffect(settingsMode) {
+        val modeKey = settingsMode.name.lowercase()
+        PiggyAnalytics.trackScreen("settings_$modeKey")
+        PiggyAnalytics.trackEvent("settings_mode_viewed", mapOf("mode" to modeKey))
+    }
 
     val navigateBack: () -> Unit = {
         if (modeStack.size > 1) {
@@ -324,7 +332,10 @@ fun SettingsMainContent(
         SettingsItem(
             title = stringResource(R.string.pending_transactions),
             iconRes = R.drawable.img_pending_empty,
-            onClick = onNavigateToPendingTransactions
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "pending_transactions"))
+                onNavigateToPendingTransactions()
+            }
         )
 
         SettingsItem(
@@ -332,6 +343,7 @@ fun SettingsMainContent(
             iconRes = R.drawable.ic_nav_accounts,
             onClick = {
                 android.util.Log.d("SettingsMainContent", "Account Identifiers clicked")
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "account_identifiers"))
                 onModeChange(SettingsMode.ACCOUNT_IDENTIFIERS)
             }
         )
@@ -339,44 +351,65 @@ fun SettingsMainContent(
         SettingsItem(
             title = stringResource(R.string.notification_parser_title),
             iconRes = R.drawable.img_settings_security,
-            onClick = { onModeChange(SettingsMode.NOTIFICATION_PARSING) }
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "notification_parser"))
+                onModeChange(SettingsMode.NOTIFICATION_PARSING)
+            }
         )
 
         SettingsItem(
             title = stringResource(R.string.language),
             iconRes = R.drawable.img_settings_language,
-            onClick = { onModeChange(SettingsMode.LANGUAGE) }
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "language"))
+                onModeChange(SettingsMode.LANGUAGE)
+            }
         )
         
         SettingsItem(
             title = stringResource(R.string.give_feedback),
             iconRes = R.drawable.img_settings_feedback,
-            onClick = { onModeChange(SettingsMode.FEEDBACK) }
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "feedback"))
+                onModeChange(SettingsMode.FEEDBACK)
+            }
         )
         
         SettingsItem(
             title = stringResource(R.string.rate_app),
             iconRes = R.drawable.img_settings_rate,
-            onClick = { onModeChange(SettingsMode.RATING) }
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "rate_app"))
+                onModeChange(SettingsMode.RATING)
+            }
         )
         
         SettingsItem(
             title = stringResource(R.string.backup_data),
             iconRes = R.drawable.img_settings_backup,
-            onClick = { onModeChange(SettingsMode.BACKUP) }
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "backup"))
+                onModeChange(SettingsMode.BACKUP)
+            }
         )
 
         SettingsItem(
             title = stringResource(R.string.security),
             iconRes = R.drawable.img_settings_security,
-            onClick = { onModeChange(SettingsMode.SECURITY) }
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "security"))
+                onModeChange(SettingsMode.SECURITY)
+            }
         )
         
         SettingsItem(
             title = stringResource(R.string.piggy_ledger_pro),
             iconRes = R.drawable.piggy_pro,
             iconVector = null,
-            onClick = { onModeChange(SettingsMode.PRO) }
+            onClick = {
+                PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "pro"))
+                onModeChange(SettingsMode.PRO)
+            }
         )
 
         onSignOutClick?.let { onSignOut ->
@@ -384,7 +417,10 @@ fun SettingsMainContent(
                 title = stringResource(R.string.auth_sign_out),
                 iconRes = null,
                 iconVector = Icons.Default.Logout,
-                onClick = onSignOut
+                onClick = {
+                    PiggyAnalytics.trackEvent("settings_item_clicked", mapOf("item" to "sign_out"))
+                    onSignOut()
+                }
             )
         }
         
@@ -599,7 +635,10 @@ fun DetailSettingsView(
                 modifier = Modifier.weight(1f)
             )
             if (mode == SettingsMode.ACCOUNT_IDENTIFIERS) {
-                IconButton(onClick = { showManageCustomKeywordsSheet = true }) {
+                IconButton(onClick = {
+                    PiggyAnalytics.trackEvent("manage_custom_keywords_opened")
+                    showManageCustomKeywordsSheet = true
+                }) {
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = stringResource(R.string.manage_custom_keywords),
@@ -649,6 +688,7 @@ fun DetailSettingsView(
                         flagResId = R.drawable.ic_flag_us,
                         isSelected = effectiveLocale.startsWith("en"),
                         onClick = {
+                            PiggyAnalytics.trackEvent("language_changed", mapOf("language" to "en", "source" to "settings"))
                             viewModel.setAppLanguage("en")
                         }
                     )
@@ -661,6 +701,7 @@ fun DetailSettingsView(
                         flagResId = R.drawable.ic_flag_sa,
                         isSelected = (effectiveLocale.startsWith("ar") && !effectiveLocale.contains("EG")) || (effectiveLocale.isEmpty() && java.util.Locale.getDefault().language == "ar"),
                         onClick = {
+                            PiggyAnalytics.trackEvent("language_changed", mapOf("language" to "ar", "source" to "settings"))
                             viewModel.setAppLanguage("ar")
                         }
                     )
@@ -673,6 +714,7 @@ fun DetailSettingsView(
                         flagResId = R.drawable.ic_flag_eg,
                         isSelected = effectiveLocale.contains("ar-EG"),
                         onClick = {
+                            PiggyAnalytics.trackEvent("language_changed", mapOf("language" to "ar-EG", "source" to "settings"))
                             viewModel.setAppLanguage("ar-EG")
                         }
                     )
@@ -719,9 +761,18 @@ fun SecuritySettingsView(
         isBiometricEnabled = isBiometricEnabled,
         isScreenshotProtected = isScreenshotProtected,
         lockTimeoutSeconds = lockTimeout,
-        onNavigateToTimeout = { onNavigate(SettingsMode.LOCK_TIMEOUT) },
-        onNavigateToBiometric = { onNavigate(SettingsMode.BIOMETRIC_LOCK) },
-        onNavigateToScreenProtection = { onNavigate(SettingsMode.SCREEN_PROTECTION) }
+        onNavigateToTimeout = {
+            PiggyAnalytics.trackSecurityEvent("open_timeout")
+            onNavigate(SettingsMode.LOCK_TIMEOUT)
+        },
+        onNavigateToBiometric = {
+            PiggyAnalytics.trackSecurityEvent("open_biometric")
+            onNavigate(SettingsMode.BIOMETRIC_LOCK)
+        },
+        onNavigateToScreenProtection = {
+            PiggyAnalytics.trackSecurityEvent("open_screen_protection")
+            onNavigate(SettingsMode.SCREEN_PROTECTION)
+        }
     )
 }
 
@@ -1048,6 +1099,7 @@ fun PiggyLedgerProView(
     val isPremiumState by viewModel.isPremium.collectAsStateWithLifecycle()
     var isPro by remember { mutableStateOf<Boolean?>(null) }
     var customerInfo by remember { mutableStateOf<com.revenuecat.purchases.CustomerInfo?>(null) }
+    var playCelebrationOnce by remember { mutableStateOf(false) }
 
     LaunchedEffect(isPremiumState) {
         if (isPremiumState) {
@@ -1089,6 +1141,8 @@ fun PiggyLedgerProView(
         PiggyProMembershipScreen(
             viewModel = viewModel,
             customerInfo = customerInfo,
+            showSubscriptionCelebration = playCelebrationOnce,
+            onSubscriptionCelebrationFinished = { playCelebrationOnce = false },
             onNavigateToAppLogos = onNavigateToAppLogos,
             onNavigateToBackup = onNavigateToBackup,
             onCustomerInfoUpdated = { customerInfo = it },
@@ -1098,6 +1152,12 @@ fun PiggyLedgerProView(
         PiggyLedgerPaywall(
             viewModel = viewModel,
             onPurchaseSuccess = { info ->
+                playCelebrationOnce = true
+                customerInfo = info
+                isPro = true
+            },
+            onRestoreSuccess = { info ->
+                playCelebrationOnce = false
                 customerInfo = info
                 isPro = true
             },
@@ -1191,6 +1251,7 @@ private data class FeatureComparisonRow(
 fun PiggyLedgerPaywall(
     viewModel: PiggyLedgerViewModel,
     onPurchaseSuccess: (com.revenuecat.purchases.CustomerInfo?) -> Unit,
+    onRestoreSuccess: (com.revenuecat.purchases.CustomerInfo?) -> Unit = onPurchaseSuccess,
     onClose: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -1201,6 +1262,11 @@ fun PiggyLedgerPaywall(
     var refreshBillingTrigger by remember { mutableIntStateOf(0) }
     var selectedPlan by remember { mutableStateOf(PaywallPlan.YEARLY) }
     var isPurchasing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        PiggyAnalytics.trackScreen("paywall_full_screen")
+        PiggyAnalytics.trackPaywallEvent("paywall_shown", "full_screen")
+    }
 
     LaunchedEffect(refreshBillingTrigger) {
         isLoadingOfferings = true
@@ -1213,11 +1279,23 @@ fun PiggyLedgerPaywall(
                             isLoadingOfferings = false
                             offerings = offeringsResult
                             fetchError = null
+                            val count = offeringsResult.current?.availablePackages?.size
+                                ?: offeringsResult.all.values.sumOf { it.availablePackages.size }
+                            PiggyAnalytics.trackPaywallEvent(
+                                "paywall_offerings_loaded",
+                                "full_screen",
+                                mapOf("package_count" to count)
+                            )
                         }
                         override fun onError(error: com.revenuecat.purchases.PurchasesError) {
                             isLoadingOfferings = false
                             fetchError = BillingErrorHandler.formatPurchasesError(context, error)
                             android.util.Log.w("Paywall", "Offerings unavailable: ${error.message}")
+                            PiggyAnalytics.trackPaywallEvent(
+                                "paywall_offerings_failed",
+                                "full_screen",
+                                mapOf("error_code" to error.code.name)
+                            )
                         }
                     }
                 )
@@ -1228,6 +1306,11 @@ fun PiggyLedgerPaywall(
         } catch (e: Exception) {
             isLoadingOfferings = false
             fetchError = BillingErrorHandler.formatThrowable(context, e)
+            PiggyAnalytics.trackError(
+                area = "paywall_full_screen",
+                throwable = e,
+                errorCategory = "load_offerings"
+            )
         }
     }
 
@@ -1409,7 +1492,14 @@ fun PiggyLedgerPaywall(
                                     color = if (isSelected) Color(0xFFCBD5E1) else Color.Transparent,
                                     shape = RoundedCornerShape(24.dp)
                                 )
-                                .clickable { selectedPlan = plan },
+                                .clickable {
+                                    selectedPlan = plan
+                                    PiggyAnalytics.trackPaywallEvent(
+                                        "paywall_plan_selected",
+                                        "full_screen",
+                                        mapOf("plan_id" to plan.name.lowercase())
+                                    )
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -1580,7 +1670,10 @@ fun PiggyLedgerPaywall(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(
-                            onClick = { refreshBillingTrigger++ },
+                            onClick = {
+                                PiggyAnalytics.trackPaywallEvent("paywall_offerings_retry_clicked", "full_screen")
+                                refreshBillingTrigger++
+                            },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1615,34 +1708,51 @@ fun PiggyLedgerPaywall(
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
                         if (!BillingErrorHandler.isOnline(context)) {
+                            PiggyAnalytics.trackPaywallEvent("paywall_restore_blocked_offline", "full_screen")
                             com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_error_offline), Toast.LENGTH_LONG)
                             return@clickable
                         }
                         if (com.revenuecat.purchases.Purchases.isConfigured) {
+                            PiggyAnalytics.trackPaywallEvent("paywall_restore_initiated", "full_screen")
                             try {
                                 com.revenuecat.purchases.Purchases.sharedInstance.restorePurchases(
                                     object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
                                         override fun onReceived(info: com.revenuecat.purchases.CustomerInfo) {
                                             val active = info.entitlements.all.values.any { it.isActive } || info.entitlements["Piggy Ledger Pro"]?.isActive == true
                                             if (active) {
+                                                PiggyAnalytics.trackPaywallEvent("paywall_restore_succeeded", "full_screen")
+                                                PiggyAnalytics.updatePersonProperties(mapOf("is_pro" to true))
+                                                PiggyAnalytics.registerSuperProperties(mapOf("is_pro" to true))
                                                 viewModel.setPremiumStatus(true)
-                                                onPurchaseSuccess(info)
+                                                onRestoreSuccess(info)
                                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_pro_restored), Toast.LENGTH_LONG)
                                             } else {
+                                                PiggyAnalytics.trackPaywallEvent("paywall_restore_empty", "full_screen")
                                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_no_active_sub), Toast.LENGTH_LONG)
                                             }
                                         }
                                         override fun onError(error: com.revenuecat.purchases.PurchasesError) {
+                                            PiggyAnalytics.trackPaywallEvent(
+                                                "paywall_restore_failed",
+                                                "full_screen",
+                                                mapOf("error_code" to error.code.name)
+                                            )
                                             val errorMsg = BillingErrorHandler.formatPurchasesError(context, error)
                                             com.oryno.piggy_ledger.ui.ToastUtil.show(context, errorMsg, Toast.LENGTH_LONG)
                                         }
                                     }
                                 )
                             } catch (e: Exception) {
+                                PiggyAnalytics.trackError(
+                                    area = "paywall_full_screen",
+                                    throwable = e,
+                                    errorCategory = "restore"
+                                )
                                 val errorMsg = BillingErrorHandler.formatThrowable(context, e)
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, errorMsg, Toast.LENGTH_LONG)
                             }
                         } else {
+                            PiggyAnalytics.trackPaywallEvent("paywall_restore_unavailable", "full_screen")
                             com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_not_available), Toast.LENGTH_LONG)
                         }
                     }
@@ -1655,7 +1765,13 @@ fun PiggyLedgerPaywall(
             Button(
                 onClick = {
                     if (isPurchasing) return@Button
+                    val selectedPlanId = selectedPlan.name.lowercase()
                     if (!BillingErrorHandler.isOnline(context)) {
+                        PiggyAnalytics.trackPaywallEvent(
+                            "paywall_purchase_blocked_offline",
+                            "full_screen",
+                            mapOf("plan_id" to selectedPlanId)
+                        )
                         com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_error_offline), Toast.LENGTH_LONG)
                         return@Button
                     }
@@ -1670,6 +1786,11 @@ fun PiggyLedgerPaywall(
                         if (com.revenuecat.purchases.Purchases.isConfigured) {
                             try {
                                 isPurchasing = true
+                                PiggyAnalytics.trackPaywallEvent(
+                                    "paywall_purchase_initiated",
+                                    "full_screen",
+                                    mapOf("plan_id" to selectedPlanId)
+                                )
                                 com.revenuecat.purchases.Purchases.sharedInstance.purchase(
                                     com.revenuecat.purchases.PurchaseParams.Builder(activity, packageToBuy).build(),
                                     object : com.revenuecat.purchases.interfaces.PurchaseCallback {
@@ -1680,16 +1801,39 @@ fun PiggyLedgerPaywall(
                                                          customerInfo.entitlements["pro"]?.isActive == true ||
                                                          customerInfo.entitlements["premium"]?.isActive == true
                                              if (active) {
+                                                PiggyAnalytics.trackPaywallEvent(
+                                                    "paywall_purchase_succeeded",
+                                                    "full_screen",
+                                                    mapOf("plan_id" to selectedPlanId)
+                                                )
+                                                PiggyAnalytics.updatePersonProperties(mapOf("is_pro" to true, "pro_plan" to selectedPlanId))
+                                                PiggyAnalytics.registerSuperProperties(mapOf("is_pro" to true))
                                                 viewModel.setPremiumStatus(true)
                                                 onPurchaseSuccess(customerInfo)
                                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_welcome_pro), android.widget.Toast.LENGTH_SHORT)
                                             } else {
+                                                PiggyAnalytics.trackPaywallEvent(
+                                                    "paywall_purchase_pending_entitlement",
+                                                    "full_screen",
+                                                    mapOf("plan_id" to selectedPlanId)
+                                                )
                                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_purchase_completed), android.widget.Toast.LENGTH_SHORT)
                                             }
                                         }
                                         override fun onError(error: com.revenuecat.purchases.PurchasesError, userCancelled: Boolean) {
                                             isPurchasing = false
-                                            if (!userCancelled) {
+                                            if (userCancelled) {
+                                                PiggyAnalytics.trackPaywallEvent(
+                                                    "paywall_purchase_cancelled",
+                                                    "full_screen",
+                                                    mapOf("plan_id" to selectedPlanId)
+                                                )
+                                            } else {
+                                                PiggyAnalytics.trackPaywallEvent(
+                                                    "paywall_purchase_failed",
+                                                    "full_screen",
+                                                    mapOf("plan_id" to selectedPlanId, "error_code" to error.code.name)
+                                                )
                                                 val errorMsg = BillingErrorHandler.formatPurchasesError(context, error)
                                                 if (errorMsg.isNotBlank()) {
                                                     com.oryno.piggy_ledger.ui.ToastUtil.show(context, errorMsg, android.widget.Toast.LENGTH_LONG)
@@ -1700,14 +1844,30 @@ fun PiggyLedgerPaywall(
                                 )
                             } catch (e: Exception) {
                                 isPurchasing = false
+                                PiggyAnalytics.trackError(
+                                    area = "paywall_full_screen",
+                                    throwable = e,
+                                    errorCategory = "purchase",
+                                    properties = mapOf("plan_id" to selectedPlanId)
+                                )
                                 val errorMsg = BillingErrorHandler.formatThrowable(context, e)
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, errorMsg, android.widget.Toast.LENGTH_LONG)
                             }
                         } else {
+                            PiggyAnalytics.trackPaywallEvent(
+                                "paywall_purchase_unavailable",
+                                "full_screen",
+                                mapOf("plan_id" to selectedPlanId, "reason" to "not_configured")
+                            )
                             com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.billing_initializing), android.widget.Toast.LENGTH_LONG)
                             refreshBillingTrigger++
                         }
                     } else {
+                        PiggyAnalytics.trackPaywallEvent(
+                            "paywall_purchase_unavailable",
+                            "full_screen",
+                            mapOf("plan_id" to selectedPlanId, "reason" to "package_missing")
+                        )
                         val msg = when {
                             !BillingErrorHandler.isOnline(context) -> context.getString(R.string.billing_error_offline)
                             isLoadingOfferings -> context.getString(R.string.billing_loading_plans)
@@ -1777,6 +1937,7 @@ fun PiggyLedgerPaywall(
                     color = planMeta.accentColor,
                     textDecoration = TextDecoration.Underline,
                     modifier = Modifier.clickable {
+                        PiggyAnalytics.trackPaywallEvent("paywall_learn_more_clicked", "full_screen")
                         try {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://piggyapp.top/pricing"))
                             context.startActivity(intent)
@@ -2333,7 +2494,10 @@ fun AccountIdentifiersView(
                 val isSelected = selectedCategory == catKey
                 FilterChip(
                     selected = isSelected,
-                    onClick = { selectedCategory = catKey },
+                    onClick = {
+                        selectedCategory = catKey
+                        PiggyAnalytics.trackEvent("identifier_category_filtered", mapOf("category" to catKey))
+                    },
                     label = { Text(catLabel, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = PinkPrimary,
@@ -2363,6 +2527,7 @@ fun AccountIdentifiersView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            PiggyAnalytics.trackEvent("identifier_provider_opened", mapOf("provider" to provider.name))
                             targetProviderForSheet = provider.name
                             showBottomSheet = true
                         },
@@ -2405,6 +2570,7 @@ fun AccountIdentifiersView(
 
                             IconButton(
                                 onClick = {
+                                    PiggyAnalytics.trackEvent("identifier_provider_opened", mapOf("provider" to provider.name))
                                     targetProviderForSheet = provider.name
                                     showBottomSheet = true
                                 },
@@ -2460,6 +2626,7 @@ fun AccountIdentifiersView(
                                             modifier = Modifier
                                                 .size(14.dp)
                                                 .clickable {
+                                                    PiggyAnalytics.trackEvent("identifier_keyword_deleted", mapOf("provider" to provider.name))
                                                     viewModel.deleteCustomIdentifierKeyword(provider.name, kw) {
                                                         com.oryno.piggy_ledger.ui.ToastUtil.show(
                                                             context,
@@ -2498,6 +2665,7 @@ fun AccountIdentifiersView(
             accountType = accountType,
             existingKeywords = customIdentifiers[targetProviderForSheet] ?: emptyList(),
             onDeleteKeyword = { kw ->
+                PiggyAnalytics.trackEvent("identifier_keyword_deleted", mapOf("provider" to targetProviderForSheet))
                 viewModel.deleteCustomIdentifierKeyword(targetProviderForSheet, kw) {
                     com.oryno.piggy_ledger.ui.ToastUtil.show(
                         context,
@@ -2508,6 +2676,10 @@ fun AccountIdentifiersView(
             },
             onDismiss = { showBottomSheet = false },
             onSave = { newKeywords ->
+                PiggyAnalytics.trackEvent(
+                    "identifier_keywords_added",
+                    mapOf("provider" to targetProviderForSheet, "count" to newKeywords.size)
+                )
                 viewModel.addCustomIdentifierKeywords(targetProviderForSheet, newKeywords) {
                     com.oryno.piggy_ledger.ui.ToastUtil.show(context, toastMessage, Toast.LENGTH_SHORT)
                     showBottomSheet = false
@@ -2691,7 +2863,9 @@ fun AddIdentifierBottomSheet(
             OutlinedTextField(
                 value = inputKeywords,
                 onValueChange = { inputKeywords = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask(),
                 placeholder = { Text(stringResource(R.string.keywords_placeholder, providerName), fontSize = 13.sp) },
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -2891,6 +3065,10 @@ fun ManageCustomKeywordsBottomSheet(
 
                                     TextButton(
                                         onClick = {
+                                            PiggyAnalytics.trackEvent(
+                                                "identifier_provider_keywords_cleared",
+                                                mapOf("provider" to providerName)
+                                            )
                                             viewModel.clearCustomIdentifierKeywordsForProvider(providerName) {
                                                 val msg = try {
                                                     context.getString(R.string.keyword_deleted)
@@ -2949,6 +3127,7 @@ fun ManageCustomKeywordsBottomSheet(
                                                 modifier = Modifier
                                                     .size(14.dp)
                                                     .clickable {
+                                                        PiggyAnalytics.trackEvent("identifier_keyword_deleted", mapOf("provider" to providerName))
                                                         viewModel.deleteCustomIdentifierKeyword(providerName, kw) {
                                                             val msg = try {
                                                                 context.getString(R.string.keyword_deleted)

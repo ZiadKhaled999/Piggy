@@ -1,0 +1,247 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "system": "PiggyUI",
+    "provenanceNote": "Theme tokens from ui/theme/Color.kt:5-61 & Theme.kt:7-29 [code]; XML palette from res/values/colors.xml [code].",
+    "lightOnlyRule": "[owner] Light theme only by deliberate choice; MainActivity.kt:166 sets AppCompatDelegate.MODE_NIGHT_NO and Theme.kt + TelegramPaywallSheet.kt are strictly light-only [code].",
+    "tokenPromotionNote": "31 frequently repeated hexes promoted into ui/theme/Color.kt:21-61 (OQ-08) and adopted in Paywall, Wealth, Asset/Commodity Detail, and Subscriptions [code]."
+  },
+  "color": {
+    "brand": {
+      "rosePrimary": {
+        "$type": "color",
+        "$value": "#F43F5E",
+        "$description": "Primary brand rose [owner]; PinkPrimary in Color.kt:12 & Theme.kt:8 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:12"
+      },
+      "roseDeep": {
+        "$type": "color",
+        "$value": "#E11D48",
+        "$description": "Pressed/accent deep rose [code]; RoseDeep in Color.kt:31 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:31"
+      },
+      "roseContainer": {
+        "$type": "color",
+        "$value": "#FFD9E2",
+        "$description": "M3 primaryContainer pink [code]; PinkPrimaryContainer in Color.kt:13 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:13"
+      },
+      "onRoseContainer": {
+        "$type": "color",
+        "$value": "#3E001D",
+        "$description": "M3 onPrimaryContainer deep plum [code]; OnPinkPrimaryContainer in Color.kt:14 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:14"
+      },
+      "roseTintSoft": {
+        "$type": "color",
+        "$value": "#FFF1F2",
+        "$description": "Soft rose surface wash (Rose-50) [code]; RoseTintSoft in Color.kt:32 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:32"
+      },
+      "roseDarkText": {
+        "$type": "color",
+        "$value": "#BE185D",
+        "$description": "High-contrast rose label ink on soft rose badges [code]; RoseDarkText in Color.kt:33 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:33"
+      }
+    },
+    "neutral": {
+      "navyInk": {
+        "$type": "color",
+        "$value": "#0F172A",
+        "$description": "Primary ink, dark drawer base & primary dark CTA [code]; NavyDark/TextDark in Color.kt:5,9 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:5"
+      },
+      "slateDark": {
+        "$type": "color",
+        "$value": "#334155",
+        "$description": "Secondary dark slate ink & tertiary role [code]; SlateDark in Color.kt:6 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:6"
+      },
+      "slateSecondary": {
+        "$type": "color",
+        "$value": "#475569",
+        "$description": "Mid-slate body/silver-asset ink (Slate-600) [code]; SlateSecondary in Color.kt:27 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:27"
+      },
+      "slateMuted": {
+        "$type": "color",
+        "$value": "#64748B",
+        "$description": "Secondary body/subtitle ink [code]; TextLight in Color.kt:10 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:10"
+      },
+      "slateSubtle": {
+        "$type": "color",
+        "$value": "#94A3B8",
+        "$description": "Placeholder, caption, & disabled icon ink (Slate-400) [code]; SlateSubtle in Color.kt:26 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:26"
+      },
+      "slateBorder": {
+        "$type": "color",
+        "$value": "#E2E8F0",
+        "$description": "Canonical 1dp hairline card/divider border (Slate-200) [code]; SlateBorder in Color.kt:24 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:24"
+      },
+      "slateOutline": {
+        "$type": "color",
+        "$value": "#CBD5E1",
+        "$description": "Stronger outline & inactive track (Slate-300) [code]; SlateOutline in Color.kt:25 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:25"
+      },
+      "surfaceSubtlePill": {
+        "$type": "color",
+        "$value": "#F1F5F9",
+        "$description": "Chip/pill & secondary button fill (Slate-100) [code]; SlateMutedBg in Color.kt:23 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:23"
+      },
+      "surfaceOffWhite": {
+        "$type": "color",
+        "$value": "#F8FAFC",
+        "$description": "Subtle page/well background (Slate-50) [code]; SlatePageBg in Color.kt:22 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:22"
+      },
+      "hiveCreamBg": {
+        "$type": "color",
+        "$value": "#F6F5F1",
+        "$description": "Warm alabaster honeycomb canvas surface [code]; HiveCreamBg in Color.kt:28 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:28"
+      },
+      "surfacePureWhite": {
+        "$type": "color",
+        "$value": "#FFFFFF",
+        "$description": "Primary background & card surface [code]; BackgroundWhite/CardWhite in Color.kt:7-8 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:7"
+      },
+      "floatingNavDark": {
+        "$type": "color",
+        "$value": "#1E1E2E",
+        "$description": "Approved dark island: FloatingNavBar frosted pill base [owner, code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/PiggyLedgerApp.kt:1052"
+      },
+      "drawerGradientBottom": {
+        "$type": "color",
+        "$value": "#1E1B4B",
+        "$description": "Approved dark island: Indigo-navy bottom stop in MainContainer drawer backdrop [owner, code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/PiggyLedgerApp.kt:646"
+      }
+    },
+    "semantic": {
+      "gainOrConfirm": {
+        "$type": "color",
+        "$value": "#10B981",
+        "$description": "Confirmations, income, gains (Emerald-500) [owner, code]; EmeraldSuccess in Color.kt:36 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:36"
+      },
+      "gainStrong": {
+        "$type": "color",
+        "$value": "#059669",
+        "$description": "High-contrast green text/badges (Emerald-600) [code]; EmeraldStrong in Color.kt:37 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:37"
+      },
+      "gainText": {
+        "$type": "color",
+        "$value": "#15803D",
+        "$description": "Deep profit pill text (Green-700) [code]; EmeraldText in Color.kt:38 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:38"
+      },
+      "gainBgLight": {
+        "$type": "color",
+        "$value": "#ECFDF5",
+        "$description": "Soft profit badge background (Emerald-50) [code]; EmeraldBgLight in Color.kt:39 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:39"
+      },
+      "lossOrDanger": {
+        "$type": "color",
+        "$value": "#EF4444",
+        "$description": "Loss, overdue alert, destructive highlight (Red-500) [owner, code]; RedError in Color.kt:42 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:42"
+      },
+      "destructiveStrong": {
+        "$type": "color",
+        "$value": "#DC2626",
+        "$description": "Destructive action CTA & danger text (Red-600) [owner, code]; RedDanger in Color.kt:43 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:43"
+      },
+      "lossTextDark": {
+        "$type": "color",
+        "$value": "#B91C1C",
+        "$description": "High-contrast loss/alert text (Red-700) [code]; RedTextDark in Color.kt:44 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:44"
+      },
+      "destructiveAlertInk": {
+        "$type": "color",
+        "$value": "#991B1B",
+        "$description": "Dark alert copy inside error banners (Red-800) [code]; RedAlertText in Color.kt:45 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:45"
+      },
+      "destructiveTint": {
+        "$type": "color",
+        "$value": "#FEF2F2",
+        "$description": "Destructive badge/banner soft background (Red-50) [code]; RedBgLight in Color.kt:46 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:46"
+      },
+      "destructiveBorderLight": {
+        "$type": "color",
+        "$value": "#FECACA",
+        "$description": "Error banner border (Red-200) [code]; RedBorderLight in Color.kt:47 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:47"
+      }
+    },
+    "roleExceptions": {
+      "amberWarning": {
+        "$type": "color",
+        "$value": "#F59E0B",
+        "$description": "Rating stars, streak warmth, warning pills [code]; AmberWarning in Color.kt:50 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:50"
+      },
+      "goldPrimary": {
+        "$type": "color",
+        "$value": "#D97706",
+        "$description": "Gold asset & due-soon accent [code]; GoldPrimary in Color.kt:51 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:51"
+      },
+      "amberDark": {
+        "$type": "color",
+        "$value": "#B45309",
+        "$description": "Paused/warning pill text [code]; AmberDark/AmberDeep in Color.kt:52-53 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:52"
+      },
+      "amberTint": {
+        "$type": "color",
+        "$value": "#FEF3C7",
+        "$description": "Warning/gold tint background [code]; AmberBgLight/AmberTintSoft in Color.kt:54-55 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:54"
+      },
+      "accentBlue": {
+        "$type": "color",
+        "$value": "#3B82F6",
+        "$description": "Declared AccentBlue in Color.kt:15 & BlueStrong/BlueBgLight in Color.kt:58-59 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:15"
+      },
+      "purpleTrial": {
+        "$type": "color",
+        "$value": "#6D28D9",
+        "$description": "Subscription trial badge text/bg; PurpleDeep/PurpleBgLight in Color.kt:60-61 [code].",
+        "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Color.kt:60"
+      },
+      "streakOrange": {
+        "$type": "color",
+        "$value": "#FF7A00",
+        "$description": "Streak flame & velocity heatmap accent [code].",
+        "topFiles": ["ui/StreakAchievementsScreen.kt", "ui/chat/AiAnalyticsAndStreakBlocks.kt", "ui/DashboardScreen.kt"]
+      },
+      "aiWarmInk": {
+        "$type": "color",
+        "$value": "#1F1E1C",
+        "$description": "Editorial ink used inside AiChatScreen warm-paper surface bubble [code].",
+        "topFiles": ["ui/AiChatScreen.kt", "ui/chat/AiCollapsibleComponent.kt", "ui/chat/AiAnalyticsAndStreakBlocks.kt"]
+      },
+      "aiWarmBorder": {
+        "$type": "color",
+        "$value": "#E6E2DC",
+        "$description": "Warm sand outline in AiChatScreen [code].",
+        "topFiles": ["ui/AiChatScreen.kt", "ui/chat/AiAnalyticsAndStreakBlocks.kt", "ui/chat/AiCollapsibleComponent.kt"]
+      }
+    }
+  }
+}

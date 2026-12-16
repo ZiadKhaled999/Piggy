@@ -7,10 +7,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.theme.PiggyLedgerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -184,24 +188,104 @@ class OnboardingResponsivenessTest {
 
         // Page 13 (Gallup Insight)
         composeRule.onNodeWithTag("onboarding_gallup_continue_button").assertIsDisplayed().performClick()
-        composeRule.mainClock.advanceTimeBy(8000L)
+        composeRule.mainClock.advanceTimeBy(400L)
         composeRule.waitForIdle()
 
-        // Page 14 (Personalized Roadmap completed -> Next)
+        // Page 14 (Solutions Reviews Social Proof -> swipe 5 cards to complete water-drop finale)
+        composeRule.onNodeWithTag("onboarding_reviews_screen").assertIsDisplayed()
+        repeat(4) { idx ->
+            composeRule.onNodeWithTag("onboarding_review_card_$idx").performTouchInput {
+                swipeRight(startX = 40f, endX = 280f, durationMillis = 120L)
+            }
+            composeRule.mainClock.advanceTimeBy(400L)
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag("onboarding_review_card_4").performTouchInput {
+            swipeLeft(startX = 280f, endX = 40f, durationMillis = 120L)
+        }
+        composeRule.mainClock.advanceTimeBy(1600L)
+        composeRule.waitForIdle()
+
+        // Page 15 (Personalized Roadmap -> wait for completion -> Next)
+        composeRule.mainClock.advanceTimeBy(8000L)
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_next_button").assertIsDisplayed().performClick()
         composeRule.mainClock.advanceTimeBy(1200L)
         composeRule.waitForIdle()
 
-        // Page 15 (Supercharge x1 vs x7)
+        // Page 16 (Supercharge x1 vs x7)
         composeRule.onNodeWithText("x7").assertIsDisplayed()
         composeRule.onNodeWithText("x1").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_next_button").assertIsDisplayed().performClick()
         composeRule.mainClock.advanceTimeBy(400L)
         composeRule.waitForIdle()
 
-        // Page 16 (Ready to start -> Finish)
+        // Page 17 (Ready to start -> Finish)
         composeRule.onNodeWithTag("onboarding_next_button").assertIsDisplayed().performClick()
         assertTrue(completed)
+    }
+
+    @Test
+    fun solutionsReviewSlide_fiveSwipes_finishesOnlyAfterFinalWaterDropAnimation() {
+        var finishedCount = 0
+
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                SolutionsReviewSlide(
+                    onFinished = { finishedCount++ },
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("onboarding_reviews_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_reviews_pagination").assertIsDisplayed()
+        composeRule.onNodeWithText("Moobliy").assertIsDisplayed()
+
+        // Swipes 1-4 advance cards without triggering finale
+        repeat(4) { idx ->
+            composeRule.onNodeWithTag("onboarding_review_card_$idx").performTouchInput {
+                swipeRight(startX = 40f, endX = 280f, durationMillis = 120L)
+            }
+            composeRule.mainClock.advanceTimeBy(400L)
+            composeRule.waitForIdle()
+            assertEquals(0, finishedCount)
+        }
+
+        // 5th swipe starts edge impact + comeback bounce + water-drop ripple
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("onboarding_review_card_4").performTouchInput {
+            swipeRight(startX = 40f, endX = 280f, durationMillis = 120L)
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        // Mid-animation: water-drop active, not yet finished
+        composeRule.onNodeWithTag("onboarding_reviews_water_drop").assertExists()
+        assertFalse(finishedCount > 0)
+
+        composeRule.mainClock.advanceTimeBy(1100L)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(1, finishedCount)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w320dp-h580dp")
+    fun solutionsReviewSlide_arabicCompactDevice_rendersCleanly() {
+        val context = RuntimeEnvironment.getApplication()
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                SolutionsReviewSlide(
+                    onFinished = {},
+                    onBack = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_reviews_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_review_1_author)).assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_reviews_pagination").assertIsDisplayed()
     }
 
     @Test

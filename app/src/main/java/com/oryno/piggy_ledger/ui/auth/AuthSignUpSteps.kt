@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -87,6 +88,9 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.PinkPrimaryContainer
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -102,13 +106,19 @@ internal fun SignUpNameStep(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PiggyAnalytics.trackAuthStepViewed("signup", 1, "name")
+    }
+
     fun submitName() {
         focusManager.clearFocus()
         if (state.suName.isBlank()) {
             state.errorMessage = context.getString(R.string.auth_error_enter_name)
+            PiggyAnalytics.trackAuthError("signup", "name", "empty_name")
             return
         }
         state.errorMessage = null
+        PiggyAnalytics.trackAuthAction("signup", "name", "completed")
         onContinueToEmail()
     }
 
@@ -118,13 +128,17 @@ internal fun SignUpNameStep(
         title = stringResource(R.string.auth_signup_name_title),
         subtitle = stringResource(R.string.auth_signup_name_subtitle),
         primaryButtonText = stringResource(R.string.auth_btn_next),
-        onBackClick = onBack,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction("signup", "name", "back_clicked")
+            onBack()
+        },
         onPrimaryClick = { submitName() },
         primaryEnabled = state.suName.isNotBlank(),
         isLoading = state.isLoading,
         errorMessage = state.errorMessage,
         secondaryActionText = stringResource(R.string.auth_already_have_account),
         onSecondaryActionClick = {
+            PiggyAnalytics.trackAuthAction("signup", "name", "switch_to_signin")
             state.errorMessage = null
             onSwitchToSignIn()
         },
@@ -177,19 +191,26 @@ internal fun SignUpEmailStep(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PiggyAnalytics.trackAuthStepViewed("signup", 2, "email")
+    }
+
     fun submitEmail() {
         focusManager.clearFocus()
         val trimmed = state.suEmail.trim()
         if (trimmed.isEmpty()) {
             state.errorMessage = context.getString(R.string.auth_error_enter_email)
+            PiggyAnalytics.trackAuthError("signup", "email", "empty_email")
             return
         }
         if (!isValidEmailInput(trimmed)) {
             state.errorMessage = context.getString(R.string.auth_error_invalid_email_format)
+            PiggyAnalytics.trackAuthError("signup", "email", "invalid_email_format")
             return
         }
         state.suEmail = trimmed
         state.errorMessage = null
+        PiggyAnalytics.trackAuthAction("signup", "email", "completed")
         onContinueToPassword()
     }
 
@@ -199,7 +220,10 @@ internal fun SignUpEmailStep(
         title = stringResource(R.string.auth_signup_email_title),
         subtitle = stringResource(R.string.auth_signup_email_subtitle),
         primaryButtonText = stringResource(R.string.auth_btn_next),
-        onBackClick = onBack,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction("signup", "email", "back_clicked")
+            onBack()
+        },
         onPrimaryClick = { submitEmail() },
         primaryEnabled = isValidEmailInput(state.suEmail),
         isLoading = state.isLoading,
@@ -254,12 +278,23 @@ internal fun SignUpPasswordStep(
     val focusManager = LocalFocusManager.current
     var pwdVisible by remember { mutableStateOf(false) }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PiggyAnalytics.trackAuthStepViewed("signup", 3, "password")
+    }
+
     fun submitPasswordAndRegister() {
         focusManager.clearFocus()
         if (state.suName.isBlank() || state.suEmail.isBlank() || state.suPassword.isBlank()) {
             state.errorMessage = context.getString(R.string.auth_error_enter_password)
+            PiggyAnalytics.trackAuthError("signup", "password", "empty_password")
             return
         }
+        PiggyAnalytics.trackAuthAction(
+            "signup",
+            "password",
+            "submitted",
+            mapOf("password_strength_tier" to calculatePasswordStrength(state.suPassword))
+        )
         state.isCompletingProfile = true
         state.isLoading = true
         state.errorMessage = null
@@ -285,16 +320,19 @@ internal fun SignUpPasswordStep(
                             Clerk.auth.setActive(sid)
                         }
                         state.isLoading = false
+                        PiggyAnalytics.trackAuthAction("signup", "password", "instant_complete")
                         onNavigateToAvatarDirectly()
                     } else {
                         su.sendEmailCode()
                             .onSuccess {
                                 state.suOtp = ""
                                 state.isLoading = false
+                                PiggyAnalytics.trackAuthAction("signup", "password", "otp_sent")
                                 onNavigateToOtp()
                             }
                             .onFailure { err ->
                                 state.isLoading = false
+                                PiggyAnalytics.trackAuthError("signup", "password", "send_otp_failed")
                                 state.errorMessage = context.getString(
                                     R.string.auth_error_send_otp_failed,
                                     getClerkAuthErrorMessage(context, err)
@@ -303,10 +341,12 @@ internal fun SignUpPasswordStep(
                     }
                 }.onFailure { err ->
                     state.isLoading = false
+                    PiggyAnalytics.trackAuthError("signup", "password", "signup_rejected")
                     state.errorMessage = getClerkAuthErrorMessage(context, err)
                 }
             } catch (e: Exception) {
                 state.isLoading = false
+                PiggyAnalytics.trackError("auth_signup_password", e, errorCategory = "unexpected_error")
                 state.errorMessage = context.getString(R.string.auth_error_signup_failed, e.message ?: "")
             }
         }
@@ -318,14 +358,23 @@ internal fun SignUpPasswordStep(
         title = stringResource(R.string.auth_signup_password_title),
         subtitle = stringResource(R.string.auth_signup_password_subtitle),
         primaryButtonText = stringResource(R.string.auth_btn_next),
-        onBackClick = onBack,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction("signup", "password", "back_clicked")
+            onBack()
+        },
         onPrimaryClick = { submitPasswordAndRegister() },
         primaryEnabled = state.suPassword.isNotBlank(),
         isLoading = state.isLoading,
         errorMessage = state.errorMessage,
         primaryButtonTestTag = "auth_signup_password_next_button"
     ) {
-        AuthMinimalTextField(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
+        ) {
+            AuthMinimalTextField(
             value = state.suPassword,
             onValueChange = {
                 state.suPassword = it
@@ -362,6 +411,7 @@ internal fun SignUpPasswordStep(
             inputTestTag = "auth_signup_password_input",
             isError = state.errorMessage != null
         )
+        }
 
         AnimatedVisibility(visible = state.suPassword.isNotEmpty()) {
             val strength = calculatePasswordStrength(state.suPassword)
@@ -432,11 +482,16 @@ internal fun SignUpAvatarStep(
     var tempCameraCaptureUri by remember { mutableStateOf<Uri?>(null) }
     var avatarIconTrigger by remember { mutableIntStateOf(0) }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PiggyAnalytics.trackAuthStepViewed("signup", 5, "avatar")
+    }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             selectedRawUri = uri
+            PiggyAnalytics.trackAuthAction("signup", "avatar", "gallery_image_selected")
         }
     }
 
@@ -445,6 +500,7 @@ internal fun SignUpAvatarStep(
     ) { success ->
         if (success && tempCameraCaptureUri != null) {
             selectedRawUri = tempCameraCaptureUri
+            PiggyAnalytics.trackAuthAction("signup", "avatar", "camera_photo_captured")
         }
     }
 
@@ -491,6 +547,7 @@ internal fun SignUpAvatarStep(
 
                 Surface(
                     onClick = {
+                        PiggyAnalytics.trackAuthAction("signup", "avatar", "choose_gallery")
                         showPhotoSourceSheet = false
                         try {
                             photoPickerLauncher.launch(
@@ -547,6 +604,7 @@ internal fun SignUpAvatarStep(
 
                 Surface(
                     onClick = {
+                        PiggyAnalytics.trackAuthAction("signup", "avatar", "choose_camera")
                         showPhotoSourceSheet = false
                         try {
                             val tempFile = File(context.cacheDir, "camera_signup_${System.currentTimeMillis()}.jpg")
@@ -616,6 +674,7 @@ internal fun SignUpAvatarStep(
                 state.suAvatarUri = croppedUri
                 state.suAvatarScale = 1f
                 state.suAvatarOffset = Offset.Zero
+                PiggyAnalytics.trackAuthAction("signup", "avatar", "photo_cropped")
             }
         )
     }
@@ -626,8 +685,14 @@ internal fun SignUpAvatarStep(
         title = stringResource(R.string.auth_avatar_title),
         subtitle = stringResource(R.string.auth_avatar_subtitle),
         primaryButtonText = stringResource(R.string.auth_btn_next),
-        onBackClick = onBack,
-        onPrimaryClick = onContinueToPhone,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction("signup", "avatar", "back_clicked")
+            onBack()
+        },
+        onPrimaryClick = {
+            PiggyAnalytics.trackAuthAction("signup", "avatar", "next_clicked", mapOf("has_avatar" to (state.suAvatarUri != null)))
+            onContinueToPhone()
+        },
         primaryEnabled = true,
         isLoading = state.isLoading,
         errorMessage = state.errorMessage,
@@ -636,7 +701,11 @@ internal fun SignUpAvatarStep(
         onHeaderIconClick = { avatarIconTrigger++ },
         secondaryActionText = stringResource(R.string.auth_avatar_skip),
         onSecondaryActionClick = {
+            PiggyAnalytics.trackAuthAction("signup", "avatar", "skipped")
             state.suAvatarUri = null
+            state.suAvatarScale = 1f
+            state.suAvatarOffset = Offset.Zero
+            state.suAvatarViewportPx = 0
             onContinueToPhone()
         },
         primaryButtonTestTag = "auth_avatar_next_button",
@@ -651,6 +720,7 @@ internal fun SignUpAvatarStep(
             Box(
                 modifier = Modifier
                     .size(204.dp)
+                    .onSizeChanged { if (it.width > 0) state.suAvatarViewportPx = it.width }
                     .clip(CircleShape)
                     .background(Color(0xFFF8FAFC))
                     .border(2.5.dp, PinkPrimaryContainer, CircleShape)
@@ -746,15 +816,21 @@ internal fun SignUpPhoneStep(
     val focusManager = LocalFocusManager.current
     val isPhoneEnteredAndValid = state.suPhone.isNotBlank() && isValidOptionalPhone(state.suPhone)
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PiggyAnalytics.trackAuthStepViewed("signup", 6, "phone")
+    }
+
     fun submitPhone() {
         focusManager.clearFocus()
         val trimmed = state.suPhone.trim()
         if (trimmed.isEmpty() || !isValidOptionalPhone(trimmed)) {
             state.errorMessage = context.getString(R.string.auth_error_invalid_phone)
+            PiggyAnalytics.trackAuthError("signup", "phone", "invalid_phone")
             return
         }
         state.suPhone = trimmed
         state.errorMessage = null
+        PiggyAnalytics.trackAuthAction("signup", "phone", "completed")
         onContinueToBirthDate()
     }
 
@@ -764,13 +840,17 @@ internal fun SignUpPhoneStep(
         title = stringResource(R.string.auth_signup_phone_title),
         subtitle = stringResource(R.string.auth_signup_phone_subtitle),
         primaryButtonText = stringResource(R.string.auth_btn_next),
-        onBackClick = onBack,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction("signup", "phone", "back_clicked")
+            onBack()
+        },
         onPrimaryClick = { submitPhone() },
         primaryEnabled = isPhoneEnteredAndValid,
         isLoading = state.isLoading,
         errorMessage = state.errorMessage,
         secondaryActionText = stringResource(R.string.auth_avatar_skip),
         onSecondaryActionClick = {
+            PiggyAnalytics.trackAuthAction("signup", "phone", "skipped")
             focusManager.clearFocus()
             state.suPhone = ""
             state.errorMessage = null
@@ -779,35 +859,42 @@ internal fun SignUpPhoneStep(
         primaryButtonTestTag = "auth_signup_phone_next_button",
         secondaryButtonTestTag = "auth_signup_phone_skip_button"
     ) {
-        AuthMinimalTextField(
-            value = state.suPhone,
-            onValueChange = { next ->
-                state.suPhone = next
-                state.errorMessage = null
-            },
-            placeholder = stringResource(R.string.auth_phone_input_placeholder),
-            fontSize = 23.sp,
-            autoFocus = true,
-            showUnderline = false,
-            trailingContent = { playTrigger ->
-                UseAnimationsLottieIcon(
-                    assetFileName = "phone.json",
-                    tint = if (isPhoneEnteredAndValid) PinkPrimary else TextLight.copy(alpha = 0.5f),
-                    playTrigger = playTrigger,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Phone,
-                imeAction = ImeAction.Next
-            ),
-            keyboardActions = KeyboardActions(
-                onNext = { if (isPhoneEnteredAndValid) submitPhone() },
-                onDone = { if (isPhoneEnteredAndValid) submitPhone() }
-            ),
-            inputTestTag = "auth_phone_input",
-            isError = state.suPhone.isNotBlank() && !isValidOptionalPhone(state.suPhone)
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
+        ) {
+            AuthMinimalTextField(
+                value = state.suPhone,
+                onValueChange = { next ->
+                    state.suPhone = next
+                    state.errorMessage = null
+                },
+                placeholder = stringResource(R.string.auth_phone_input_placeholder),
+                fontSize = 23.sp,
+                autoFocus = true,
+                showUnderline = false,
+                trailingContent = { playTrigger ->
+                    UseAnimationsLottieIcon(
+                        assetFileName = "phone.json",
+                        tint = if (isPhoneEnteredAndValid) PinkPrimary else TextLight.copy(alpha = 0.5f),
+                        playTrigger = playTrigger,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Phone,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { if (isPhoneEnteredAndValid) submitPhone() },
+                    onDone = { if (isPhoneEnteredAndValid) submitPhone() }
+                ),
+                inputTestTag = "auth_phone_input",
+                isError = state.suPhone.isNotBlank() && !isValidOptionalPhone(state.suPhone)
+            )
+        }
     }
 }
 
@@ -821,14 +908,22 @@ internal fun SignUpBirthDateStep(
     var formattedBirthDisplay by remember { mutableStateOf("") }
     var wheelIconTrigger by remember { mutableIntStateOf(0) }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PiggyAnalytics.trackAuthStepViewed("signup", 7, "birthdate")
+    }
+
     AuthMultiStepScaffold(
         totalSteps = SIGN_UP_TOTAL_STEPS,
         currentStep = 7,
         title = stringResource(R.string.auth_signup_age_title),
         subtitle = stringResource(R.string.auth_signup_age_subtitle),
         primaryButtonText = stringResource(R.string.auth_avatar_finish),
-        onBackClick = onBack,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction("signup", "birthdate", "back_clicked")
+            onBack()
+        },
         onPrimaryClick = {
+            PiggyAnalytics.trackAuthAction("signup", "birthdate", "finished_with_birthdate")
             focusManager.clearFocus()
             onSubmitProfile(true)
         },
@@ -837,6 +932,7 @@ internal fun SignUpBirthDateStep(
         errorMessage = state.errorMessage,
         secondaryActionText = stringResource(R.string.auth_avatar_skip),
         onSecondaryActionClick = {
+            PiggyAnalytics.trackAuthAction("signup", "birthdate", "skipped")
             focusManager.clearFocus()
             onSubmitProfile(false)
         },

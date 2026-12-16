@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -47,6 +49,9 @@ import com.oryno.piggy_ledger.data.SubscriptionEntity
 import com.oryno.piggy_ledger.ui.subscription.SubResponsiveSpec
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.ui.theme.SlateBorder
+import com.oryno.piggy_ledger.ui.theme.SlateMutedBg
+import com.oryno.piggy_ledger.ui.theme.SlatePageBg
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import java.text.SimpleDateFormat
 import java.util.*
@@ -67,7 +72,9 @@ fun SubscriptionDetailScreen(
     onToggleAutoRenew: () -> Unit,
     onUpdateReminder: (enabled: Boolean, leadDays: Int, dailyRepeat: Boolean) -> Unit,
     onUpdateAccount: (String) -> Unit,
-    onPayNow: () -> Unit
+    onPayNow: () -> Unit,
+    isPrivacyMode: Boolean = false,
+    onTogglePrivacy: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -122,7 +129,7 @@ fun SubscriptionDetailScreen(
         val spec = remember(maxWidth) { SubResponsiveSpec(maxWidth) }
 
         Scaffold(
-            containerColor = Color(0xFFF8FAFC),
+            containerColor = SlatePageBg,
             topBar = {
                 TopAppBar(
                     title = {
@@ -145,7 +152,19 @@ fun SubscriptionDetailScreen(
                         }
                     },
                     actions = {
-                        // Three dots and Delete button removed as per request
+                        IconButton(
+                            onClick = onTogglePrivacy,
+                            modifier = Modifier.testTag("sub_detail_privacy_toggle_button")
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    id = if (isPrivacyMode) R.drawable.ic_eye_closed else R.drawable.ic_eye_open
+                                ),
+                                contentDescription = "Toggle Privacy Mode",
+                                tint = NavyDark,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
                 )
@@ -155,7 +174,7 @@ fun SubscriptionDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(Color(0xFFF8FAFC)),
+                    .background(SlatePageBg),
                 contentAlignment = Alignment.TopCenter
             ) {
                 LazyColumn(
@@ -174,7 +193,7 @@ fun SubscriptionDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(spec.dp(24f, min = 18f)),
                             color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            border = BorderStroke(1.dp, SlateBorder),
                             shadowElevation = 2.dp
                         ) {
                             Column(modifier = Modifier.padding(spec.cardPadding)) {
@@ -189,7 +208,7 @@ fun SubscriptionDetailScreen(
                                         modifier = Modifier
                                             .size(logoContainerSize)
                                             .clip(RoundedCornerShape(spec.dp(16f, min = 12f)))
-                                            .background(Color(0xFFF1F5F9)),
+                                            .background(SlateMutedBg),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (!subscription.logoUrl.isNullOrBlank()) {
@@ -287,7 +306,7 @@ fun SubscriptionDetailScreen(
                                     SummaryMetric(
                                         icon = Icons.Default.Wallet,
                                         label = stringResource(R.string.sub_total_spent),
-                                        value = "${String.format(Locale.getDefault(), "%,.2f", subscription.totalSpent)} ${subscription.currency}",
+                                        value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.totalSpent)} ${subscription.currency}",
                                         subValue = stringResource(R.string.sub_over_n_payments, subscription.totalPaidCount),
                                         spec = spec,
                                         modifier = Modifier.weight(1f)
@@ -295,7 +314,7 @@ fun SubscriptionDetailScreen(
                                     SummaryMetric(
                                         icon = Icons.Default.CalendarMonth,
                                         label = cycleLabel,
-                                        value = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
                                         spec = spec,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -373,7 +392,11 @@ fun SubscriptionDetailScreen(
                                     TimelineItem(
                                         date = formatter.format(Date(trialStarted)),
                                         title = if (subscription.hasFreeTrial) stringResource(R.string.sub_timeline_trial_started) else stringResource(R.string.sub_timeline_sub_started),
-                                        amount = if (subscription.hasFreeTrial) "$0.00 ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        amount = when {
+                                            isPrivacyMode -> "•••• ${subscription.currency}"
+                                            subscription.hasFreeTrial -> "$0.00 ${subscription.currency}"
+                                            else -> "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}"
+                                        },
                                         isCompleted = true,
                                         isFirst = true,
                                         showTodayMarker = if (subscription.hasFreeTrial) isDuringTrial else isDuringSub,
@@ -385,7 +408,7 @@ fun SubscriptionDetailScreen(
                                         TimelineItem(
                                             date = formatter.format(Date(subStarted)),
                                             title = stringResource(R.string.sub_timeline_trial_ended),
-                                            amount = "$0.00 ${subscription.currency}",
+                                            amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "$0.00 ${subscription.currency}",
                                             isCompleted = now >= subStarted,
                                             showTodayMarker = false,
                                             spec = spec
@@ -394,7 +417,7 @@ fun SubscriptionDetailScreen(
                                         TimelineItem(
                                             date = formatter.format(Date(subStarted)),
                                             title = stringResource(R.string.sub_timeline_sub_started),
-                                            amount = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                            amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
                                             isCompleted = now >= subStarted,
                                             showTodayMarker = isDuringSub,
                                             spec = spec
@@ -404,7 +427,7 @@ fun SubscriptionDetailScreen(
                                     TimelineItem(
                                         date = formatter.format(Date(renewalDate)),
                                         title = stringResource(R.string.sub_timeline_renewal),
-                                        amount = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
                                         isCompleted = isPast,
                                         isLast = true,
                                         showTodayMarker = isApproachingRenewal,
@@ -753,7 +776,7 @@ fun SubscriptionDetailScreen(
                                         Text(
                                             text = stringResource(
                                                 R.string.sub_wallet_balance,
-                                                "${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}"
+                                                if (isPrivacyMode) "•••• ${acc.currency}" else "${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}"
                                             ),
                                             fontSize = spec.sp(12f, min = 10f),
                                             color = TextLight,

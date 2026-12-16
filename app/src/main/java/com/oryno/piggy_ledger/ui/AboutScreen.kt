@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,7 @@ import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.UpdateAvailability
 import com.oryno.piggy_ledger.BuildConfig
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -138,9 +140,13 @@ fun AboutScreen(
     }
 
     if (showOpenSourceLicenses) {
+        LaunchedEffect(Unit) {
+            PiggyAnalytics.trackScreen("open_source_licenses")
+        }
         OpenSourceLicensesScreen(
             onBack = { showOpenSourceLicenses = false },
             onOpenUrl = { name, url ->
+                PiggyAnalytics.trackEvent("open_source_license_opened", mapOf("library" to name))
                 webTarget = AboutWebTarget(title = name, url = url)
             }
         )
@@ -168,56 +174,21 @@ fun AboutScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .padding(horizontal = responsive.horizontalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar with circular Back button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = if (isTinyWidth) 12.dp else 16.dp,
-                        vertical = if (isVeryCompactHeight) 6.dp else 10.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = onBack,
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("about_back_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_icon),
-                            tint = Color(0xFF0F172A),
-                            modifier = Modifier.size(if (isTinyWidth) 20.dp else 22.dp)
-                        )
+            Spacer(
+                modifier = Modifier.height(
+                    when {
+                        isVeryCompactHeight -> 52.dp
+                        isCompactHeight -> 58.dp
+                        else -> 68.dp
                     }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = responsive.horizontalPadding),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(
-                    modifier = Modifier.height(
-                        when {
-                            isVeryCompactHeight -> 2.dp
-                            isCompactHeight -> 6.dp
-                            else -> 16.dp
-                        }
-                    )
                 )
+            )
 
                 // 1. Centered App Icon Hero
                 val logoSize = when {
@@ -294,17 +265,26 @@ fun AboutScreen(
                     onClick = {
                         if (isCheckingUpdates) return@Button
                         isCheckingUpdates = true
+                        PiggyAnalytics.trackEvent("about_check_updates_clicked")
                         checkPlayStoreUpdateStatus(
                             context = context,
                             scope = scope,
                             onUpdateAvailable = {
                                 isCheckingUpdates = false
                                 updateAvailableDetected = true
+                                PiggyAnalytics.trackEvent(
+                                    "about_update_status",
+                                    mapOf("status" to "update_available")
+                                )
                                 openPlayStoreAppPage(context)
                             },
                             onUpToDate = {
                                 isCheckingUpdates = false
                                 updateAvailableDetected = false
+                                PiggyAnalytics.trackEvent(
+                                    "about_update_status",
+                                    mapOf("status" to "up_to_date")
+                                )
                                 showUpToDateSheet = true
                             }
                         )
@@ -384,6 +364,7 @@ fun AboutScreen(
                             responsive = responsive,
                             testTag = "about_icons8_row",
                             onClick = {
+                                PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "icons8"))
                                 webTarget = AboutWebTarget(
                                     title = icons8Title,
                                     url = "https://icons8.com"
@@ -403,6 +384,7 @@ fun AboutScreen(
                             responsive = responsive,
                             testTag = "about_website_row",
                             onClick = {
+                                PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "website"))
                                 webTarget = AboutWebTarget(
                                     title = websiteTitle,
                                     url = "https://piggyapp.top"
@@ -434,6 +416,7 @@ fun AboutScreen(
                             responsive = responsive,
                             testTag = "about_privacy_policy_row",
                             onClick = {
+                                PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "privacy_policy"))
                                 webTarget = AboutWebTarget(
                                     title = privacyTitle,
                                     url = "https://piggyapp.top/privacy"
@@ -453,6 +436,7 @@ fun AboutScreen(
                             responsive = responsive,
                             testTag = "about_terms_row",
                             onClick = {
+                                PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "terms_of_service"))
                                 webTarget = AboutWebTarget(
                                     title = termsTitle,
                                     url = "https://piggyapp.top/terms"
@@ -471,7 +455,10 @@ fun AboutScreen(
                             isCompact = isCompactWidth,
                             responsive = responsive,
                             testTag = "about_open_source_licenses_row",
-                            onClick = { showOpenSourceLicenses = true }
+                            onClick = {
+                                PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "open_source_licenses"))
+                                showOpenSourceLicenses = true
+                            }
                         )
                     }
                 }
@@ -486,11 +473,35 @@ fun AboutScreen(
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(
-                        start = 8.dp,
-                        end = 8.dp,
-                        bottom = if (isCompactHeight) 14.dp else 20.dp
-                    )
+                modifier = Modifier.padding(
+                    start = 8.dp,
+                    end = 8.dp,
+                    bottom = if (isCompactHeight) 14.dp else 20.dp
+                )
+            )
+        }
+
+        Surface(
+            onClick = onBack,
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.80f),
+            border = BorderStroke(1.dp, Color(0xFFF3D5E5)),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(
+                    start = if (isTinyWidth) 12.dp else 16.dp,
+                    top = if (isVeryCompactHeight) 6.dp else 10.dp
+                )
+                .size(48.dp)
+                .testTag("about_back_button")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.back_icon),
+                    tint = Color(0xFF0F172A),
+                    modifier = Modifier.size(if (isTinyWidth) 20.dp else 22.dp)
                 )
             }
         }

@@ -65,6 +65,9 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.PinkPrimaryContainer
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -79,13 +82,19 @@ internal fun SignInEmailStep(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
+    LaunchedEffect(Unit) {
+        PiggyAnalytics.trackAuthStepViewed(flow = "signin", stepIndex = 1, stepName = "email")
+    }
+
     fun submitSignInEmail() {
         focusManager.clearFocus()
         val trimmedEmail = state.siEmail.trim()
         if (trimmedEmail.isBlank()) {
             state.errorMessage = context.getString(R.string.auth_error_enter_email)
+            PiggyAnalytics.trackAuthError("signin", "email", "empty_email")
             return
         }
+        PiggyAnalytics.trackAuthAction("signin", "email", "submitted")
         state.isLoading = true
         state.isCompletingProfile = false
         state.errorMessage = null
@@ -99,9 +108,11 @@ internal fun SignInEmailStep(
                     state.activeSignUp = null
                     val sid = res.createdSessionId
                     if (!sid.isNullOrBlank()) {
+                        PiggyAnalytics.trackAuthAction("signin", "email", "instant_session")
                         Clerk.auth.setActive(sid).onFailure { setActiveErr ->
                             state.isLoading = false
                             state.errorMessage = getClerkAuthErrorMessage(context, setActiveErr)
+                            PiggyAnalytics.trackAuthError("signin", "email", "set_active_failed")
                         }
                     } else {
                         res.sendCode {
@@ -110,9 +121,11 @@ internal fun SignInEmailStep(
                             state.activeSignIn = preparedSi
                             state.suOtp = ""
                             state.isLoading = false
+                            PiggyAnalytics.trackAuthAction("signin", "email", "otp_sent")
                             onNavigateToOtp()
                         }.onFailure { sendErr ->
                             state.isLoading = false
+                            PiggyAnalytics.trackAuthError("signin", "email", "send_otp_failed")
                             state.errorMessage = context.getString(
                                 R.string.auth_error_send_otp_failed,
                                 getClerkAuthErrorMessage(context, sendErr)
@@ -125,13 +138,16 @@ internal fun SignInEmailStep(
                     if (errMessage.contains("identifier is invalid", ignoreCase = true) ||
                         errMessage.contains("not found", ignoreCase = true)
                     ) {
+                        PiggyAnalytics.trackAuthError("signin", "email", "account_not_found")
                         state.errorMessage = context.getString(R.string.auth_account_not_found)
                     } else {
+                        PiggyAnalytics.trackAuthError("signin", "email", "signin_failed")
                         state.errorMessage = context.getString(R.string.auth_error_signin_failed, errMessage)
                     }
                 }
             } catch (e: Exception) {
                 state.isLoading = false
+                PiggyAnalytics.trackError("auth_signin_email", e, errorCategory = "unexpected_error")
                 state.errorMessage = context.getString(R.string.auth_error_signin_failed, e.message ?: "")
             }
         }
@@ -143,13 +159,17 @@ internal fun SignInEmailStep(
         title = stringResource(R.string.auth_signin_title),
         subtitle = stringResource(R.string.auth_signin_subtitle),
         primaryButtonText = stringResource(R.string.auth_signin_send_code),
-        onBackClick = onBack,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction("signin", "email", "back_clicked")
+            onBack()
+        },
         onPrimaryClick = { submitSignInEmail() },
         primaryEnabled = state.siEmail.isNotBlank(),
         isLoading = state.isLoading,
         errorMessage = state.errorMessage,
         secondaryActionText = stringResource(R.string.auth_dont_have_account),
         onSecondaryActionClick = {
+            PiggyAnalytics.trackAuthAction("signin", "email", "switch_to_signup")
             state.errorMessage = null
             onSwitchToSignUp()
         },
@@ -207,6 +227,10 @@ internal fun AuthOtpVerificationStep(
     var otpIconTrigger by remember { mutableIntStateOf(0) }
     val otpInteractionSource = remember { MutableInteractionSource() }
 
+    val flowName = if (isSignUpMode) "signup" else "signin"
+    LaunchedEffect(isSignUpMode) {
+        PiggyAnalytics.trackAuthStepViewed(flow = flowName, stepIndex = currentStep, stepName = "otp")
+    }
     LaunchedEffect(Unit) {
         while (resendTimer > 0) {
             delay(1000)
@@ -227,8 +251,10 @@ internal fun AuthOtpVerificationStep(
         focusManager.clearFocus()
         if (state.suOtp.length < 6) {
             state.errorMessage = context.getString(R.string.auth_otp_error_length)
+            PiggyAnalytics.trackAuthError(flowName, "otp", "otp_too_short")
             return
         }
+        PiggyAnalytics.trackAuthAction(flowName, "otp", "submitted")
         state.isLoading = true
         state.errorMessage = null
         scope.launch {
@@ -242,10 +268,12 @@ internal fun AuthOtpVerificationStep(
                                 Clerk.auth.setActive(sid)
                             }
                         }
+                        PiggyAnalytics.trackAuthAction("signup", "otp", "verified")
                         state.isLoading = false
                         onSignUpVerified()
                     }?.onFailure { err ->
                         state.isLoading = false
+                        PiggyAnalytics.trackAuthError("signup", "otp", "invalid_or_expired_otp")
                         state.errorMessage = context.getString(
                             R.string.auth_otp_error_invalid,
                             getClerkAuthErrorMessage(context, err)
@@ -257,16 +285,20 @@ internal fun AuthOtpVerificationStep(
                         state.activeSignIn = si
                         val sid = si.createdSessionId
                         if (!sid.isNullOrBlank()) {
+                            PiggyAnalytics.trackAuthAction("signin", "otp", "verified")
                             Clerk.auth.setActive(sid).onFailure { setActiveErr ->
                                 state.isLoading = false
+                                PiggyAnalytics.trackAuthError("signin", "otp", "set_active_failed")
                                 state.errorMessage = getClerkAuthErrorMessage(context, setActiveErr)
                             }
                         } else {
                             state.isLoading = false
+                            PiggyAnalytics.trackAuthError("signin", "otp", "signin_incomplete")
                             state.errorMessage = context.getString(R.string.auth_error_signin_incomplete)
                         }
                     }?.onFailure { err ->
                         state.isLoading = false
+                        PiggyAnalytics.trackAuthError("signin", "otp", "invalid_or_expired_otp")
                         state.errorMessage = context.getString(
                             R.string.auth_otp_error_invalid,
                             getClerkAuthErrorMessage(context, err)
@@ -274,6 +306,7 @@ internal fun AuthOtpVerificationStep(
                     }
             } else {
                 state.isLoading = false
+                PiggyAnalytics.trackAuthError(flowName, "otp", "missing_active_auth_object")
                 state.errorMessage = context.getString(R.string.auth_error_generic)
             }
         }
@@ -287,7 +320,10 @@ internal fun AuthOtpVerificationStep(
         primaryButtonText = stringResource(
             if (isSignUpMode) R.string.auth_btn_next else R.string.auth_signin_submit
         ),
-        onBackClick = onBack,
+        onBackClick = {
+            PiggyAnalytics.trackAuthAction(flowName, "otp", "back_clicked")
+            onBack()
+        },
         onPrimaryClick = { submitOtp() },
         primaryEnabled = state.suOtp.length == 6,
         isLoading = state.isLoading,
@@ -320,6 +356,8 @@ internal fun AuthOtpVerificationStep(
             cursorBrush = SolidColor(PinkPrimary),
             modifier = Modifier
                 .fillMaxWidth()
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
                 .testTag("auth_otp_input"),
             decorationBox = {
                 Row(
@@ -378,6 +416,7 @@ internal fun AuthOtpVerificationStep(
             Surface(
                 onClick = {
                     if (resendTimer == 0 && !state.isLoading) {
+                        PiggyAnalytics.trackAuthAction(flowName, "otp", "resend_clicked")
                         state.isLoading = true
                         scope.launch {
                             if (isSignUpMode && state.activeSignUp != null) {
@@ -386,8 +425,10 @@ internal fun AuthOtpVerificationStep(
                                         state.isLoading = false
                                         resendTimer = 30
                                         state.errorMessage = null
+                                        PiggyAnalytics.trackAuthAction("signup", "otp", "resend_success")
                                     }?.onFailure {
                                         state.isLoading = false
+                                        PiggyAnalytics.trackAuthError("signup", "otp", "resend_failed")
                                         state.errorMessage = context.getString(
                                             R.string.auth_otp_error_resend,
                                             getClerkAuthErrorMessage(context, it)
@@ -403,8 +444,10 @@ internal fun AuthOtpVerificationStep(
                                     state.isLoading = false
                                     resendTimer = 30
                                     state.errorMessage = null
+                                    PiggyAnalytics.trackAuthAction("signin", "otp", "resend_success")
                                 }?.onFailure {
                                     state.isLoading = false
+                                    PiggyAnalytics.trackAuthError("signin", "otp", "resend_failed")
                                     state.errorMessage = context.getString(
                                         R.string.auth_otp_error_resend,
                                         getClerkAuthErrorMessage(context, it)
@@ -462,7 +505,10 @@ internal fun AuthOtpVerificationStep(
             }
 
             Surface(
-                onClick = { openEmailClientApp(context) },
+                onClick = {
+                    PiggyAnalytics.trackAuthAction(flowName, "otp", "open_email_app_clicked")
+                    openEmailClientApp(context)
+                },
                 shape = RoundedCornerShape(100.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),

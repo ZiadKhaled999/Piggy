@@ -53,6 +53,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import com.oryno.piggy_ledger.ai.NativeTtsManager
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -234,6 +236,10 @@ fun AiChatScreen(
             val results = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             val recognizedText = results?.get(0)
             if (!recognizedText.isNullOrBlank()) {
+                PiggyAnalytics.trackAiChatAction(
+                    "voice_input_recognized",
+                    mapOf("char_count" to recognizedText.length, "language" to speechLang)
+                )
                 inputText = (inputText + " " + recognizedText).trim()
             }
         }
@@ -244,6 +250,12 @@ fun AiChatScreen(
     }
     
     val animatedMessageIds = remember { mutableStateListOf<String>() }
+
+    LaunchedEffect(showHistoryScreen) {
+        if (showHistoryScreen) {
+            PiggyAnalytics.trackScreen("ai_chat_history")
+        }
+    }
 
     LaunchedEffect(showPaywallPrompt) {
         if (showPaywallPrompt) {
@@ -351,7 +363,13 @@ fun AiChatScreen(
                                 color = if (aiMessagesCount >= 3) Color(0xFFFEE2E2) else Color.White.copy(alpha = 0.76f),
                                 shape = RoundedCornerShape(16.dp),
                                 border = BorderStroke(1.dp, if (aiMessagesCount >= 3) Color(0xFFFCA5A5) else AiTopPinkBorder),
-                                modifier = Modifier.clickable { onNavigateToPaywall() }
+                                modifier = Modifier.clickable {
+                                    PiggyAnalytics.trackAiChatAction(
+                                        "upgrade_badge_clicked",
+                                        mapOf("messages_count" to aiMessagesCount, "limit_reached" to isLimitReached)
+                                    )
+                                    onNavigateToPaywall()
+                                }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -370,7 +388,10 @@ fun AiChatScreen(
                     navigationIcon = {
                         Box(modifier = Modifier.padding(start = 12.dp)) {
                             Surface(
-                                onClick = { showHistoryScreen = true },
+                                onClick = {
+                                    PiggyAnalytics.trackAiChatAction("history_menu_opened")
+                                    showHistoryScreen = true
+                                },
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.78f),
                                 border = BorderStroke(1.dp, AiTopPinkBorder),
@@ -433,7 +454,10 @@ fun AiChatScreen(
                                     }
 
                                     IconButton(
-                                        onClick = { showOverflowMenu = true },
+                                        onClick = {
+                                            PiggyAnalytics.trackAiChatAction("overflow_menu_opened")
+                                            showOverflowMenu = true
+                                        },
                                         modifier = Modifier
                                             .size(40.dp)
                                             .testTag("ai_more_options_button")
@@ -517,7 +541,13 @@ fun AiChatScreen(
                                             }
                                         }
                                     },
-                                    onTtsClick = { msgId, speechText -> ttsManager.speak(msgId, speechText) },
+                                    onTtsClick = { msgId, speechText ->
+                                        PiggyAnalytics.trackAiChatAction(
+                                            "tts_toggled",
+                                            mapOf("starting" to (speakingMessageId != msgId))
+                                        )
+                                        ttsManager.speak(msgId, speechText)
+                                    },
                                     isSpeaking = speakingMessageId == message.id,
                                     onNavigateToPaywall = onNavigateToPaywall
                                 )
@@ -560,6 +590,7 @@ fun AiChatScreen(
                         ) {
                             Surface(
                                 onClick = {
+                                    PiggyAnalytics.trackAiChatAction("scroll_to_bottom_clicked")
                                     coroutineScope.launch {
                                         val total = chatHistory.size + if (isActiveLiveTurn || isLoading) 1 else 0
                                         if (total > 0) {
@@ -597,7 +628,13 @@ fun AiChatScreen(
                 ) {
                     if (isLimitReached) {
                         Surface(
-                            onClick = onNavigateToPaywall,
+                            onClick = {
+                                PiggyAnalytics.trackAiChatAction(
+                                    "upgrade_banner_clicked",
+                                    mapOf("messages_count" to aiMessagesCount)
+                                )
+                                onNavigateToPaywall()
+                            },
                             shape = RoundedCornerShape(36.dp),
                             shadowElevation = 4.dp,
                             modifier = Modifier
@@ -656,6 +693,10 @@ fun AiChatScreen(
                             // Standalone Left Translucent Circular Mic Button
                             Surface(
                                 onClick = {
+                                    PiggyAnalytics.trackAiChatAction(
+                                        "voice_input_started",
+                                        mapOf("language" to speechLang)
+                                    )
                                     try {
                                         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -664,6 +705,11 @@ fun AiChatScreen(
                                         }
                                         speechRecognizerLauncher.launch(intent)
                                     } catch (e: Exception) {
+                                        PiggyAnalytics.trackError(
+                                            area = "ai_chat",
+                                            throwable = e,
+                                            errorCategory = "voice_input"
+                                        )
                                         Toast.makeText(context, context.getString(R.string.speech_not_supported), Toast.LENGTH_SHORT).show()
                                     }
                                 },
@@ -739,6 +785,7 @@ fun AiChatScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(focusRequester)
+                                                .piggyReplayMask()
                                                 .testTag("ai_prompt_input")
                                         )
                                     }
@@ -862,6 +909,7 @@ fun AiChatScreen(
                         )
                     },
                     onClick = {
+                        PiggyAnalytics.trackAiChatAction("overflow_open_history")
                         showOverflowMenu = false
                         showHistoryScreen = true
                     },
@@ -882,7 +930,12 @@ fun AiChatScreen(
                         )
                     },
                     onClick = {
-                        speechLang = if (speechLang == "ar-EG") "en-US" else "ar-EG"
+                        val nextLang = if (speechLang == "ar-EG") "en-US" else "ar-EG"
+                        speechLang = nextLang
+                        PiggyAnalytics.trackAiChatAction(
+                            "overflow_toggle_voice_lang",
+                            mapOf("language" to nextLang)
+                        )
                         showOverflowMenu = false
                     },
                     testTag = "ai_overflow_action_voice_lang"
@@ -2210,7 +2263,14 @@ fun ToolCallActivityCard(
                     .fillMaxWidth()
                     .let {
                         if (steps.isNotEmpty()) {
-                            it.clickable { expanded = !expanded }
+                            it.clickable {
+                                val nextExpanded = !expanded
+                                expanded = nextExpanded
+                                PiggyAnalytics.trackAiChatAction(
+                                    "tool_card_toggled",
+                                    mapOf("expanded" to nextExpanded, "step_count" to steps.size)
+                                )
+                            }
                         } else {
                             it
                         }
@@ -2624,7 +2684,13 @@ fun EmptyChatState(
                             val subTxt = stringResource(item.subtitleRes)
                             val queryTxt = stringResource(item.queryRes)
                             Surface(
-                                onClick = { onSuggestionClick(queryTxt) },
+                                onClick = {
+                                    PiggyAnalytics.trackAiChatAction(
+                                        "what_if_preset_clicked",
+                                        mapOf("preset_index" to idx)
+                                    )
+                                    onSuggestionClick(queryTxt)
+                                },
                                 shape = RoundedCornerShape(18.dp),
                                 color = Color.Transparent,
                                 border = BorderStroke(1.dp, Color(0xFFFBCFE8)),
@@ -2704,10 +2770,15 @@ fun InfinitePillRow(
         items(
             count = Int.MAX_VALUE,
             itemContent = { index ->
-                val pill = pills[index % pills.size]
+                val pillIndex = index % pills.size
+                val pill = pills[pillIndex]
                 val labelText = stringResource(pill.label)
                 val queryText = stringResource(pill.query)
                 CategoryPill(icon = pill.icon, label = labelText) {
+                    PiggyAnalytics.trackAiChatAction(
+                        "suggestion_pill_clicked",
+                        mapOf("pill_index" to pillIndex, "initial_offset" to initialOffset)
+                    )
                     onSuggestionClick(queryText)
                 }
             }
@@ -2842,6 +2913,7 @@ fun ChatMessageItem(
         ) {
             IconButton(
                 onClick = {
+                    PiggyAnalytics.trackAiChatAction("copy_question")
                     clipboardManager.setText(AnnotatedString(message.content))
                     Toast.makeText(context, context.getString(R.string.question_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                 },
@@ -2869,7 +2941,9 @@ fun ChatMessageItem(
                     color = AiUserBubbleColor,
                     border = BorderStroke(1.dp, Color(0xFFEAE7E1)),
                     shadowElevation = 0.5.dp,
-                    modifier = Modifier.widthIn(max = 300.dp)
+                    modifier = Modifier
+                        .widthIn(max = 300.dp)
+                        .piggyReplayMask()
                 ) {
                     Text(
                         text = message.content,
@@ -2989,7 +3063,7 @@ fun ChatMessageItem(
                         Modifier
                     }
                 ) {
-                    Column {
+                    Column(modifier = Modifier.piggyReplayMask()) {
                         if (displayedText.isNotBlank()) {
                             FormattedMarkdownText(displayedText)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -3017,6 +3091,10 @@ fun ChatMessageItem(
                                     Surface(
                                         onClick = {
                                             val targetExpanded = allCollapsed
+                                            PiggyAnalytics.trackAiChatAction(
+                                                "blocks_toggle_all",
+                                                mapOf("expanded" to targetExpanded, "block_count" to collapsibleIndices.size)
+                                            )
                                             collapsibleIndices.forEach { idx ->
                                                 blockExpandedMap[idx] = targetExpanded
                                             }
@@ -3072,7 +3150,14 @@ fun ChatMessageItem(
                                         icon = meta.icon,
                                         accentColor = meta.accentColor,
                                         expanded = isExpanded,
-                                        onToggle = { blockExpandedMap[index] = !isExpanded },
+                                        onToggle = {
+                                            val nextExpanded = !isExpanded
+                                            PiggyAnalytics.trackAiChatAction(
+                                                "block_card_toggled",
+                                                mapOf("block_type" to meta.key, "expanded" to nextExpanded)
+                                            )
+                                            blockExpandedMap[index] = nextExpanded
+                                        },
                                         testTagKey = "${message.id}_block_${meta.key}"
                                     ) {
                                         when (block) {
@@ -3120,6 +3205,7 @@ fun ChatMessageItem(
                 ) {
                     IconButton(
                         onClick = {
+                            PiggyAnalytics.trackAiChatAction("copy_response")
                             val textToCopy = mainAnswerText.ifBlank { message.content }
                             clipboardManager.setText(AnnotatedString(textToCopy))
                             isCopied = true
@@ -3160,7 +3246,10 @@ fun ChatMessageItem(
                                     is NextStep.Resource -> stringResource(step.resId)
                                 }
                                 Surface(
-                                    onClick = { onCtaClick(stepText) },
+                                    onClick = {
+                                        PiggyAnalytics.trackAiChatAction("next_step_clicked")
+                                        onCtaClick(stepText)
+                                    },
                                     shape = RoundedCornerShape(14.dp),
                                     color = Color(0xFFF3F1EC),
                                     border = BorderStroke(1.dp, Color(0xFFE6E2DC)),

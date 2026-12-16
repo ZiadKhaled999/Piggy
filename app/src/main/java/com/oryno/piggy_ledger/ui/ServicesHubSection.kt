@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
@@ -120,7 +121,10 @@ fun ServicesHubSection(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { onNavigateToSeeAll() }
+                    .clickable {
+                        PiggyAnalytics.trackDashboardAction("services_see_all_clicked")
+                        onNavigateToSeeAll()
+                    }
                     .padding(vertical = 4.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -152,6 +156,10 @@ fun ServicesHubSection(
             val actualIndex = if (services.isNotEmpty()) (page % services.size + services.size) % services.size else 0
             val item = services[actualIndex]
             val onCardClick = {
+                PiggyAnalytics.trackDashboardAction(
+                    "service_card_clicked",
+                    mapOf("service_id" to item.id)
+                )
                 when (item.id) {
                     "subscriptions" -> onNavigateToSubscriptions()
                     "wealth" -> onNavigateToWealth()

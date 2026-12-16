@@ -93,7 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.oryno.piggy_ledger.R
-import com.posthog.PostHog
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -457,24 +457,29 @@ fun RateAppView(
                     onClick = {
                         if (isMegaAnimating) return@Button
                         val selected = RATING_STEPS[currentStep]
-                        try {
-                            PostHog.capture(
-                                "user_rated_app",
-                                properties = mapOf(
-                                    "stars" to selected.stars,
-                                    "step_index" to currentStep,
-                                    "is_mega_star" to selected.isMegaStar
-                                )
+                        PiggyAnalytics.trackEvent(
+                            "user_rated_app",
+                            mapOf(
+                                "stars" to selected.stars,
+                                "step_index" to currentStep,
+                                "is_mega_star" to selected.isMegaStar
                             )
-                        } catch (_: Throwable) {
-                        }
+                        )
 
                         when {
                             selected.stars <= 3 -> {
+                                PiggyAnalytics.trackEvent(
+                                    "rate_app_routed",
+                                    mapOf("destination" to "feedback", "stars" to selected.stars)
+                                )
                                 // 1 to 3 stars -> Feedback screen
                                 onNavigateToFeedback()
                             }
                             selected.isMegaStar -> {
+                                PiggyAnalytics.trackEvent(
+                                    "rate_app_routed",
+                                    mapOf("destination" to "play_store_mega", "stars" to selected.stars)
+                                )
                                 // Step 6 ("Bingo! Very pleasant"): Mega finale spin + green curtain -> Play Store
                                 isMegaAnimating = true
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -513,6 +518,10 @@ fun RateAppView(
                                 }
                             }
                             else -> {
+                                PiggyAnalytics.trackEvent(
+                                    "rate_app_routed",
+                                    mapOf("destination" to "play_store", "stars" to selected.stars)
+                                )
                                 // 4 or 5 stars -> Play Store
                                 ToastUtil.show(
                                     context,

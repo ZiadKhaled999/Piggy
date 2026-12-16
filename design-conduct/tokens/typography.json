@@ -1,0 +1,72 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "system": "PiggyUI",
+    "provenanceNote": "Theme override in ui/theme/Type.kt:10-36 sets bodyLarge only [code]; remaining 14 M3 roles use defaults; inline fontSize/fontFamily counts from extract_tokens.py [code].",
+    "responsiveTextFormula": "responsiveTextSize = (baseSp * widthScale * lengthScale).coerceIn(minSp, maxSp) at ui/Responsive.kt:68-84 [code]."
+  },
+  "fontFamily": {
+    "defaultSans": {
+      "$type": "fontFamily",
+      "$value": "system-ui, Roboto",
+      "$description": "Default Compose FontFamily.Default / FontFamily.SansSerif across main UI [code].",
+      "definedAt": "app/src/main/java/com/oryno/piggy_ledger/ui/theme/Type.kt:14",
+      "count": 7
+    },
+    "plusJakartaSans": {
+      "$type": "fontFamily",
+      "$value": "Plus Jakarta Sans",
+      "$description": "Local TTF asset app/src/main/res/font/plus_jakarta_sans.ttf [code]; used ONLY in MyGoalsScreen.kt:63 & HabitHiveCanvas.kt:68 [code].",
+      "count": 2,
+      "topFiles": ["ui/MyGoalsScreen.kt", "ui/goals/HabitHiveCanvas.kt"]
+    },
+    "aiEditorialSerif": {
+      "$type": "fontFamily",
+      "$value": "serif",
+      "$description": "Scoped strictly to AiChatScreen editorial assistant surface [code].",
+      "count": 30,
+      "topFiles": ["ui/AiChatScreen.kt"]
+    },
+    "codeAndTimeMonospace": {
+      "$type": "fontFamily",
+      "$value": "monospace",
+      "$description": "Tabular timestamps / TTS timer & license notices [code].",
+      "count": 3,
+      "topFiles": ["ui/LiveActionTtsPlayerBar.kt", "ui/AboutLicensesAndWebView.kt", "ui/AiChatScreen.kt"]
+    }
+  },
+  "fontWeight": {
+    "bold": { "$type": "fontWeight", "$value": 700, "$description": "Primary headings, labels, CTAs [code].", "count": 653 },
+    "semiBold": { "$type": "fontWeight", "$value": 600, "$description": "Section headers, row titles [code].", "count": 195 },
+    "medium": { "$type": "fontWeight", "$value": 500, "$description": "Secondary body, drawer items [code].", "count": 190 },
+    "extraBold": { "$type": "fontWeight", "$value": 800, "$description": "Hero balances, splash/lock titles [code].", "count": 111 },
+    "black": { "$type": "fontWeight", "$value": 900, "$description": "Display badges, streak numbers, keypad digits [code].", "count": 76 },
+    "normal": { "$type": "fontWeight", "$value": 400, "$description": "Body copy, M3 bodyLarge default [code].", "count": 29 }
+  },
+  "fontSize": {
+    "microCaption": { "$type": "dimension", "$value": "11sp", "$description": "Chart axis, pill badges, meta hints [code].", "count": 104, "topFiles": ["ui/AiChatScreen.kt", "ui/DashboardScreen.kt", "ui/chat/AiAnalyticsAndStreakBlocks.kt"] },
+    "denseHalfMicro": { "$type": "dimension", "$value": "11.5sp", "$description": "Compact card sub-labels (drift half-step) [code].", "count": 43, "topFiles": ["ui/chat/AiRichVisualBlocks.kt", "ui/AiChatScreen.kt", "ui/InstalledAppPicker.kt"] },
+    "caption": { "$type": "dimension", "$value": "12sp", "$description": "Most frequent font size: subtitles, helper text, chips [code].", "count": 149, "topFiles": ["ui/SettingsScreen.kt", "ui/AddAccountScreen.kt", "ui/AiChatScreen.kt"] },
+    "bodyCompact": { "$type": "dimension", "$value": "13sp", "$description": "Compact row labels, dialog descriptions [code].", "count": 116, "topFiles": ["ui/AiChatScreen.kt", "ui/SettingsScreen.kt", "ui/AddAccountScreen.kt"] },
+    "body": { "$type": "dimension", "$value": "14sp", "$description": "Standard form input, list description, secondary button [code].", "count": 126, "topFiles": ["ui/EditAccountScreen.kt", "ui/AddLoanBottomSheet.kt", "ui/AddTransactionScreen.kt"] },
+    "bodyProminent": { "$type": "dimension", "$value": "15sp", "$description": "Drawer items, primary interactive row labels [code].", "count": 106, "topFiles": ["ui/AiChatScreen.kt", "ui/AddLoanBottomSheet.kt", "ui/SignOutBottomSheet.kt"] },
+    "bodyLargeM3": { "$type": "dimension", "$value": "16sp", "$description": "Primary bodyLarge role in Type.kt:16 & primary CTA label [code].", "count": 87, "topFiles": ["ui/EditAccountScreen.kt", "ui/AddTransactionScreen.kt", "ui/AccountsScreen.kt"] },
+    "cardTitle": { "$type": "dimension", "$value": "18sp", "$description": "Card & sheet section header [code].", "count": 42, "topFiles": ["ui/WealthCommoditiesScreen.kt", "ui/AiChatScreen.kt", "ui/AccountsScreen.kt"] },
+    "screenTitle": { "$type": "dimension", "$value": "20sp", "$description": "Top bar / sheet title [code].", "count": 34, "topFiles": ["ui/WealthCommoditiesScreen.kt", "ui/AccountsScreen.kt", "ui/AiChatScreen.kt"] },
+    "heroHeading": { "$type": "dimension", "$value": "23sp", "$description": "Auth multi-step step headline [code].", "count": 7, "topFiles": ["ui/auth/AuthSignUpSteps.kt", "ui/auth/AuthSignInSteps.kt", "ui/AiChatScreen.kt"] },
+    "balanceDisplay": { "$type": "dimension", "$value": "28sp", "$description": "Summary KPI / currency hero display [code].", "count": 5, "topFiles": ["ui/AccountsScreen.kt", "ui/AiChatScreen.kt", "ui/CurrencySettingsView.kt"] }
+  },
+  "typography": {
+    "bodyLarge": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{fontFamily.defaultSans}",
+        "fontWeight": 400,
+        "fontSize": "{fontSize.bodyLargeM3}",
+        "lineHeight": "24sp",
+        "letterSpacing": "0.5sp"
+      },
+      "$description": "Only explicit MaterialTheme Typography override in ui/theme/Type.kt:12-19 [code]."
+    }
+  }
+}

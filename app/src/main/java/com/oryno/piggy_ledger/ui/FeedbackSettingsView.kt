@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
@@ -137,7 +138,15 @@ fun FeedbackSettingsView(
                                 if (!isSelected) Modifier.border(1.dp, Color(0xFFE2E8F0), CircleShape)
                                 else Modifier
                             )
-                            .clickable { selectedCategoryTechnical = techName }
+                            .clickable {
+                                if (selectedCategoryTechnical != techName) {
+                                    selectedCategoryTechnical = techName
+                                    PiggyAnalytics.trackEvent(
+                                        "feedback_category_selected",
+                                        mapOf("category" to techName)
+                                    )
+                                }
+                            }
                             .padding(
                                 horizontal = 14.dp,
                                 vertical = 7.dp
@@ -242,21 +251,21 @@ fun FeedbackSettingsView(
             Button(
                 onClick = {
                     if (feedbackMessage.isBlank()) {
+                        PiggyAnalytics.trackEvent(
+                            "feedback_validation_failed",
+                            mapOf("category" to selectedCategoryTechnical)
+                        )
                         ToastUtil.show(context, context.getString(R.string.feedback_error_empty), Toast.LENGTH_SHORT)
                         return@Button
                     }
 
-                    try {
-                        com.posthog.PostHog.capture(
-                            "user_feedback_submitted",
-                            properties = mapOf(
-                                "category" to selectedCategoryTechnical,
-                                "message_length" to feedbackMessage.length
-                            )
+                    PiggyAnalytics.trackEvent(
+                        "user_feedback_submitted",
+                        mapOf(
+                            "category" to selectedCategoryTechnical,
+                            "message_length" to feedbackMessage.length
                         )
-                    } catch (e: Throwable) {
-                        android.util.Log.e("Feedback", "Failed analytics capture", e)
-                    }
+                    )
 
                     val senderName = authUserName.ifBlank { "User" }
                     val senderEmail = authUserEmail.ifBlank { "Not provided" }
@@ -294,6 +303,11 @@ fun FeedbackSettingsView(
                                 }
                                 context.startActivity(chooserIntent)
                             } catch (e3: Exception) {
+                                PiggyAnalytics.trackError(
+                                    area = "feedback_email",
+                                    throwable = e3,
+                                    errorCategory = "no_email_client"
+                                )
                                 ToastUtil.show(context, context.getString(R.string.feedback_cannot_open_email), Toast.LENGTH_SHORT)
                             }
                         }

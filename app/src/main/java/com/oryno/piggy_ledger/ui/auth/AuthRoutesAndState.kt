@@ -2,12 +2,17 @@ package com.oryno.piggy_ledger.ui.auth
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -24,7 +29,8 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.PiggyLedgerViewModel
 import com.oryno.piggy_ledger.ui.extractClerkBirthDate
 import com.oryno.piggy_ledger.ui.extractClerkPhone
-import com.posthog.PostHog
+import com.oryno.piggy_ledger.ui.photoeditor.PhotoEditorBitmapEngine
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -85,6 +91,7 @@ internal class AuthFlowState {
     var suAvatarUri by mutableStateOf<Uri?>(null)
     var suAvatarScale by mutableFloatStateOf(1f)
     var suAvatarOffset by mutableStateOf(Offset.Zero)
+    var suAvatarViewportPx by mutableIntStateOf(0)
 
     var suPhone by mutableStateOf("")
     var suBirthDate by mutableStateOf(defaultBirthDateIso())
@@ -183,21 +190,40 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
     if (!isValidOptionalPhone(trimmedPhone)) {
         state.isLoading = false
         state.errorMessage = context.getString(R.string.auth_error_invalid_phone)
+        PiggyAnalytics.trackAuthError("signup", "profile_save", "invalid_phone")
         return
     }
 
     try {
         val currentUser = Clerk.userFlow.value ?: Clerk.user ?: clerkUserSnapshot
 
-        // Upload profile image if the user picked one in Step 5
+        // Upload cropped/transformed profile image if the user picked one
         val avatarUri = state.suAvatarUri
         if (currentUser != null && avatarUri != null) {
+            val avatarScale = state.suAvatarScale
+            val avatarOffset = state.suAvatarOffset
+            val avatarViewportPx = state.suAvatarViewportPx
             withContext(Dispatchers.IO) {
                 val tempFile = File(context.cacheDir, "clerk_avatar_${System.currentTimeMillis()}.jpg")
+                val clerkCompressedFile = File(context.cacheDir, "compressed_${tempFile.name}")
                 try {
-                    context.contentResolver.openInputStream(avatarUri)?.use { input ->
-                        FileOutputStream(tempFile).use { output ->
-                            input.copyTo(output)
+                    val rendered = renderTransformedAvatarJpeg(
+                        context = context,
+                        avatarUri = avatarUri,
+                        scale = avatarScale,
+                        offset = avatarOffset,
+                        viewportPx = avatarViewportPx,
+                        outFile = tempFile
+                    )
+                    if (!rendered) {
+                        if (avatarUri.scheme == "file" && !avatarUri.path.isNullOrBlank()) {
+                            File(avatarUri.path!!).takeIf { it.exists() }?.copyTo(tempFile, overwrite = true)
+                        } else {
+                            context.contentResolver.openInputStream(avatarUri)?.use { input ->
+                                FileOutputStream(tempFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
                         }
                     }
                     if (tempFile.exists() && tempFile.length() > 0L) {
@@ -205,8 +231,10 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
                     }
                 } catch (e: Exception) {
                     Log.e("AuthScreen", "Failed to upload avatar to Clerk", e)
+                    PiggyAnalytics.trackError("auth_avatar_upload", e, errorCategory = "clerk_avatar_upload_failed")
                 } finally {
                     if (tempFile.exists()) tempFile.delete()
+                    if (clerkCompressedFile.exists()) clerkCompressedFile.delete()
                 }
             }
         }
@@ -229,6 +257,7 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
                     R.string.auth_error_save_profile_failed,
                     getClerkAuthErrorMessage(context, updateResult)
                 )
+                PiggyAnalytics.trackAuthError("signup", "profile_save", "clerk_metadata_update_failed")
                 return
             }
             withContext(Dispatchers.IO) {
@@ -269,14 +298,21 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
             birthDate = resolvedBirthDate
         )
         viewModel.triggerCloudSync()
-        PostHog.capture(
-            event = "user_sign_in",
-            properties = mapOf("method" to "clerk", "user_id" to email)
+        PiggyAnalytics.trackAuthAction(
+            flow = "signup",
+            stepName = "complete",
+            action = "profile_completed",
+            extra = mapOf(
+                "has_avatar" to (avatarUri != null),
+                "has_phone" to resolvedPhone.isNotBlank(),
+                "has_birth_date" to resolvedBirthDate.isNotBlank()
+            )
         )
         state.isLoading = false
         onAuthSuccess()
     } catch (e: Exception) {
         Log.e("AuthScreen", "Failed saving auth profile to Clerk", e)
+        PiggyAnalytics.trackError("auth_profile_complete", e, errorCategory = "unexpected_error")
         state.isLoading = false
         state.errorMessage = context.getString(
             R.string.auth_error_save_profile_failed,
@@ -355,5 +391,49 @@ internal fun openEmailClientApp(context: Context) {
             context.getString(R.string.auth_otp_gmail_not_found),
             Toast.LENGTH_SHORT
         ).show()
+    }
+}
+
+internal fun renderTransformedAvatarJpeg(
+    context: Context,
+    avatarUri: Uri,
+    scale: Float,
+    offset: Offset,
+    viewportPx: Int,
+    outFile: File,
+    outSizePx: Int = 600
+): Boolean {
+    val source = PhotoEditorBitmapEngine.loadOrientedBitmap(context, avatarUri, maxDimension = 1600) ?: return false
+    val output = Bitmap.createBitmap(outSizePx, outSizePx, Bitmap.Config.ARGB_8888)
+    return try {
+        val bmpW = source.width.toFloat().coerceAtLeast(1f)
+        val bmpH = source.height.toFloat().coerceAtLeast(1f)
+        val effectiveViewport = if (viewportPx > 0) viewportPx.toFloat() else outSizePx.toFloat()
+        val baseCropScale = maxOf(effectiveViewport / bmpW, effectiveViewport / bmpH)
+        val outScale = outSizePx.toFloat() / effectiveViewport
+        val clampedScale = scale.coerceIn(1f, 5f)
+        val totalScale = baseCropScale * clampedScale * outScale
+
+        val matrix = Matrix().apply {
+            postTranslate(-bmpW / 2f, -bmpH / 2f)
+            postScale(totalScale, totalScale)
+            postTranslate(
+                outSizePx / 2f + offset.x * outScale,
+                outSizePx / 2f + offset.y * outScale
+            )
+        }
+
+        val canvas = Canvas(output)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(source, matrix, paint)
+
+        FileOutputStream(outFile).use { stream ->
+            output.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+        }
+        true
+    } finally {
+        source.recycle()
+        output.recycle()
     }
 }

@@ -43,6 +43,10 @@ fun LanguageSelectionScreen(
     var selectedLanguage by remember { mutableStateOf<String?>("ar-EG") }
     val context = LocalContext.current
 
+    LaunchedEffect(Unit) {
+        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackScreen("language_selection")
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -141,7 +145,10 @@ fun LanguageSelectionScreen(
                     scale = scale,
                     isCompact = isSmallHeight || isSmallWidth,
                     isVeryCompact = isVeryCompact,
-                    onClick = { selectedLanguage = "en" },
+                    onClick = {
+                        selectedLanguage = "en"
+                        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent("language_option_selected", mapOf("language" to "en"))
+                    },
                     modifier = Modifier.testTag("language_option_en")
                 )
 
@@ -155,7 +162,10 @@ fun LanguageSelectionScreen(
                     scale = scale,
                     isCompact = isSmallHeight || isSmallWidth,
                     isVeryCompact = isVeryCompact,
-                    onClick = { selectedLanguage = "ar" },
+                    onClick = {
+                        selectedLanguage = "ar"
+                        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent("language_option_selected", mapOf("language" to "ar"))
+                    },
                     modifier = Modifier.testTag("language_option_ar")
                 )
 
@@ -169,7 +179,10 @@ fun LanguageSelectionScreen(
                     scale = scale,
                     isCompact = isSmallHeight || isSmallWidth,
                     isVeryCompact = isVeryCompact,
-                    onClick = { selectedLanguage = "ar-EG" },
+                    onClick = {
+                        selectedLanguage = "ar-EG"
+                        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent("language_option_selected", mapOf("language" to "ar-EG"))
+                    },
                     modifier = Modifier.testTag("language_option_ar_eg")
                 )
 
@@ -219,6 +232,10 @@ fun LanguageSelectionScreen(
                 Button(
                     onClick = {
                         selectedLanguage?.let { lang ->
+                            com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                                "language_continue_clicked",
+                                mapOf("language" to lang)
+                            )
                             try {
                                 com.oryno.piggy_ledger.data.UserPreferences.saveLanguageSelectedSync(context, true)
                                 com.oryno.piggy_ledger.data.UserPreferences(context).saveAppLanguageSync(lang)
@@ -262,6 +279,10 @@ fun LanguageSelectionScreen(
 
                 OutlinedButton(
                     onClick = {
+                        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                            "language_already_have_account_clicked",
+                            mapOf("selected_language" to (selectedLanguage ?: "none"))
+                        )
                         selectedLanguage?.let { lang ->
                             try {
                                 com.oryno.piggy_ledger.data.UserPreferences.saveLanguageSelectedSync(context, true)

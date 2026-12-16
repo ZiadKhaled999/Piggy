@@ -41,7 +41,7 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.theme.PiggyLedgerTheme
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.NavyDark
-import com.posthog.PostHog
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
@@ -62,6 +62,7 @@ import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds
 import com.oryno.piggy_ledger.ui.paywall.PaywallReason
 import com.oryno.piggy_ledger.ui.paywall.StatefulPiggyPaywallSheet
+import com.oryno.piggy_ledger.ui.paywall.SubscriptionCelebrationOverlay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -78,7 +79,9 @@ fun PiggyLedgerApp(
     val viewModel: PiggyLedgerViewModel = viewModel(factory = factory)
     
     val isPremium by viewModel.isPremium.collectAsState()
-    
+    val isPrivacyMode by viewModel.isPrivacyModeEnabled.collectAsState()
+    val appContext = LocalContext.current
+
     val hasOnboarded by viewModel.hasOnboarded.collectAsState()
     val hasLanguageSelected by viewModel.hasLanguageSelected.collectAsState()
     val hasHeardAboutUs by viewModel.hasHeardAboutUs.collectAsState()
@@ -129,6 +132,7 @@ fun PiggyLedgerApp(
     }
 
     val activePaywallTrigger by viewModel.paywallTrigger.collectAsState()
+    var showAppSubscriptionCelebration by remember { mutableStateOf(false) }
 
     PiggyLedgerTheme {
         Surface(
@@ -139,7 +143,7 @@ fun PiggyLedgerApp(
             NavHost(navController = navController, startDestination = initialDestination) {
                 composable<Screen.LanguageSelection> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Language Selection"))
+                        PiggyAnalytics.trackScreen("language_selection")
                     }
                     LanguageSelectionScreen(
                         onLanguageSelected = {
@@ -170,7 +174,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.HearAboutUs> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Hear About Us"))
+                        PiggyAnalytics.trackScreen("hear_about_us")
                     }
                     HearAboutUsScreen(
                         onContinue = { source ->
@@ -185,7 +189,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.Onboarding> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Onboarding"))
+                        PiggyAnalytics.trackScreen("onboarding")
                     }
                     OnboardingScreen(
                         onComplete = { intent, intensity, savingMode, relatesLoans, relatesAccounts, relatesEmergency ->
@@ -200,7 +204,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.Auth> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Authentication"))
+                        PiggyAnalytics.trackScreen("auth")
                     }
                     AuthScreen(
                         viewModel = viewModel,
@@ -230,7 +234,7 @@ fun PiggyLedgerApp(
                     val context = LocalContext.current
 
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Create Goal"))
+                        PiggyAnalytics.trackScreen("create_goal")
                     }
                     CreateGoalScreen(
                         appCurrency = appCurrency,
@@ -253,7 +257,7 @@ fun PiggyLedgerApp(
                 composable<Screen.GoalDetail> { backStackEntry ->
                     val screen = backStackEntry.toRoute<Screen.GoalDetail>()
                     LaunchedEffect(screen.goalId) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Goal Detail", "goal_id" to screen.goalId))
+                        PiggyAnalytics.trackScreen("goal_detail", mapOf("goal_id" to screen.goalId))
                     }
                     GoalDetailScreen(
                         goalId = screen.goalId,
@@ -264,7 +268,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.AddAccount> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Add Account"))
+                        PiggyAnalytics.trackScreen("add_account")
                     }
                     AddAccountScreen(
                         viewModel = viewModel,
@@ -275,7 +279,7 @@ fun PiggyLedgerApp(
                 composable<Screen.EditAccount> { backStackEntry ->
                     val screen = backStackEntry.toRoute<Screen.EditAccount>()
                     LaunchedEffect(screen.accountId) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Edit Account", "account_id" to screen.accountId))
+                        PiggyAnalytics.trackScreen("edit_account", mapOf("account_id" to screen.accountId))
                     }
                     EditAccountScreen(
                         accountId = screen.accountId,
@@ -286,7 +290,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.PendingTransactions> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Pending Transactions"))
+                        PiggyAnalytics.trackScreen("pending_transactions")
                     }
                     PendingTransactionsScreen(
                         viewModel = viewModel,
@@ -296,7 +300,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.StreakAchievements> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Streak Achievements"))
+                        PiggyAnalytics.trackScreen("streak_achievements")
                     }
                     StreakAchievementsScreen(
                         viewModel = viewModel,
@@ -306,7 +310,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.AiChat> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "AiChat"))
+                        PiggyAnalytics.trackScreen("ai_chat")
                     }
                     val aiChatViewModel: com.oryno.piggy_ledger.ai.AiChatViewModel = viewModel(factory = factory)
                     val aiMsgCount by aiChatViewModel.aiMessagesCount.collectAsState()
@@ -327,7 +331,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.Notifications> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Notifications"))
+                        PiggyAnalytics.trackScreen("notifications")
                     }
                     NotificationsScreen(
                         onBack = { navController.popBackStack() },
@@ -339,7 +343,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.ServicesHub> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Services Hub"))
+                        PiggyAnalytics.trackScreen("services_hub")
                     }
                     ServicesHubScreen(
                         onBack = { navController.popBackStack() },
@@ -350,7 +354,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.TransferMoney> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Transfer Money"))
+                        PiggyAnalytics.trackScreen("transfer_money")
                     }
                     TransferMoneyScreen(
                         onBack = { navController.popBackStack() }
@@ -359,53 +363,67 @@ fun PiggyLedgerApp(
 
                 composable<Screen.Subscriptions> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Subscriptions"))
+                        PiggyAnalytics.trackScreen("subscriptions")
                     }
                     SubscriptionsScreen(
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        isPrivacyMode = isPrivacyMode,
+                        onTogglePrivacy = { viewModel.togglePrivacyMode(appContext) }
                     )
                 }
 
                 composable<Screen.WealthCommodities> {
                     LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Wealth Commodities"))
+                        PiggyAnalytics.trackScreen("wealth_commodities")
                     }
                     WealthCommoditiesScreen(
                         onBack = { navController.popBackStack() },
                         onNavigateToAssetDetail = { id -> navController.navigate(Screen.AssetDetail(id)) },
                         onNavigateToMarketDetail = { type, variant ->
                             navController.navigate(Screen.MarketCommodityDetail(type, variant))
-                        }
+                        },
+                        isPrivacyMode = isPrivacyMode,
+                        onTogglePrivacy = { viewModel.togglePrivacyMode(appContext) }
                     )
                 }
 
                 composable<Screen.MarketCommodityDetail> { backStackEntry ->
                     val screen = backStackEntry.toRoute<Screen.MarketCommodityDetail>()
                     LaunchedEffect(screen.type, screen.variant) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Market Commodity Detail", "type" to screen.type, "variant" to screen.variant))
+                        PiggyAnalytics.trackScreen(
+                            "market_commodity_detail",
+                            mapOf("type" to screen.type, "variant" to screen.variant)
+                        )
                     }
                     MarketCommodityDetailScreen(
                         type = screen.type,
                         variant = screen.variant,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        isPrivacyMode = isPrivacyMode,
+                        onTogglePrivacy = { viewModel.togglePrivacyMode(appContext) }
                     )
                 }
 
                 composable<Screen.AssetDetail> { backStackEntry ->
                     val screen = backStackEntry.toRoute<Screen.AssetDetail>()
                     LaunchedEffect(screen.assetId) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Asset Detail", "asset_id" to screen.assetId))
+                        PiggyAnalytics.trackScreen("asset_detail", mapOf("asset_id" to screen.assetId))
                     }
                     AssetDetailScreen(
                         assetId = screen.assetId,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        isPrivacyMode = isPrivacyMode,
+                        onTogglePrivacy = { viewModel.togglePrivacyMode(appContext) }
                     )
                 }
 
                 composable<Screen.AllTransactions> { backStackEntry ->
                     val screen = backStackEntry.toRoute<Screen.AllTransactions>()
-                    LaunchedEffect(Unit) {
-                        PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "All Transactions"))
+                    LaunchedEffect(screen.accountId) {
+                        PiggyAnalytics.trackScreen(
+                            "all_transactions",
+                            mapOf("account_id" to screen.accountId)
+                        )
                     }
                     AllTransactionsScreen(
                         viewModel = viewModel,
@@ -425,11 +443,10 @@ fun PiggyLedgerApp(
                         }
                     }
                     LaunchedEffect(mode) {
-                        try {
-                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Settings", "mode" to mode.name))
-                        } catch (e: Exception) {
-                            android.util.Log.e("PostHog", "Failed to capture screen view", e)
-                        }
+                        PiggyAnalytics.trackScreen(
+                            "settings",
+                            mapOf("mode" to mode.name.lowercase())
+                        )
                     }
                     SettingsScreen(
                         viewModel = viewModel,
@@ -441,6 +458,9 @@ fun PiggyLedgerApp(
                 }
 
                 composable<Screen.AppLogos> {
+                    LaunchedEffect(Unit) {
+                        PiggyAnalytics.trackScreen("app_logos")
+                    }
                     AppLogosScreen(
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() }
@@ -449,11 +469,7 @@ fun PiggyLedgerApp(
 
                 composable<Screen.About> {
                     LaunchedEffect(Unit) {
-                        try {
-                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "About"))
-                        } catch (e: Exception) {
-                            android.util.Log.e("PostHog", "Failed to capture screen view", e)
-                        }
+                        PiggyAnalytics.trackScreen("about")
                     }
                     AboutScreen(
                         viewModel = viewModel,
@@ -469,18 +485,13 @@ fun PiggyLedgerApp(
                         InsightsPeriodMode.MONTHLY
                     }
                     LaunchedEffect(route) {
-                        try {
-                            PostHog.capture(
-                                event = "screen_view",
-                                properties = mapOf(
-                                    "screen_name" to "SpendingVelocityChart",
-                                    "period_mode" to periodMode.name,
-                                    "period_offset" to route.periodOffset
-                                )
+                        PiggyAnalytics.trackScreen(
+                            "spending_velocity_chart",
+                            mapOf(
+                                "period_mode" to periodMode.name,
+                                "period_offset" to route.periodOffset
                             )
-                        } catch (e: Exception) {
-                            android.util.Log.e("PostHog", "Failed to capture screen view", e)
-                        }
+                        )
                     }
                     val isProUser by viewModel.isPremium.collectAsState()
                     if (isProUser) {
@@ -507,7 +518,17 @@ fun PiggyLedgerApp(
                 StatefulPiggyPaywallSheet(
                     trigger = trigger,
                     viewModel = viewModel,
-                    onDismiss = { viewModel.dismissPaywall() }
+                    onDismiss = { viewModel.dismissPaywall() },
+                    onNewSubscriptionUnlocked = {
+                        viewModel.dismissPaywall()
+                        showAppSubscriptionCelebration = true
+                    }
+                )
+            }
+
+            if (showAppSubscriptionCelebration) {
+                SubscriptionCelebrationOverlay(
+                    onFinished = { showAppSubscriptionCelebration = false }
                 )
             }
             }
@@ -524,6 +545,17 @@ fun MainContainer(
     onSignOutClick: () -> Unit = {}
 ) {
     val bottomNavController = rememberNavController()
+    val bottomBackStackEntry by bottomNavController.currentBackStackEntryAsState()
+    val currentTabName = remember(bottomBackStackEntry) {
+        val dest = bottomBackStackEntry?.destination
+        when {
+            dest?.hasRoute(Screen.MyGoals::class) == true -> "my_goals"
+            dest?.hasRoute(Screen.Loans::class) == true -> "loans"
+            dest?.hasRoute(Screen.Accounts::class) == true -> "accounts"
+            dest?.hasRoute(Screen.Analytics::class) == true -> "analytics"
+            else -> "dashboard"
+        }
+    }
     val appContext = LocalContext.current
     val isPremium by viewModel.isPremium.collectAsState()
     val authUserEmail by viewModel.authUserEmail.collectAsState()
@@ -546,6 +578,7 @@ fun MainContainer(
         if (shortcutAction != null) {
             when (shortcutAction) {
                 "add_transaction" -> {
+                    PiggyAnalytics.trackEvent("app_shortcut_used", mapOf("shortcut_action" to shortcutAction))
                     bottomNavController.navigate(Screen.Dashboard) {
                         popUpTo(bottomNavController.graph.findStartDestination().id) {
                             inclusive = true
@@ -556,6 +589,7 @@ fun MainContainer(
                     onConsumeShortcut()
                 }
                 "savings_goals" -> {
+                    PiggyAnalytics.trackEvent("app_shortcut_used", mapOf("shortcut_action" to shortcutAction))
                     bottomNavController.navigate(Screen.MyGoals) {
                         popUpTo(bottomNavController.graph.findStartDestination().id) {
                             saveState = true
@@ -566,6 +600,7 @@ fun MainContainer(
                     onConsumeShortcut()
                 }
                 "analytics" -> {
+                    PiggyAnalytics.trackEvent("app_shortcut_used", mapOf("shortcut_action" to shortcutAction))
                     bottomNavController.navigate(Screen.Analytics) {
                         popUpTo(bottomNavController.graph.findStartDestination().id) {
                             saveState = true
@@ -576,6 +611,7 @@ fun MainContainer(
                     onConsumeShortcut()
                 }
                 "loans" -> {
+                    PiggyAnalytics.trackEvent("app_shortcut_used", mapOf("shortcut_action" to shortcutAction))
                     bottomNavController.navigate(Screen.Loans) {
                         popUpTo(bottomNavController.graph.findStartDestination().id) {
                             saveState = true
@@ -586,6 +622,7 @@ fun MainContainer(
                     onConsumeShortcut()
                 }
                 "subscriptions" -> {
+                    PiggyAnalytics.trackEvent("app_shortcut_used", mapOf("shortcut_action" to shortcutAction))
                     appNavController.navigate(Screen.Subscriptions) {
                         launchSingleTop = true
                     }
@@ -609,6 +646,7 @@ fun MainContainer(
     }
 
     BackHandler(enabled = isDrawerOpen) {
+        PiggyAnalytics.trackDrawerStateChanged(false, "back", currentTabName)
         isDrawerOpen = false
     }
 
@@ -673,6 +711,9 @@ fun MainContainer(
                                     else -> currentProgress > 0.45f
                                 }
                             }
+                            if (shouldOpen != isDrawerOpen) {
+                                PiggyAnalytics.trackDrawerStateChanged(shouldOpen, "swipe", currentTabName)
+                            }
                             isDraggingDrawer = false
                             isDrawerOpen = shouldOpen
                             drawerScope.launch {
@@ -684,6 +725,9 @@ fun MainContainer(
                         },
                         onDragCancel = {
                             val shouldOpen = drawerAnimatable.value > 0.5f
+                            if (shouldOpen != isDrawerOpen) {
+                                PiggyAnalytics.trackDrawerStateChanged(shouldOpen, "swipe", currentTabName)
+                            }
                             isDraggingDrawer = false
                             isDrawerOpen = shouldOpen
                             drawerScope.launch {
@@ -727,11 +771,14 @@ fun MainContainer(
                 ) {
                     composable<Screen.Dashboard> {
                         LaunchedEffect(Unit) {
-                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Dashboard"))
+                            PiggyAnalytics.trackScreen("dashboard")
                         }
                         DashboardScreen(
                             viewModel = viewModel,
-                            onMenuClick = { isDrawerOpen = true },
+                            onMenuClick = {
+                                PiggyAnalytics.trackDrawerStateChanged(true, "button", currentTabName)
+                                isDrawerOpen = true
+                            },
                             onNavigateToCreateGoal = { appNavController.navigate(Screen.CreateGoal) },
                             onNavigateToMyGoals = { bottomNavController.navigate(Screen.MyGoals) },
                             onNavigateToLoans = { bottomNavController.navigate(Screen.Loans) },
@@ -758,7 +805,7 @@ fun MainContainer(
                     
                     composable<Screen.MyGoals> {
                         LaunchedEffect(Unit) {
-                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "My Goals"))
+                            PiggyAnalytics.trackScreen("my_goals")
                         }
                         MyGoalsScreen(
                             viewModel = viewModel,
@@ -770,7 +817,7 @@ fun MainContainer(
                     
                     composable<Screen.Loans> {
                         LaunchedEffect(Unit) {
-                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Loans"))
+                            PiggyAnalytics.trackScreen("loans")
                         }
                         LoansScreen(
                             viewModel = viewModel,
@@ -780,7 +827,7 @@ fun MainContainer(
 
                     composable<Screen.Accounts> {
                         LaunchedEffect(Unit) {
-                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Accounts"))
+                            PiggyAnalytics.trackScreen("accounts")
                         }
                         AccountsScreen(
                             viewModel = viewModel,
@@ -806,7 +853,7 @@ fun MainContainer(
 
                     composable<Screen.Analytics> {
                         LaunchedEffect(Unit) {
-                            PostHog.capture(event = "screen_view", properties = mapOf("screen_name" to "Analytics"))
+                            PiggyAnalytics.trackScreen("analytics")
                         }
                         AnalyticsScreen(
                             viewModel = viewModel,
@@ -829,7 +876,13 @@ fun MainContainer(
 
                 FloatingNavBar(
                     navController = bottomNavController,
-                    onAiClick = { appNavController.navigate(Screen.AiChat) },
+                    onTabSelected = { target ->
+                        PiggyAnalytics.trackNavTabSelected(target, currentTabName)
+                    },
+                    onAiClick = {
+                        PiggyAnalytics.trackAiFabClicked(currentTabName)
+                        appNavController.navigate(Screen.AiChat)
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
@@ -841,7 +894,10 @@ fun MainContainer(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = { isDrawerOpen = false }
+                                onClick = {
+                                    PiggyAnalytics.trackDrawerStateChanged(false, "overlay", currentTabName)
+                                    isDrawerOpen = false
+                                }
                             )
                     )
                 }
@@ -866,7 +922,11 @@ fun MainContainer(
                 DrawerSettingsContent(
                     viewModel = viewModel,
                     appNavController = appNavController,
-                    onClose = { isDrawerOpen = false },
+                    currentScreen = currentTabName,
+                    onClose = {
+                        PiggyAnalytics.trackDrawerStateChanged(false, "item_navigation", currentTabName)
+                        isDrawerOpen = false
+                    },
                     onSignOutClick = onSignOutClick
                 )
             }
@@ -887,8 +947,12 @@ fun MainContainer(
                     loanName = loan.contactName,
                     amount = remainingAmount,
                     currencySymbol = getCurrencySymbol(appCurrency),
-                    onDismiss = { viewModel.dismissOverdueLoanAlert(loan) },
+                    onDismiss = {
+                        PiggyAnalytics.trackDashboardAction("deadline_alert_dismissed")
+                        viewModel.dismissOverdueLoanAlert(loan)
+                    },
                     onAction = {
+                        PiggyAnalytics.trackDashboardAction("deadline_alert_clicked")
                         viewModel.dismissOverdueLoanAlert(loan)
                         bottomNavController.navigate(Screen.Loans)
                     }
@@ -995,16 +1059,17 @@ fun DeadlineInAppAlert(
 @Composable
 fun FloatingNavBar(
     navController: NavHostController,
+    onTabSelected: (String) -> Unit = {},
     onAiClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val items = remember {
         listOf(
-            NavItem(Screen.Dashboard, R.drawable.ic_nav_home),
-            NavItem(Screen.MyGoals, R.drawable.ic_nav_goals),
-            NavItem(Screen.Loans, R.drawable.ic_nav_loans),
-            NavItem(Screen.Accounts, R.drawable.ic_nav_accounts),
-            NavItem(Screen.Analytics, R.drawable.ic_nav_analytics)
+            NavItem(Screen.Dashboard, R.drawable.ic_nav_home, "dashboard"),
+            NavItem(Screen.MyGoals, R.drawable.ic_nav_goals, "my_goals"),
+            NavItem(Screen.Loans, R.drawable.ic_nav_loans, "loans"),
+            NavItem(Screen.Accounts, R.drawable.ic_nav_accounts, "accounts"),
+            NavItem(Screen.Analytics, R.drawable.ic_nav_analytics, "analytics")
         )
     }
     
@@ -1062,6 +1127,7 @@ fun FloatingNavBar(
                         item = item,
                         isSelected = isSelected,
                         onClick = {
+                            onTabSelected(item.analyticsKey)
                             if (item.screen == Screen.Dashboard) {
                                 navController.navigate(Screen.Dashboard) {
                                     popUpTo(navController.graph.findStartDestination().id) {
@@ -1096,7 +1162,7 @@ fun FloatingNavBar(
     }
 }
 
-data class NavItem(val screen: Screen, val icon: Int)
+data class NavItem(val screen: Screen, val icon: Int, val analyticsKey: String = "")
 
 @Composable
 fun NavBarItem(
@@ -1137,6 +1203,7 @@ fun NavBarItem(
 fun DrawerSettingsContent(
     viewModel: PiggyLedgerViewModel,
     appNavController: NavHostController,
+    currentScreen: String = "dashboard",
     onClose: () -> Unit,
     onSignOutClick: () -> Unit = {}
 ) {
@@ -1181,6 +1248,7 @@ fun DrawerSettingsContent(
 
                 // Profile Info Row
                 val navigateToProfile = {
+                    PiggyAnalytics.trackDrawerItemClicked("profile", currentScreen)
                     onClose()
                     appNavController.navigate(Screen.Settings(SettingsMode.PROFILE.name))
                 }
@@ -1244,6 +1312,7 @@ fun DrawerSettingsContent(
                 val menuItems = listOf(
                     DrawerMenuItem(
                         title = stringResource(R.string.pending_transactions),
+                        analyticsKey = "pending_transactions",
                         badgeCount = pendingTransactions.size,
                         onClick = {
                             onClose()
@@ -1252,6 +1321,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.account_identifiers),
+                        analyticsKey = "account_identifiers",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.ACCOUNT_IDENTIFIERS.name))
@@ -1259,6 +1329,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.language),
+                        analyticsKey = "language",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.LANGUAGE.name))
@@ -1266,6 +1337,7 @@ fun DrawerSettingsContent(
                     ),
                     /* DrawerMenuItem(
                         title = stringResource(R.string.currency),
+                        analyticsKey = "currency",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.CURRENCY.name))
@@ -1273,6 +1345,7 @@ fun DrawerSettingsContent(
                     ), */
                     DrawerMenuItem(
                         title = stringResource(R.string.give_feedback),
+                        analyticsKey = "give_feedback",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.FEEDBACK.name))
@@ -1280,6 +1353,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.rate_app),
+                        analyticsKey = "rate_app",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.RATING.name))
@@ -1287,6 +1361,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.backup_data),
+                        analyticsKey = "backup_data",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.BACKUP.name))
@@ -1294,6 +1369,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.security),
+                        analyticsKey = "security",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.SECURITY.name))
@@ -1301,6 +1377,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.piggy_ledger_pro),
+                        analyticsKey = "pro",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
@@ -1308,6 +1385,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.big_logo_logos),
+                        analyticsKey = "app_logos",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.AppLogos)
@@ -1315,6 +1393,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.about_menu_title),
+                        analyticsKey = "about",
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.About)
@@ -1322,6 +1401,7 @@ fun DrawerSettingsContent(
                     ),
                     DrawerMenuItem(
                         title = stringResource(R.string.share_app),
+                        analyticsKey = "share_app",
                         onClick = {
                             onClose()
                             val sendIntent = Intent().apply {
@@ -1350,7 +1430,12 @@ fun DrawerSettingsContent(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                    onClick = item.onClick
+                                    onClick = {
+                                        if (item.analyticsKey.isNotBlank()) {
+                                            PiggyAnalytics.trackDrawerItemClicked(item.analyticsKey, currentScreen)
+                                        }
+                                        item.onClick()
+                                    }
                                 )
                                 .padding(vertical = menuVerticalPad, horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1393,6 +1478,7 @@ fun DrawerSettingsContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
+                        PiggyAnalytics.trackDrawerItemClicked("sign_out", currentScreen)
                         onClose()
                         onSignOutClick()
                     },
@@ -1418,6 +1504,7 @@ fun DrawerSettingsContent(
 
 data class DrawerMenuItem(
     val title: String,
+    val analyticsKey: String = "",
     val badgeCount: Int = 0,
     val onClick: () -> Unit
 )

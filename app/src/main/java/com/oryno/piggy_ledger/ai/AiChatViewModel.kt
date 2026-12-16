@@ -2,6 +2,7 @@ package com.oryno.piggy_ledger.ai
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.data.AiChatMessage
 import com.oryno.piggy_ledger.data.AiConversation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -95,6 +96,10 @@ class AiChatViewModel(
     }
 
     fun togglePinConversation(id: String, currentPinned: Boolean) {
+        PiggyAnalytics.trackAiChatAction(
+            "conversation_pin_toggled",
+            mapOf("pinned" to !currentPinned)
+        )
         viewModelScope.launch {
             repository.updateConversationPinned(id, !currentPinned)
         }
@@ -103,6 +108,7 @@ class AiChatViewModel(
     fun renameConversation(id: String, newTitle: String) {
         viewModelScope.launch {
             if (newTitle.isNotBlank()) {
+                PiggyAnalytics.trackAiChatAction("conversation_renamed")
                 repository.updateConversationTitle(id, newTitle.trim())
             }
         }
@@ -159,7 +165,7 @@ class AiChatViewModel(
     private val _liveStreamedMessageIds = MutableStateFlow<Set<String>>(emptySet())
     val liveStreamedMessageIds: StateFlow<Set<String>> = _liveStreamedMessageIds.asStateFlow()
 
-    private val _selectedModel = MutableStateFlow("Flash Extended")
+    private val _selectedModel = MutableStateFlow("deepseek-chat")
     val selectedModel: StateFlow<String> = _selectedModel.asStateFlow()
 
     fun setSelectedModel(model: String) {
@@ -169,6 +175,7 @@ class AiChatViewModel(
     private var activeGenerationJob: kotlinx.coroutines.Job? = null
 
     fun stopGeneration() {
+        PiggyAnalytics.trackAiChatAction("generation_stopped")
         activeGenerationJob?.cancel()
         activeGenerationJob = null
         _isLoading.value = false
@@ -243,6 +250,7 @@ class AiChatViewModel(
             return
         }
 
+        PiggyAnalytics.trackAiChatAction("new_chat_started")
         // Action: Set local draft state without touching the DB
         _activeChatState.value = ActiveChatState.Draft
     }
@@ -252,10 +260,12 @@ class AiChatViewModel(
     }
 
     fun selectConversation(id: String) {
+        PiggyAnalytics.trackAiChatAction("conversation_selected")
         _activeChatState.value = ActiveChatState.Existing(id)
     }
 
     fun deleteConversation(id: String) {
+        PiggyAnalytics.trackAiChatAction("conversation_deleted")
         viewModelScope.launch {
             if (context != null) {
                 repository.deleteConversation(context, id)
@@ -281,12 +291,17 @@ class AiChatViewModel(
 
     fun sendMessage(userText: String, isRetry: Boolean = false) {
         if (!isPremium.value && aiMessagesCount.value >= 3) {
+            PiggyAnalytics.trackEvent(
+                "ai_free_limit_reached",
+                mapOf("messages_count" to aiMessagesCount.value)
+            )
             triggerPaywallPrompt()
             return
         }
 
         activeGenerationJob?.cancel()
         activeGenerationJob = viewModelScope.launch {
+            val turnStartMs = System.currentTimeMillis()
             try {
                 val targetChatId = when (val state = _activeChatState.value) {
                     is ActiveChatState.Draft -> {
@@ -318,6 +333,16 @@ class AiChatViewModel(
                 val isFirstMessage = currentHistory.isEmpty()
                 val isPro = isPremium.value
                 val isArabic = isArabicQuery(userText)
+                val msgWordCount = userText.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
+
+                PiggyAnalytics.trackAiChatMessageSent(
+                    charCount = userText.length,
+                    wordCount = msgWordCount,
+                    language = if (isArabic) "ar" else "en",
+                    isRetry = isRetry,
+                    conversationTurn = currentHistory.size + 1,
+                    isPro = isPro
+                )
 
                 // 1. Save user message with active conversation ID (only if not retrying an existing message)
                 if (!isRetry) {
@@ -326,6 +351,14 @@ class AiChatViewModel(
 
                 // Check immediate network availability
                 if (!isNetworkAvailable()) {
+                    PiggyAnalytics.trackAiChatResponseCompleted(
+                        durationMs = System.currentTimeMillis() - turnStartMs,
+                        toolCount = 0,
+                        toolsUsed = emptyList(),
+                        hadLiveStream = false,
+                        success = false,
+                        errorType = "offline"
+                    )
                     val headerTitle = if (isArabic) "مشكلة في النت" else "Connection Issue"
                     val cleanUserError = if (isArabic) "النت فاصل أو مش شغال. اتأكد من الشبكة وجرب تاني." else "Connection failed. Check network connection and try again."
                     val actionLabel = if (isArabic) "جرب تاني" else "Retry"
@@ -568,6 +601,7 @@ class AiChatViewModel(
                         val startMs = System.currentTimeMillis()
                         val execResult = repository.executeOnDemandTool(context, call)
                         val elapsedMs = System.currentTimeMillis() - startMs
+                        PiggyAnalytics.trackAiChatToolExecuted(call.name, elapsedMs, true)
                         val remainingBeat = (640L - elapsedMs).coerceAtLeast(0L)
                         if (remainingBeat > 0L) delay(remainingBeat)
 
@@ -655,6 +689,15 @@ class AiChatViewModel(
                     if (!isPro) {
                         userPreferences?.incrementAiMessagesCount()
                     }
+                    PiggyAnalytics.trackAiChatResponseCompleted(
+                        durationMs = System.currentTimeMillis() - turnStartMs,
+                        toolCount = collectedToolSteps.size,
+                        toolsUsed = collectedToolSteps.mapNotNull { it.toolName },
+                        hadLiveStream = hadLiveStreamTokens,
+                        success = true,
+                        errorType = null,
+                        responseCharCount = responseTextForTitle.length
+                    )
                 } else {
                     val rawError = failedResultError.message.orEmpty()
                     val isQuotaOrBusy = rawError.contains("resource_exhausted", ignoreCase = true) ||
@@ -716,6 +759,25 @@ class AiChatViewModel(
                         }
                     }
 
+                    val errorCategory = when {
+                        isQuotaOrBusy -> "rate_limit"
+                        isServiceError -> "service_unavailable"
+                        else -> "network_or_api_error"
+                    }
+                    PiggyAnalytics.trackAiChatResponseCompleted(
+                        durationMs = System.currentTimeMillis() - turnStartMs,
+                        toolCount = collectedToolSteps.size,
+                        toolsUsed = collectedToolSteps.mapNotNull { it.toolName },
+                        hadLiveStream = hadLiveStreamTokens,
+                        success = false,
+                        errorType = errorCategory
+                    )
+                    PiggyAnalytics.trackError(
+                        area = "ai_chat",
+                        throwable = failedResultError,
+                        errorCategory = errorCategory
+                    )
+
                     val errorMsg = SovereignAiResponse(
                         thinkingProcess = null,
                         currentArchetype = "CONNECTION_ERROR",
@@ -746,6 +808,7 @@ class AiChatViewModel(
     }
 
     fun retryLastMessage() {
+        PiggyAnalytics.trackAiChatAction("retry_clicked")
         val history = chatHistory.value
         val lastAssistantMessage = history.lastOrNull { it.role == "assistant" }
         val lastUserQuery = history.lastOrNull { it.role == "user" }?.content
@@ -791,6 +854,7 @@ class AiChatViewModel(
     fun clearAllConversations() {
         viewModelScope.launch {
             val all = conversations.value
+            PiggyAnalytics.trackAiChatAction("all_conversations_cleared", mapOf("count" to all.size))
             all.forEach { conv ->
                 if (context != null) {
                     repository.deleteConversation(context, conv.id)
@@ -801,6 +865,7 @@ class AiChatViewModel(
     }
 
     fun clearChat() {
+        PiggyAnalytics.trackAiChatAction("current_chat_cleared")
         viewModelScope.launch {
             val convId = activeConversationId.value
             if (convId.isNotBlank()) {

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "system": "PiggyUI",
+    "provenanceNote": "No Shapes object in ui/theme/ [code]; all corner radii applied inline with extract_tokens.py counts [code]."
+  },
+  "borderRadius": {
+    "pill": {
+      "$type": "dimension",
+      "$value": "999dp",
+      "$description": "CircleShape (369x) / RoundedCornerShape(50) (31x) / 999dp (18x) / 100dp (8x): avatars, floating bar, pills, icon buttons [code].",
+      "count": 426,
+      "topFiles": ["ui/DashboardScreen.kt", "ui/SubscriptionsScreen.kt", "ui/AddLoanBottomSheet.kt"]
+    },
+    "xs": {
+      "$type": "dimension",
+      "$value": "8dp",
+      "$description": "Mini icon containers, progress tracks, small tags [code].",
+      "count": 44,
+      "topFiles": ["ui/SettingsScreen.kt", "ui/SubscriptionsScreen.kt", "ui/AccountsScreen.kt"]
+    },
+    "sm": {
+      "$type": "dimension",
+      "$value": "12dp",
+      "$description": "Dense input wells, picker options, secondary chips [code].",
+      "count": 123,
+      "topFiles": ["ui/EditAccountScreen.kt", "ui/SettingsScreen.kt", "ui/AiChatScreen.kt"]
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": "14dp",
+      "$description": "Action buttons, drawer highlight rows, compact cards [code].",
+      "count": 107,
+      "topFiles": ["ui/WealthCommoditiesScreen.kt", "ui/AddAccountScreen.kt", "ui/AiChatScreen.kt"]
+    },
+    "cardStandard": {
+      "$type": "dimension",
+      "$value": "16dp",
+      "$description": "Most frequent rectangle radius: standard cards, transaction tiles, option items [code].",
+      "count": 147,
+      "topFiles": ["ui/AddTransactionScreen.kt", "ui/AiChatScreen.kt", "ui/SubscriptionsScreen.kt"]
+    },
+    "cardLarge": {
+      "$type": "dimension",
+      "$value": "20dp",
+      "$description": "Primary CTA buttons, alert banners, prominent cards [code].",
+      "count": 69,
+      "topFiles": ["ui/SubscriptionsScreen.kt", "ui/AddAccountScreen.kt", "ui/BackupSettingsView.kt"]
+    },
+    "heroCard": {
+      "$type": "dimension",
+      "$value": "24dp",
+      "$description": "Featured dashboard cards, MainContainer clipped card during drawer open (PiggyLedgerApp.kt:633) [code].",
+      "count": 40,
+      "topFiles": ["ui/DashboardScreen.kt", "ui/PiggyProMembershipScreen.kt", "ui/AiChatScreen.kt"]
+    },
+    "bottomSheet": {
+      "$type": "dimension",
+      "$value": "28dp",
+      "$description": "Top-corner radius on ModalBottomSheet containers (topStart/topEnd 28dp = 23x, full 28dp = 17x) [code].",
+      "count": 40,
+      "topFiles": ["ui/AiChatScreen.kt", "ui/analytics/InsightsSheets.kt", "ui/AddLoanBottomSheet.kt"]
+    },
+    "floatingBar": {
+      "$type": "dimension",
+      "$value": "32dp",
+      "$description": "FloatingNavBar frosted pill & large capsule sheets [code].",
+      "count": 14,
+      "topFiles": ["ui/SettingsScreen.kt", "ui/PiggyLedgerApp.kt", "ui/paywall/TelegramPaywallSheet.kt"]
+    }
+  }
+}

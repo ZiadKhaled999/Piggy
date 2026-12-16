@@ -34,6 +34,10 @@ fun OnboardingFlashSaleScreen(
 ) {
     var selectedPlan by remember { mutableStateOf("annual") }
 
+    LaunchedEffect(Unit) {
+        com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackScreen("onboarding_flash_sale")
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val widthScale = (maxWidth / 380.dp).coerceIn(0.76f, 1.1f)
         val compact = isSmallScreen || maxWidth < 360.dp
@@ -113,7 +117,13 @@ fun OnboardingFlashSaleScreen(
                 isSelected = selectedPlan == "annual",
                 scale = widthScale,
                 compact = compact,
-                onClick = { selectedPlan = "annual" }
+                onClick = {
+                    selectedPlan = "annual"
+                    com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                        "onboarding_flash_sale_plan_selected",
+                        mapOf("plan" to "annual")
+                    )
+                }
             )
 
             Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
@@ -126,7 +136,13 @@ fun OnboardingFlashSaleScreen(
                 isSelected = selectedPlan == "monthly",
                 scale = widthScale,
                 compact = compact,
-                onClick = { selectedPlan = "monthly" }
+                onClick = {
+                    selectedPlan = "monthly"
+                    com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                        "onboarding_flash_sale_plan_selected",
+                        mapOf("plan" to "monthly")
+                    )
+                }
             )
 
             Spacer(modifier = Modifier.height(8.dp))

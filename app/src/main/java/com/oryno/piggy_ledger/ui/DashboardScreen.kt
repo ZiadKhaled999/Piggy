@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.AccountType
 import com.oryno.piggy_ledger.data.NotificationRemoteManager
 import com.oryno.piggy_ledger.ui.theme.*
@@ -209,7 +211,10 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     IconButton(
-                        onClick = onMenuClick,
+                        onClick = {
+                            PiggyAnalytics.trackDashboardAction("menu_clicked")
+                            onMenuClick()
+                        },
                         modifier = Modifier
                             .size(44.dp)
                             .background(Color.White, CircleShape)
@@ -235,13 +240,25 @@ fun DashboardScreen(
                     ) {
                         StreakBadgePill(
                             streakCount = streakCount,
-                            onClick = onNavigateToStreak
+                            onClick = {
+                                PiggyAnalytics.trackDashboardAction(
+                                    "streak_pill_clicked",
+                                    mapOf("streak_count" to streakCount)
+                                )
+                                onNavigateToStreak()
+                            }
                         )
                         
                         Box(contentAlignment = Alignment.TopEnd) {
                             val hasUnread = unreadNotificationCount > 0
                             IconButton(
-                                onClick = onNotificationsClick,
+                                onClick = {
+                                    PiggyAnalytics.trackDashboardAction(
+                                        "notifications_clicked",
+                                        mapOf("unread_count" to unreadNotificationCount)
+                                    )
+                                    onNotificationsClick()
+                                },
                                 modifier = Modifier
                                     .size(44.dp)
                                     .testTag("dashboard_notifications_button")
@@ -285,7 +302,13 @@ fun DashboardScreen(
                             imageUrl = userPhotoUrl,
                             isPro = isProUser,
                             size = 44.dp,
-                            onClick = { showProfileBottomSheet = true }
+                            onClick = {
+                                PiggyAnalytics.trackDashboardAction(
+                                    "profile_avatar_clicked",
+                                    mapOf("is_pro" to isProUser)
+                                )
+                                showProfileBottomSheet = true
+                            }
                         )
                     }
                 }
@@ -368,7 +391,10 @@ fun DashboardScreen(
                 ) {
                     // Analytics Card
                     OutlinedCard(
-                        modifier = Modifier.weight(1f).height(140.dp).clickable { onNavigateToAnalytics() },
+                        modifier = Modifier.weight(1f).height(140.dp).clickable {
+                            PiggyAnalytics.trackDashboardAction("analytics_card_clicked")
+                            onNavigateToAnalytics()
+                        },
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
@@ -401,7 +427,8 @@ fun DashboardScreen(
                                     ),
                                     fontWeight = FontWeight.Black,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
                         }
@@ -409,7 +436,10 @@ fun DashboardScreen(
 
                     // Loans Card
                     OutlinedCard(
-                        modifier = Modifier.weight(1f).height(140.dp).clickable { onNavigateToLoans() },
+                        modifier = Modifier.weight(1f).height(140.dp).clickable {
+                            PiggyAnalytics.trackDashboardAction("loans_card_clicked")
+                            onNavigateToLoans()
+                        },
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
@@ -428,7 +458,8 @@ fun DashboardScreen(
                                     ),
                                     fontWeight = FontWeight.Black,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
                         }
@@ -445,7 +476,18 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(stringResource(R.string.savings_goals), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-                    Text(stringResource(R.string.see_all), fontSize = 14.sp, color = PinkPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onNavigateToMyGoals() }.padding(4.dp))
+                    Text(
+                        stringResource(R.string.see_all),
+                        fontSize = 14.sp,
+                        color = PinkPrimary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable {
+                                PiggyAnalytics.trackDashboardAction("goals_see_all_clicked")
+                                onNavigateToMyGoals()
+                            }
+                            .padding(4.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 GoalsHorizontalList(goals = goals, transactions = transactions, onClick = onNavigateToMyGoals, isPrivacyMode = isPrivacyMode, appCurrency = appCurrency)
@@ -461,13 +503,21 @@ fun DashboardScreen(
                         accounts = accounts,
                         fallbackCurrency = appCurrency,
                         onResolve = { accountId ->
+                            PiggyAnalytics.trackDashboardAction("pending_tx_quick_assigned")
                             viewModel.resolvePendingTransaction(firstPending.id, accountId)
                         },
                         onOpenSheet = {
+                            PiggyAnalytics.trackDashboardAction("pending_tx_card_opened")
                             selectedPendingTxForSheet = firstPending
                         }
                     )
                 }
+            }
+        }
+
+        LaunchedEffect(showProfileBottomSheet) {
+            if (showProfileBottomSheet) {
+                PiggyAnalytics.trackScreen("profile_summary_sheet", mapOf("is_pro" to isProUser))
             }
         }
 
@@ -688,6 +738,7 @@ fun DashboardScreen(
                     if (!isProUser) {
                         Button(
                             onClick = {
+                                PiggyAnalytics.trackDashboardAction("profile_sheet_upgrade_clicked")
                                 showProfileBottomSheet = false
                                 onNavigateToSettingsPro()
                             },
@@ -708,6 +759,7 @@ fun DashboardScreen(
                     } else {
                         Button(
                             onClick = {
+                                PiggyAnalytics.trackDashboardAction("profile_sheet_manage_billing_clicked")
                                 showProfileBottomSheet = false
                                 onNavigateToSettingsPro() // Brings up billing / customer center options
                             },
@@ -729,7 +781,10 @@ fun DashboardScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         
                         TextButton(
-                            onClick = { showProfileBottomSheet = false },
+                            onClick = {
+                                PiggyAnalytics.trackDashboardAction("profile_sheet_closed")
+                                showProfileBottomSheet = false
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -741,9 +796,16 @@ fun DashboardScreen(
             }
         }
 
+        LaunchedEffect(selectedPendingTxForSheet?.id) {
+            if (selectedPendingTxForSheet != null) {
+                PiggyAnalytics.trackScreen("pending_tx_sheet")
+            }
+        }
+
         if (selectedPendingTxForSheet != null) {
             ModalBottomSheet(
                 onDismissRequest = {
+                    PiggyAnalytics.trackDashboardAction("pending_tx_sheet_closed")
                     selectedPendingTxForSheet = null
                     automaticallyShowPendingSheet = false
                 },
@@ -755,16 +817,19 @@ fun DashboardScreen(
                     accounts = accounts,
                     fallbackCurrency = appCurrency,
                     onAccountSelected = { accountId ->
+                        PiggyAnalytics.trackDashboardAction("pending_tx_sheet_assigned")
                         viewModel.resolvePendingTransaction(selectedPendingTxForSheet!!.id, accountId)
                         selectedPendingTxForSheet = null
                         automaticallyShowPendingSheet = false
                     },
                     onDiscard = {
+                        PiggyAnalytics.trackDashboardAction("pending_tx_sheet_discarded")
                         viewModel.deletePendingTransaction(selectedPendingTxForSheet!!.id)
                         selectedPendingTxForSheet = null
                         automaticallyShowPendingSheet = false
                     },
                     onClose = {
+                        PiggyAnalytics.trackDashboardAction("pending_tx_sheet_closed")
                         selectedPendingTxForSheet = null
                         automaticallyShowPendingSheet = false
                     }
@@ -904,7 +969,8 @@ fun PendingTransactionDashboardCard(
                             }
                         },
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -932,6 +998,7 @@ fun PendingTransactionDashboardCard(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFFF8FAFC))
                         .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .piggyReplayMask()
                 )
             }
 
@@ -1103,7 +1170,10 @@ fun VirtualCardsWidget(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(190.dp)
-                .clickable { onClick() },
+                .clickable {
+                    PiggyAnalytics.trackDashboardAction("virtual_card_clicked")
+                    onClick()
+                },
             shape = RoundedCornerShape(28.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
         ) {
@@ -1156,7 +1226,13 @@ fun VirtualCardsWidget(
                             ) {
                                 // Privacy Toggle (Eyeball) Button
                                 IconButton(
-                                    onClick = onTogglePrivacy,
+                                    onClick = {
+                                        PiggyAnalytics.trackDashboardAction(
+                                            "privacy_mode_toggled",
+                                            mapOf("enabled" to !isPrivacyMode)
+                                        )
+                                        onTogglePrivacy()
+                                    },
                                     modifier = Modifier
                                         .background(Color.White.copy(alpha = 0.2f), CircleShape)
                                         .size(32.dp)
@@ -1171,7 +1247,10 @@ fun VirtualCardsWidget(
 
                                 // Brush Button (ALWAYS visible for 1 account or more)
                                 IconButton(
-                                    onClick = { showColorPickerSheet = true },
+                                    onClick = {
+                                        PiggyAnalytics.trackDashboardAction("virtual_card_color_opened")
+                                        showColorPickerSheet = true
+                                    },
                                     modifier = Modifier
                                         .background(Color.White.copy(alpha = 0.2f), CircleShape)
                                         .size(32.dp)
@@ -1191,6 +1270,13 @@ fun VirtualCardsWidget(
                                             val nextIndex = (currentIndex + 1) % accounts.size
                                             currentIndex = nextIndex
                                             val switchedAcc = accounts.getOrNull(nextIndex)
+                                            PiggyAnalytics.trackDashboardAction(
+                                                "virtual_card_switched",
+                                                mapOf(
+                                                    "account_index" to nextIndex,
+                                                    "total_accounts" to accounts.size
+                                                )
+                                            )
                                             onAccountSelected(switchedAcc?.id)
                                         },
                                         modifier = Modifier
@@ -1224,7 +1310,8 @@ fun VirtualCardsWidget(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask()
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Row(
@@ -1250,10 +1337,18 @@ fun VirtualCardsWidget(
                                             color = Color.White.copy(alpha = 0.8f),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Medium,
-                                            letterSpacing = 2.sp
+                                            letterSpacing = 2.sp,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                         IconButton(
-                                            onClick = { isCardIdVisible = !isCardIdVisible },
+                                            onClick = {
+                                                val nextVisible = !isCardIdVisible
+                                                PiggyAnalytics.trackDashboardAction(
+                                                    "card_id_visibility_toggled",
+                                                    mapOf("visible" to nextVisible)
+                                                )
+                                                isCardIdVisible = nextVisible
+                                            },
                                             modifier = Modifier.size(24.dp)
                                         ) {
                                             Icon(
@@ -1284,8 +1379,15 @@ fun VirtualCardsWidget(
     if (showColorPickerSheet) {
         CardColorPickerBottomSheet(
             account = activeAccount,
-            onDismiss = { showColorPickerSheet = false },
+            onDismiss = {
+                PiggyAnalytics.trackDashboardAction("virtual_card_color_dismissed")
+                showColorPickerSheet = false
+            },
             onSelectColor = { selectedColorHex ->
+                PiggyAnalytics.trackDashboardAction(
+                    "virtual_card_color_selected",
+                    mapOf("has_existing_account" to (activeAccount != null))
+                )
                 onUpdateAccountColor(activeAccount, selectedColorHex)
                 showColorPickerSheet = false
             }
@@ -1303,7 +1405,10 @@ fun GoalsHorizontalList(
 ) {
     if (goals.isEmpty()) {
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable { onClick() },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable {
+                PiggyAnalytics.trackDashboardAction("goals_card_clicked", mapOf("has_goals" to false))
+                onClick()
+            },
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -1323,7 +1428,10 @@ fun GoalsHorizontalList(
                 val progress = if (!isOpenSavings) (saved / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
                 
                 Card(
-                    modifier = Modifier.weight(1f).height(120.dp).clickable { onClick() },
+                    modifier = Modifier.weight(1f).height(120.dp).clickable {
+                        PiggyAnalytics.trackDashboardAction("goals_card_clicked", mapOf("has_goals" to true))
+                        onClick()
+                    },
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -1342,7 +1450,12 @@ fun GoalsHorizontalList(
                             } else {
                                 "${getCurrencySymbol(appCurrency)}${String.format("%.0f", saved)} / ${getCurrencySymbol(appCurrency)}${String.format("%.0f", goal.targetAmount)}"
                             }
-                            Text(text = goalText, color = TextLight, fontSize = 12.sp)
+                            Text(
+                                text = goalText,
+                                color = TextLight,
+                                fontSize = 12.sp,
+                                modifier = Modifier.piggyReplayMask()
+                            )
                         }
                         
                         Column {

@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,11 +78,26 @@ import com.oryno.piggy_ledger.data.AssetEntity
 import com.oryno.piggy_ledger.data.AssetType
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.data.PortfolioHistoryEntity
+import com.oryno.piggy_ledger.ui.theme.AccentBlue
+import com.oryno.piggy_ledger.ui.theme.AmberDark
+import com.oryno.piggy_ledger.ui.theme.AmberDeep
+import com.oryno.piggy_ledger.ui.theme.EmeraldStrong
+import com.oryno.piggy_ledger.ui.theme.EmeraldSuccess
+import com.oryno.piggy_ledger.ui.theme.EmeraldText
+import com.oryno.piggy_ledger.ui.theme.GoldPrimary
+import com.oryno.piggy_ledger.ui.theme.IndigoPrimary
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
-import com.oryno.piggy_ledger.ui.theme.AccentBlue
 import com.oryno.piggy_ledger.ui.theme.PurplePrimary
-import com.oryno.piggy_ledger.ui.theme.IndigoPrimary
+import com.oryno.piggy_ledger.ui.theme.RedBgLight
+import com.oryno.piggy_ledger.ui.theme.RedError
+import com.oryno.piggy_ledger.ui.theme.RedTextDark
+import com.oryno.piggy_ledger.ui.theme.SlateBorder
+import com.oryno.piggy_ledger.ui.theme.SlateMutedBg
+import com.oryno.piggy_ledger.ui.theme.SlateOutline
+import com.oryno.piggy_ledger.ui.theme.SlatePageBg
+import com.oryno.piggy_ledger.ui.theme.SlateSecondary
+import com.oryno.piggy_ledger.ui.theme.SlateSubtle
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.ui.wealth.WealthViewModel
 import java.util.Locale
@@ -94,7 +110,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 fun WealthCommoditiesScreen(
     onBack: () -> Unit,
     onNavigateToAssetDetail: (String) -> Unit,
-    onNavigateToMarketDetail: (String, String) -> Unit
+    onNavigateToMarketDetail: (String, String) -> Unit,
+    isPrivacyMode: Boolean = false,
+    onTogglePrivacy: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -128,7 +146,7 @@ fun WealthCommoditiesScreen(
     }
 
     Scaffold(
-        containerColor = Color(0xFFF8FAFC),
+        containerColor = SlatePageBg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -142,44 +160,59 @@ fun WealthCommoditiesScreen(
         },
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.wealth_portfolio_title),
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDark,
-                        fontSize = 18.sp
-                    )
-                },
+                title = {},
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_icon),
-                            tint = NavyDark
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { viewModel.fetchLivePrices(forceRefresh = true) },
-                        enabled = !uiState.isLoadingPrices
-                    ) {
-                        if (uiState.isLoadingPrices) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = PinkPrimary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.refresh_rates_desc),
-                                tint = NavyDark
-                            )
+                    Box(modifier = Modifier.padding(start = 12.dp)) {
+                        Surface(
+                            onClick = onBack,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.90f),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("wealth_back_btn")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back_icon),
+                                    tint = NavyDark,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                actions = {
+                    Box(modifier = Modifier.padding(end = 12.dp)) {
+                        Surface(
+                            onClick = onTogglePrivacy,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.90f),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("wealth_privacy_toggle_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (isPrivacyMode) R.drawable.ic_eye_closed else R.drawable.ic_eye_open
+                                    ),
+                                    contentDescription = "Toggle Privacy Mode",
+                                    tint = NavyDark,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent
+                )
             )
         }
     ) { padding ->
@@ -212,7 +245,7 @@ fun WealthCommoditiesScreen(
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue),
+                                text = if (isPrivacyMode) "••••" else String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue),
                                 fontSize = 28.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = NavyDark
@@ -222,13 +255,13 @@ fun WealthCommoditiesScreen(
 
                             // Clean Percentage | Number Redesign (Off-white rounded badge)
                             val isProfit = uiState.overallGainLoss >= 0
-                            val badgeFg = if (isProfit) Color(0xFF15803D) else Color(0xFFB91C1C)
+                            val badgeFg = if (isProfit) EmeraldText else RedTextDark
                             val icon = if (isProfit) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown
 
                             Surface(
                                 shape = RoundedCornerShape(25.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                color = SlatePageBg,
+                                border = BorderStroke(1.dp, SlateBorder),
                                 modifier = Modifier.padding(top = 4.dp)
                             ) {
                                 Row(
@@ -243,7 +276,7 @@ fun WealthCommoditiesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", uiState.overallGainLossPercentage)}% | ${String.format(Locale.getDefault(), "%,.2f", uiState.overallGainLoss)} ${stringResource(R.string.currency_egp)}",
+                                        text = if (isPrivacyMode) "••••" else "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", uiState.overallGainLossPercentage)}% | ${String.format(Locale.getDefault(), "%,.2f", uiState.overallGainLoss)} ${stringResource(R.string.currency_egp)}",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = badgeFg
@@ -265,6 +298,7 @@ fun WealthCommoditiesScreen(
                             history = uiState.portfolioHistory,
                             currentTotal = uiState.totalWealthValue,
                             timeframe = selectedTimeframe,
+                            isPrivacyMode = isPrivacyMode,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(130.dp)
@@ -287,7 +321,7 @@ fun WealthCommoditiesScreen(
                                     val isSelected = selectedTimeframe == tf
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (isSelected) PinkPrimary else Color(0xFFF1F5F9),
+                                        color = if (isSelected) PinkPrimary else SlateMutedBg,
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(34.dp)
@@ -351,13 +385,13 @@ fun WealthCommoditiesScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
                     ) {
-                        item { ModernRateCard(stringResource(R.string.overall_gold), overallGoldRate, Color(0xFFD97706), R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "Overall") } }
-                        item { ModernRateCard(stringResource(R.string.purity_k24), uiState.liveRates.gold24k, Color(0xFFD97706), R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "24k") } }
-                        item { ModernRateCard(stringResource(R.string.purity_k21), uiState.liveRates.gold21k, Color(0xFFB45309), R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "21k") } }
-                        item { ModernRateCard(stringResource(R.string.purity_k18), uiState.liveRates.gold18k, Color(0xFF92400E), R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "18k") } }
-                        item { ModernRateCard(stringResource(R.string.purity_s999), uiState.liveRates.silver999, Color(0xFF475569), R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "999") } }
-                        item { ModernRateCard(stringResource(R.string.purity_s925), uiState.liveRates.silver925, Color(0xFF64748B), R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "925") } }
-                        item { ModernRateCard(stringResource(R.string.purity_s900), uiState.liveRates.silver900, Color(0xFF94A3B8), R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "900") } }
+                        item { ModernRateCard(stringResource(R.string.overall_gold), overallGoldRate, GoldPrimary, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "Overall") } }
+                        item { ModernRateCard(stringResource(R.string.purity_k24), uiState.liveRates.gold24k, GoldPrimary, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "24k") } }
+                        item { ModernRateCard(stringResource(R.string.purity_k21), uiState.liveRates.gold21k, AmberDark, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "21k") } }
+                        item { ModernRateCard(stringResource(R.string.purity_k18), uiState.liveRates.gold18k, AmberDeep, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "18k") } }
+                        item { ModernRateCard(stringResource(R.string.purity_s999), uiState.liveRates.silver999, SlateSecondary, R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "999") } }
+                        item { ModernRateCard(stringResource(R.string.purity_s925), uiState.liveRates.silver925, TextLight, R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "925") } }
+                        item { ModernRateCard(stringResource(R.string.purity_s900), uiState.liveRates.silver900, SlateSubtle, R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "900") } }
                     }
                 }
             }
@@ -367,9 +401,9 @@ fun WealthCommoditiesScreen(
             item {
                 val diversityItems = remember(uiState) {
                     listOf(
-                        Triple(context.getString(R.string.asset_type_gold), uiState.goldTotalValue, R.drawable.ic_asset_gold to Color(0xFFD97706)),
-                        Triple(context.getString(R.string.asset_type_silver), uiState.silverTotalValue, R.drawable.ic_asset_silver to Color(0xFF475569)),
-                        Triple(context.getString(R.string.certificate_desc), uiState.certificatesTotalValue, R.drawable.ic_asset_certificate to Color(0xFF059669))
+                        Triple(context.getString(R.string.asset_type_gold), uiState.goldTotalValue, R.drawable.ic_asset_gold to GoldPrimary),
+                        Triple(context.getString(R.string.asset_type_silver), uiState.silverTotalValue, R.drawable.ic_asset_silver to SlateSecondary),
+                        Triple(context.getString(R.string.certificate_desc), uiState.certificatesTotalValue, R.drawable.ic_asset_certificate to EmeraldStrong)
                     )
                 }
                 val divPagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { diversityItems.size })
@@ -393,7 +427,7 @@ fun WealthCommoditiesScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) { page: Int ->
                         val (label, value, meta) = diversityItems[page]
-                        DiversityIndicator(label, value, meta.second, meta.first)
+                        DiversityIndicator(label, value, meta.second, meta.first, isPrivacyMode = isPrivacyMode)
                     }
                     
                     if (diversityItems.size > 1) {
@@ -412,7 +446,7 @@ fun WealthCommoditiesScreen(
                                         .height(5.dp)
                                         .width(width)
                                         .clip(CircleShape)
-                                        .background(if (isSelected) PinkPrimary else Color(0xFFCBD5E1))
+                                        .background(if (isSelected) PinkPrimary else SlateOutline)
                                 )
                             }
                         }
@@ -600,6 +634,7 @@ private fun RealDynamicPortfolioChart(
     history: List<PortfolioHistoryEntity>,
     currentTotal: Double,
     timeframe: String,
+    isPrivacyMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val count = when (timeframe) {
@@ -847,11 +882,11 @@ private fun RealDynamicPortfolioChart(
                             Surface(
                                 modifier = Modifier.offset(x = clampedXDp, y = clampedYDp),
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF059669),
+                                color = EmeraldStrong,
                                 shadowElevation = 4.dp
                             ) {
                                 Text(
-                                    text = stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", price.toDouble())),
+                                    text = if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", price.toDouble())),
                                     color = Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -945,7 +980,8 @@ private fun AssetCardStack(
     assets: List<AssetEntity>,
     assetValuations: Map<String, Double>,
     onNavigateToAssetDetail: (String) -> Unit,
-    onMenuClick: (AssetEntity) -> Unit
+    onMenuClick: (AssetEntity) -> Unit,
+    isPrivacyMode: Boolean = false
 ) {
     var currentIndex by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -1076,6 +1112,7 @@ private fun AssetCardStack(
                     asset = asset,
                     valuation = valuation,
                     cardBgColor = cardColor,
+                    isPrivacyMode = isPrivacyMode,
                     onCardClick = { onNavigateToAssetDetail(asset.id) },
                     onMenuClick = { onMenuClick(asset) }
                 )
@@ -1089,6 +1126,7 @@ private fun SwipeableAssetCard(
     asset: AssetEntity,
     valuation: Double,
     cardBgColor: Color = PinkPrimary,
+    isPrivacyMode: Boolean = false,
     onCardClick: () -> Unit,
     onMenuClick: () -> Unit
 ) {
@@ -1185,11 +1223,12 @@ private fun SwipeableAssetCard(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.Bottom
                 ) {
+                    val cardValuationText = if (isPrivacyMode) "••••" else String.format(Locale.getDefault(), "%,.0f", valuation)
                     Text(
-                        text = String.format(Locale.getDefault(), "%,.0f", valuation),
+                        text = cardValuationText,
                         fontSize = responsiveTextSize(
                             baseSp = 42f,
-                            text = String.format(Locale.getDefault(), "%,.0f", valuation),
+                            text = cardValuationText,
                             minSp = 28f
                         ),
                         fontWeight = FontWeight.Black,
@@ -1199,21 +1238,27 @@ private fun SwipeableAssetCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "EG",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
+                    if (!isPrivacyMode) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "EG",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // PnL Badge Pill strictly below valuation, shifted upwards closer to the valuation
                 val pnlSign = if (pnl >= 0) "+" else ""
-                val pnlText = "$pnlSign${String.format(Locale.getDefault(), "%.0f", pnlPct)}% | $pnlSign${String.format(Locale.getDefault(), "%,.1f", pnl)}"
+                val pnlText = if (isPrivacyMode) {
+                    "••••"
+                } else {
+                    "$pnlSign${String.format(Locale.getDefault(), "%.0f", pnlPct)}% | $pnlSign${String.format(Locale.getDefault(), "%,.1f", pnl)}"
+                }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = Color.White.copy(alpha = 0.28f)
@@ -2030,7 +2075,8 @@ private fun DiversityIndicator(
     value: Double,
     color: Color,
     iconRes: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPrivacyMode: Boolean = false
 ) {
     Surface(
         modifier = modifier
@@ -2038,7 +2084,7 @@ private fun DiversityIndicator(
             .clip(RoundedCornerShape(20.dp)),
         shape = RoundedCornerShape(20.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        border = BorderStroke(1.dp, SlateBorder),
         shadowElevation = 0.dp
     ) {
         Row(
@@ -2078,7 +2124,7 @@ private fun DiversityIndicator(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${String.format(Locale.getDefault(), "%,.0f", value)} ${stringResource(R.string.currency_egp)}",
+                    text = if (isPrivacyMode) "•••• ${stringResource(R.string.currency_egp)}" else "${String.format(Locale.getDefault(), "%,.0f", value)} ${stringResource(R.string.currency_egp)}",
                     fontSize = 12.sp,
                     color = TextLight,
                     maxLines = 1,

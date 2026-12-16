@@ -17,7 +17,7 @@ import com.oryno.piggy_ledger.data.PiggyLedgerRepository
 import com.oryno.piggy_ledger.data.StreakManager
 import com.oryno.piggy_ledger.data.Transaction
 import com.oryno.piggy_ledger.data.UserPreferences
-import com.posthog.PostHog
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -252,18 +252,14 @@ class PiggyLedgerViewModel(
             val jsonString = json.encodeToString(currentMap)
             userPreferences.saveCustomIdentifiersJson(jsonString)
 
-            try {
-                PostHog.capture(
-                    event = "custom_identifier_added",
-                    properties = mapOf(
-                        "provider" to providerName,
-                        "added_keywords" to keywords.joinToString(", "),
-                        "total_keywords_for_provider" to existingKeywords.size
-                    )
+            PiggyAnalytics.trackEvent(
+                "custom_identifier_added",
+                mapOf(
+                    "provider" to providerName,
+                    "added_count" to keywords.size,
+                    "total_keywords_for_provider" to existingKeywords.size
                 )
-            } catch (e: Exception) {
-                android.util.Log.e("PostHog", "Failed to capture custom identifier added", e)
-            }
+            )
 
             // Upload identifier keywords to central repository post endpoint
             uploadIdentifierKeywordsToPost(providerName, existingKeywords)
@@ -343,18 +339,14 @@ class PiggyLedgerViewModel(
             val streakDates = com.oryno.piggy_ledger.data.StreakManager.getActionDates(context)
             val backup = repository.getFullBackup(streakDates)
             val jsonString = json.encodeToString(backup)
-            try {
-                PostHog.capture(
-                    event = "data_exported",
-                    properties = mapOf(
-                        "total_goals" to backup.goals.size,
-                        "total_loans" to backup.loans.size,
-                        "total_transactions" to backup.transactions.size
-                    )
+            PiggyAnalytics.trackEvent(
+                "data_exported",
+                mapOf(
+                    "total_goals" to backup.goals.size,
+                    "total_loans" to backup.loans.size,
+                    "total_transactions" to backup.transactions.size
                 )
-            } catch (e: Exception) {
-                android.util.Log.e("PostHog", "Failed to capture data exported", e)
-            }
+            )
             onResult(jsonString)
         }
     }
@@ -373,21 +365,17 @@ class PiggyLedgerViewModel(
                 pendingTransactions = backup.pendingTransactions,
                 streakDates = backup.streakDates
             )
-            try {
-                PostHog.capture(
-                    event = "csv_data_exported",
-                    properties = mapOf(
-                        "total_goals" to backup.goals.size,
-                        "total_loans" to backup.loans.size,
-                        "total_transactions" to backup.transactions.size,
-                        "total_accounts" to backup.accounts.size,
-                        "total_account_transactions" to backup.accountTransactions.size,
-                        "total_pending_transactions" to backup.pendingTransactions.size
-                    )
+            PiggyAnalytics.trackEvent(
+                "csv_data_exported",
+                mapOf(
+                    "total_goals" to backup.goals.size,
+                    "total_loans" to backup.loans.size,
+                    "total_transactions" to backup.transactions.size,
+                    "total_accounts" to backup.accounts.size,
+                    "total_account_transactions" to backup.accountTransactions.size,
+                    "total_pending_transactions" to backup.pendingTransactions.size
                 )
-            } catch (e: Exception) {
-                android.util.Log.e("PostHog", "Failed to capture csv data exported", e)
-            }
+            )
             onResult(csvString)
         }
     }
@@ -406,21 +394,17 @@ class PiggyLedgerViewModel(
                 pendingTransactions = backup.pendingTransactions,
                 streakDates = backup.streakDates
             )
-            try {
-                PostHog.capture(
-                    event = "excel_data_exported",
-                    properties = mapOf(
-                        "total_goals" to backup.goals.size,
-                        "total_loans" to backup.loans.size,
-                        "total_transactions" to backup.transactions.size,
-                        "total_accounts" to backup.accounts.size,
-                        "total_account_transactions" to backup.accountTransactions.size,
-                        "total_pending_transactions" to backup.pendingTransactions.size
-                    )
+            PiggyAnalytics.trackEvent(
+                "excel_data_exported",
+                mapOf(
+                    "total_goals" to backup.goals.size,
+                    "total_loans" to backup.loans.size,
+                    "total_transactions" to backup.transactions.size,
+                    "total_accounts" to backup.accounts.size,
+                    "total_account_transactions" to backup.accountTransactions.size,
+                    "total_pending_transactions" to backup.pendingTransactions.size
                 )
-            } catch (e: Exception) {
-                android.util.Log.e("PostHog", "Failed to capture excel data exported", e)
-            }
+            )
             onResult(excelString)
         }
     }
@@ -433,20 +417,16 @@ class PiggyLedgerViewModel(
                 com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
-                try {
-                    PostHog.capture(
-                        event = "data_imported",
-                        properties = mapOf(
-                            "total_goals" to backup.goals.size,
-                            "total_loans" to backup.loans.size,
-                            "total_transactions" to backup.transactions.size,
-                            "total_accounts" to backup.accounts.size,
-                            "total_account_transactions" to backup.accountTransactions.size
-                        )
+                PiggyAnalytics.trackEvent(
+                    "data_imported",
+                    mapOf(
+                        "total_goals" to backup.goals.size,
+                        "total_loans" to backup.loans.size,
+                        "total_transactions" to backup.transactions.size,
+                        "total_accounts" to backup.accounts.size,
+                        "total_account_transactions" to backup.accountTransactions.size
                     )
-                } catch (e: Exception) {
-                    // Ignore analytics error
-                }
+                )
                 onComplete(true)
             } catch (e: Exception) {
                 android.util.Log.e("PiggyLedgerViewModel", "Failed to restore backup", e)
@@ -473,6 +453,9 @@ class PiggyLedgerViewModel(
                 )
             }
             java.util.Locale.setDefault(java.util.Locale.forLanguageTag(lang))
+            PiggyAnalytics.registerSuperProperties(mapOf("app_language" to lang))
+            PiggyAnalytics.updatePersonProperties(mapOf("app_language" to lang))
+            PiggyAnalytics.trackEvent("language_changed", mapOf("language" to lang))
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
@@ -542,14 +525,13 @@ class PiggyLedgerViewModel(
     fun setPremiumStatus(isPremium: Boolean) {
         viewModelScope.launch {
             userPreferences.savePremiumStatus(isPremium)
-            try {
-                PostHog.capture(
-                    event = "premium_status_changed",
-                    properties = mapOf("is_premium" to isPremium)
-                )
-            } catch (e: Exception) {
-                // Ignore analytics error
-            }
+            val planType = if (isPremium) "pro" else "free"
+            PiggyAnalytics.registerSuperProperties(mapOf("is_pro" to isPremium, "plan_type" to planType))
+            PiggyAnalytics.updatePersonProperties(mapOf("is_pro" to isPremium, "plan_type" to planType))
+            PiggyAnalytics.trackEvent(
+                "premium_status_changed",
+                mapOf("is_premium" to isPremium, "plan_type" to planType)
+            )
         }
     }
 
@@ -582,10 +564,24 @@ class PiggyLedgerViewModel(
     fun setAuthUser(email: String, name: String, photoUrl: String, clerkUserId: String = "", phone: String = "", birthDate: String = "") {
         viewModelScope.launch {
             userPreferences.saveAuthentication(true, email, name, photoUrl, phone, birthDate, userId = clerkUserId)
-            PostHog.identify(email, mapOf("name" to name))
-            PostHog.capture(
-                event = "user_sign_in",
-                properties = mapOf("email" to email, "name" to name, "method" to "clerk")
+            val distinctId = email.ifBlank { clerkUserId }
+            val personProps = mutableMapOf<String, Any>(
+                "has_phone" to phone.isNotBlank(),
+                "has_birth_date" to birthDate.isNotBlank(),
+                "has_photo" to photoUrl.isNotBlank()
+            )
+            if (name.isNotBlank()) personProps["name"] = name
+            if (clerkUserId.isNotBlank()) personProps["clerk_user_id"] = clerkUserId
+            PiggyAnalytics.identifyUser(distinctId = distinctId, personProperties = personProps)
+            PiggyAnalytics.trackEvent(
+                "user_sign_in",
+                mapOf(
+                    "method" to "clerk",
+                    "has_name" to name.isNotBlank(),
+                    "has_phone" to phone.isNotBlank(),
+                    "has_birth_date" to birthDate.isNotBlank(),
+                    "has_photo" to photoUrl.isNotBlank()
+                )
             )
             com.oryno.piggy_ledger.ui.NotificationHelper(context).showAuthNotification(true)
 
@@ -633,9 +629,21 @@ class PiggyLedgerViewModel(
             val resolvedEmail = email.ifBlank { authUserEmail.value }
             val resolvedName = name.ifBlank { authUserName.value }
             if (resolvedEmail.isNotBlank()) {
-                try {
-                    PostHog.identify(resolvedEmail, mapOf("name" to resolvedName))
-                } catch (_: Exception) {}
+                val props = mutableMapOf<String, Any>()
+                if (resolvedName.isNotBlank()) props["name"] = resolvedName
+                if (phone != null) props["has_phone"] = phone.isNotBlank()
+                if (birthDate != null) props["has_birth_date"] = birthDate.isNotBlank()
+                if (photoUrl.isNotBlank()) props["has_photo"] = true
+                PiggyAnalytics.identifyUser(resolvedEmail, personProperties = props)
+                PiggyAnalytics.trackEvent(
+                    "profile_updated",
+                    mapOf(
+                        "updated_name" to name.isNotBlank(),
+                        "updated_photo" to photoUrl.isNotBlank(),
+                        "updated_phone" to (phone != null),
+                        "updated_birth_date" to (birthDate != null)
+                    )
+                )
             }
         }
     }
@@ -695,8 +703,8 @@ class PiggyLedgerViewModel(
                     android.util.Log.e("PiggyLedgerViewModel", "RevenueCat logOut failed", e)
                 }
                 userPreferences.saveAuthentication(false, "", "", "")
-                PostHog.capture("user_sign_out")
-                PostHog.reset()
+                PiggyAnalytics.trackEvent("user_sign_out", mapOf("forced_offline" to forceDeleteIfOffline))
+                PiggyAnalytics.resetSession()
                 com.oryno.piggy_ledger.ui.NotificationHelper(context).showAuthNotification(false)
 
                 _logoutState.value = LogoutState.Success
@@ -773,40 +781,31 @@ class PiggyLedgerViewModel(
     fun setBiometricLockEnabled(enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.saveBiometricLockEnabled(enabled)
-            PostHog.capture(
-                event = "security_setting_changed",
-                properties = mapOf("setting" to "biometric_lock", "enabled" to enabled)
-            )
+            PiggyAnalytics.registerSuperProperties(mapOf("biometric_lock_enabled" to enabled))
+            PiggyAnalytics.trackSecurityEvent("biometric_lock_toggled", mapOf("enabled" to enabled))
         }
     }
 
     fun setLockTimeout(seconds: Long) {
         viewModelScope.launch {
             userPreferences.saveLockTimeout(seconds)
-            PostHog.capture(
-                event = "security_setting_changed",
-                properties = mapOf("setting" to "lock_timeout", "timeout_seconds" to seconds)
-            )
+            PiggyAnalytics.trackSecurityEvent("lock_timeout_changed", mapOf("timeout_seconds" to seconds))
         }
     }
 
     fun setSelectedAppIcon(iconKey: String) {
         viewModelScope.launch {
             userPreferences.saveSelectedAppIcon(iconKey)
-            PostHog.capture(
-                event = "app_icon_changed",
-                properties = mapOf("icon" to iconKey)
-            )
+            PiggyAnalytics.registerSuperProperties(mapOf("selected_app_icon" to iconKey))
+            PiggyAnalytics.trackEvent("app_icon_changed", mapOf("icon" to iconKey))
         }
     }
 
     fun setScreenshotProtectionEnabled(enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.saveScreenshotProtectionEnabled(enabled)
-            PostHog.capture(
-                event = "security_setting_changed",
-                properties = mapOf("setting" to "screenshot_protection", "enabled" to enabled)
-            )
+            PiggyAnalytics.registerSuperProperties(mapOf("screenshot_protection_enabled" to enabled))
+            PiggyAnalytics.trackSecurityEvent("screenshot_protection_toggled", mapOf("enabled" to enabled))
         }
     }
 
@@ -944,15 +943,15 @@ class PiggyLedgerViewModel(
         customKeywords: List<String> = emptyList()
     ) {
         viewModelScope.launch {
-            PostHog.capture(
-                event = "account_created",
-                properties = mapOf(
-                    "account_name" to account.name,
+            PiggyAnalytics.trackEvent(
+                "account_created",
+                mapOf(
                     "account_type" to account.type.name,
                     "provider" to (account.provider ?: ""),
                     "currency" to account.currency,
-                    "initial_balance" to account.current_balance,
-                    "has_linked_notification_app" to !linkedNotificationPackage.isNullOrBlank()
+                    "has_initial_balance" to (account.current_balance != 0.0),
+                    "has_linked_notification_app" to !linkedNotificationPackage.isNullOrBlank(),
+                    "custom_keywords_count" to customKeywords.size
                 )
             )
             if (!linkedNotificationPackage.isNullOrBlank()) {
@@ -1009,10 +1008,9 @@ class PiggyLedgerViewModel(
     fun updateAccount(account: com.oryno.piggy_ledger.data.Account) {
         viewModelScope.launch {
             repository.updateAccount(account)
-            PostHog.capture(
-                event = "account_updated",
-                properties = mapOf(
-                    "account_name" to account.name,
+            PiggyAnalytics.trackEvent(
+                "account_updated",
+                mapOf(
                     "account_type" to account.type.name,
                     "provider" to (account.provider ?: ""),
                     "currency" to account.currency
@@ -1028,10 +1026,7 @@ class PiggyLedgerViewModel(
             if (_selectedAccountId.value == id) {
                 selectAccount(null)
             }
-            PostHog.capture(
-                event = "account_deleted",
-                properties = mapOf("account_id" to id)
-            )
+            PiggyAnalytics.trackEvent("account_deleted", mapOf("account_id" to id))
         }
     }
 
@@ -1122,9 +1117,9 @@ class PiggyLedgerViewModel(
         viewModelScope.launch {
             userPreferences.savePreferredAccountId(accountId)
         }
-        PostHog.capture(
-            event = "account_selected",
-            properties = mapOf("account_id" to (accountId ?: -1))
+        PiggyAnalytics.trackEvent(
+            "account_selected",
+            mapOf("has_account" to !accountId.isNullOrBlank())
         )
     }
 
@@ -1149,6 +1144,10 @@ class PiggyLedgerViewModel(
                 current.remove(categoryKey)
             }
             userPreferences.saveCategoryLimitsJson(json.encodeToString(current))
+            PiggyAnalytics.trackEvent(
+                "category_limit_updated",
+                mapOf("category" to categoryKey, "removed" to (limit <= 0.0))
+            )
         }
     }
 
@@ -1158,9 +1157,9 @@ class PiggyLedgerViewModel(
             userPreferences.saveMonthlyBudget(safeBudget)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
-        PostHog.capture(
-            event = "budget_updated",
-            properties = mapOf("budget_amount" to safeBudget)
+        PiggyAnalytics.trackEvent(
+            "budget_updated",
+            mapOf("has_budget" to (safeBudget > 0.0))
         )
     }
 
@@ -1175,12 +1174,12 @@ class PiggyLedgerViewModel(
                     timestamp = timestamp
                 )
             )
-            PostHog.capture(
-                event = "account_transaction_added",
-                properties = mapOf(
+            PiggyAnalytics.trackEvent(
+                "account_transaction_added",
+                mapOf(
                     "account_id" to accountId,
-                    "amount" to amount,
-                    "merchant" to merchant,
+                    "direction" to if (amount >= 0) "income" else "expense",
+                    "has_merchant" to merchant.isNotBlank(),
                     "source" to source
                 )
             )
@@ -1196,6 +1195,9 @@ class PiggyLedgerViewModel(
     fun setAppCurrency(currencyCode: String) {
         viewModelScope.launch {
             userPreferences.saveAppCurrency(currencyCode)
+            PiggyAnalytics.registerSuperProperties(mapOf("app_currency" to currencyCode))
+            PiggyAnalytics.updatePersonProperties(mapOf("app_currency" to currencyCode))
+            PiggyAnalytics.trackEvent("currency_changed", mapOf("currency" to currencyCode))
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         }
     }
@@ -1264,18 +1266,32 @@ class PiggyLedgerViewModel(
                 android.util.Log.e("PiggyLedgerVM", "saveOnboardingAnswers failed (flag already saved)", e)
             }
 
-            try {
-                PostHog.capture(
-                    event = "onboarding_completed",
-                    properties = mapOf(
-                        "personalized_intent" to intent,
-                        "personalized_intensity" to intensity,
-                        "saving_mode" to savingMode
-                    )
+            PiggyAnalytics.updatePersonProperties(
+                mapOf(
+                    "personalized_intent" to intent,
+                    "personalized_intensity" to intensity,
+                    "saving_mode" to savingMode,
+                    "has_onboarded" to true
                 )
-            } catch (e: Exception) {
-                android.util.Log.e("PiggyLedgerVM", "onboarding_completed analytics failed", e)
-            }
+            )
+            PiggyAnalytics.registerSuperProperties(
+                mapOf(
+                    "personalized_intent" to intent,
+                    "personalized_intensity" to intensity,
+                    "saving_mode" to savingMode
+                )
+            )
+            PiggyAnalytics.trackEvent(
+                "onboarding_completed",
+                mapOf(
+                    "personalized_intent" to intent,
+                    "personalized_intensity" to intensity,
+                    "saving_mode" to savingMode,
+                    "relates_to_loans" to (relatesToLoans?.toString() ?: "unanswered"),
+                    "relates_to_accounts" to (relatesToAccounts?.toString() ?: "unanswered"),
+                    "relates_to_emergency" to (relatesToEmergency?.toString() ?: "unanswered")
+                )
+            )
             onSaved()
         }
     }
@@ -1292,7 +1308,12 @@ class PiggyLedgerViewModel(
                 userPreferences.saveAppLanguage(langCode)
                 val readableLanguage = com.oryno.piggy_ledger.data.OnboardingAnswerFormatter.formatLanguage(langCode)
                 repository.saveOnboardingAnswer("language", readableLanguage)
-                PostHog.capture("language_selection_completed", properties = mapOf("\$set" to mapOf("language" to langCode)))
+                PiggyAnalytics.registerSuperProperties(mapOf("app_language" to langCode))
+                PiggyAnalytics.updatePersonProperties(mapOf("app_language" to langCode))
+                PiggyAnalytics.trackEvent(
+                    "language_selection_completed",
+                    mapOf("language" to langCode, "readable_language" to readableLanguage)
+                )
             } catch (e: Exception) {
                 android.util.Log.e("PiggyLedgerVM", "language selection side-effects failed (flag already saved)", e)
             }
@@ -1305,7 +1326,11 @@ class PiggyLedgerViewModel(
             userPreferences.saveHeardAboutUs(true)
             try {
                 repository.saveOnboardingAnswer("hear_about_us_source", source)
-                PostHog.capture("hear_about_us_answered", properties = mapOf("source" to source, "\$set" to mapOf("hear_about_us_source" to source)))
+                PiggyAnalytics.updatePersonProperties(mapOf("hear_about_us_source" to source))
+                PiggyAnalytics.trackEvent(
+                    "hear_about_us_answered",
+                    mapOf("source" to source)
+                )
             } catch (e: Exception) {
                 android.util.Log.e("PiggyLedgerVM", "hear-about-us side-effects failed (flag already saved)", e)
             }
@@ -1323,6 +1348,7 @@ class PiggyLedgerViewModel(
             userPreferences.saveHeardAboutUs(true)
             userPreferences.saveOnboarding(true)
             userPreferences.savePersonalization(1, 1, "Balanced")
+            PiggyAnalytics.trackEvent("onboarding_skipped_already_have_account")
             onSaved()
         }
     }
@@ -1336,9 +1362,9 @@ class PiggyLedgerViewModel(
                     targetAmount = targetAmount
                 )
             )
-            PostHog.capture(
-                event = "goal_created",
-                properties = mapOf("goal_name" to name, "target_amount" to targetAmount, "goal_type" to "general", "deadline" to "none")
+            PiggyAnalytics.trackEvent(
+                "goal_created",
+                mapOf("goal_type" to "general", "has_target" to (targetAmount > 0.0), "deadline" to "none")
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
@@ -1359,11 +1385,13 @@ class PiggyLedgerViewModel(
                     note = note
                 )
             )
-            val allTx = repository.getTransactionsForGoal(goalId).first()
-            val runningTotal = allTx.sumOf { it.amount }
-            PostHog.capture(
-                event = "goal_transaction_added",
-                properties = mapOf("goal_id" to goalId, "amount" to amount, "note" to note, "running_total" to runningTotal)
+            PiggyAnalytics.trackEvent(
+                "goal_transaction_added",
+                mapOf(
+                    "goal_id" to goalId,
+                    "direction" to if (amount >= 0) "deposit" else "withdraw",
+                    "has_note" to note.isNotBlank()
+                )
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
@@ -1377,12 +1405,11 @@ class PiggyLedgerViewModel(
     fun addLoan(loan: Loan) {
         viewModelScope.launch {
             repository.insertLoan(loan)
-            PostHog.capture(
-                event = "loan_created",
-                properties = mapOf(
-                    "contact_name" to loan.contactName,
-                    "amount" to loan.amount,
-                    "type" to loan.type.name
+            PiggyAnalytics.trackEvent(
+                "loan_created",
+                mapOf(
+                    "type" to loan.type.name,
+                    "has_deadline" to (loan.deadline != null)
                 )
             )
             recordStreakAction()
@@ -1427,13 +1454,12 @@ class PiggyLedgerViewModel(
                     }
                 }
             } catch (_: Exception) { }
-            PostHog.capture(
-                event = "loan_payment_added",
-                properties = mapOf<String, Any>(
+            PiggyAnalytics.trackEvent(
+                "loan_payment_added",
+                mapOf(
                     "loan_id" to loanId,
-                    "amount" to amount,
-                    "note" to (note ?: ""),
-                    "account_id" to (accountId ?: "")
+                    "has_note" to !note.isNullOrBlank(),
+                    "has_account" to !accountId.isNullOrBlank()
                 )
             )
             recordStreakAction()
@@ -1448,10 +1474,7 @@ class PiggyLedgerViewModel(
     fun deleteLoanPayment(id: String) {
         viewModelScope.launch {
             repository.deleteLoanPayment(id)
-            PostHog.capture(
-                event = "loan_payment_deleted",
-                properties = mapOf("payment_id" to id)
-            )
+            PiggyAnalytics.trackEvent("loan_payment_deleted", mapOf("payment_id" to id))
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
@@ -1479,9 +1502,9 @@ class PiggyLedgerViewModel(
                 cancelLegacyContactId = !hasOtherOverdueSameContact
             )
             com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.clearLoanDeadlineNotified(context, id)
-            PostHog.capture(
-                event = "loan_paid",
-                properties = mapOf("loan_id" to id, "account_id" to (accountId ?: ""))
+            PiggyAnalytics.trackEvent(
+                "loan_paid",
+                mapOf("loan_id" to id, "has_account" to !accountId.isNullOrBlank())
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
@@ -1511,10 +1534,7 @@ class PiggyLedgerViewModel(
                 cancelLegacyContactId = !hasOtherOverdueSameContact
             )
             com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.clearLoanDeadlineNotified(context, id)
-            PostHog.capture(
-                event = "loan_deleted",
-                properties = mapOf("loan_id" to id)
-            )
+            PiggyAnalytics.trackEvent("loan_deleted", mapOf("loan_id" to id))
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
@@ -1526,10 +1546,7 @@ class PiggyLedgerViewModel(
     fun deleteGoal(id: String) {
         viewModelScope.launch {
             repository.deleteGoal(id)
-            PostHog.capture(
-                event = "goal_deleted",
-                properties = mapOf("goal_id" to id)
-            )
+            PiggyAnalytics.trackEvent("goal_deleted", mapOf("goal_id" to id))
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
@@ -1545,9 +1562,9 @@ class PiggyLedgerViewModel(
     fun resolvePendingTransaction(pendingId: String, accountId: String) {
         viewModelScope.launch {
             repository.resolvePendingTransaction(pendingId, accountId)
-            PostHog.capture(
-                event = "pending_transaction_resolved",
-                properties = mapOf("pending_id" to pendingId, "account_id" to accountId)
+            PiggyAnalytics.trackEvent(
+                "pending_transaction_resolved",
+                mapOf("pending_id" to pendingId, "account_id" to accountId)
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
@@ -1561,10 +1578,7 @@ class PiggyLedgerViewModel(
     fun deletePendingTransaction(pendingId: String) {
         viewModelScope.launch {
             repository.deletePendingTransaction(pendingId)
-            PostHog.capture(
-                event = "pending_transaction_deleted",
-                properties = mapOf("pending_id" to pendingId)
-            )
+            PiggyAnalytics.trackEvent("pending_transaction_deleted", mapOf("pending_id" to pendingId))
         }
     }
 
@@ -1601,6 +1615,15 @@ class PiggyLedgerViewModel(
         reason: PaywallReason,
         limitContext: String? = null
     ) {
+        PiggyAnalytics.trackPaywallEvent(
+            event = "paywall_trigger_opened",
+            source = "telegram_sheet",
+            extra = mapOf(
+                "feature_id" to startFeatureId,
+                "reason" to reason.name,
+                "has_limit_context" to !limitContext.isNullOrBlank()
+            )
+        )
         _paywallTrigger.value = PaywallTrigger(
             startFeatureId = startFeatureId,
             reason = reason,
@@ -1609,6 +1632,13 @@ class PiggyLedgerViewModel(
     }
 
     fun dismissPaywall() {
+        _paywallTrigger.value?.let { trigger ->
+            PiggyAnalytics.trackPaywallEvent(
+                event = "paywall_dismissed",
+                source = "telegram_sheet",
+                extra = mapOf("feature_id" to trigger.startFeatureId, "reason" to trigger.reason.name)
+            )
+        }
         _paywallTrigger.value = null
     }
 
@@ -1618,6 +1648,8 @@ class PiggyLedgerViewModel(
     fun togglePrivacyMode(context: Context) {
         if (!_isPrivacyModeEnabled.value) {
             _isPrivacyModeEnabled.value = true
+            PiggyAnalytics.registerSuperProperties(mapOf("privacy_mode_enabled" to true))
+            PiggyAnalytics.trackEvent("privacy_mode_toggled", mapOf("enabled" to true))
             viewModelScope.launch {
                 userPreferences.savePrivacyModeEnabled(true)
                 com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1627,12 +1659,15 @@ class PiggyLedgerViewModel(
                 context = context,
                 onSuccess = {
                     _isPrivacyModeEnabled.value = false
+                    PiggyAnalytics.registerSuperProperties(mapOf("privacy_mode_enabled" to false))
+                    PiggyAnalytics.trackEvent("privacy_mode_toggled", mapOf("enabled" to false))
                     viewModelScope.launch {
                         userPreferences.savePrivacyModeEnabled(false)
                         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
                     }
                 },
                 onError = { err ->
+                    PiggyAnalytics.trackEvent("privacy_mode_unhide_failed")
                     android.widget.Toast.makeText(
                         context,
                         err.ifBlank { "Authentication required to unhide numbers" },

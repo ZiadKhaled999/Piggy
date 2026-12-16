@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Firecracker Confetti Animation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: transparent;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="scene"></canvas>
+
+    <script>
+        (function () {
+            const canvas = document.getElementById('scene');
+            const ctx = canvas.getContext('2d', { alpha: true });
+
+            let width = window.innerWidth;
+            let height = window.innerHeight;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            window.addEventListener('resize', resize);
+            resize();
+
+            // Math & easing helpers
+            const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+            const easeOutExpo = (t) => t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
+            const easeInQuad = (t) => t * t;
+
+            // Particle arrays
+            const CONFETTI_COLORS = ['#1cb5e0', '#2ecc71', '#ff7043', '#ffca28', '#ff4081', '#2962ff'];
+            const confettiPieces = [];
+            const ribbons = [];
+            const rocketShards = [];
+            const rocketSparks = [];
+
+            // Emit sparkling exhaust particles behind the rising firecracker
+            function emitRocketSparks(x, y) {
+                for (let i = 0; i < 3; i++) {
+                    rocketSparks.push({
+                        x: x + (Math.random() - 0.5) * 10,
+                        y: y + 18 + Math.random() * 8,
+                        vx: (Math.random() - 0.5) * 95,
+                        vy: 80 + Math.random() * 140,
+                        size: 2.2 + Math.random() * 3,
+                        color: Math.random() < 0.5 ? '#ffca28' : (Math.random() < 0.5 ? '#ff4081' : '#ff7043'),
+                        life: 0,
+                        maxLife: 0.25 + Math.random() * 0.22
+                    });
+                }
+            }
+
+            // Spawn celebratory confetti, firecracker shards & curly streamers upon top impact
+            function spawnCelebration(originX, originY) {
+                confettiPieces.length = 0;
+                ribbons.length = 0;
+                rocketShards.length = 0;
+
+                // Firecracker detonation shards
+                const shardCount = 26;
+                for (let i = 0; i < shardCount; i++) {
+                    const angle = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.25;
+                    const speed = 190 + Math.random() * 440;
+                    rocketShards.push({
+                        x: originX,
+                        y: originY,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed * 0.85 + 70,
+                        size: 5 + Math.random() * 6,
+                        color: i % 3 === 0 ? '#ff4081' : (i % 3 === 1 ? '#ffca28' : '#2962ff'),
+                        rot: Math.random() * Math.PI * 2,
+                        vRot: (Math.random() - 0.5) * 18
+                    });
+                }
+
+                // Rectangular confetti tiles
+                for (let i = 0; i < 65; i++) {
+                    const angle = Math.PI * (0.06 + Math.random() * 0.88);
+                    const speed = 220 + Math.random() * 580;
+                    confettiPieces.push({
+                        x: originX + (Math.random() - 0.5) * 40,
+                        y: originY + Math.random() * 14,
+                        vx: Math.cos(angle) * speed * (Math.random() < 0.5 ? 1 : -1),
+                        vy: Math.sin(angle) * speed * (0.45 + Math.random() * 0.65),
+                        w: 11 + Math.random() * 10,
+                        h: 6 + Math.random() * 6,
+                        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+                        rot: Math.random() * Math.PI * 2,
+                        vRot: (Math.random() - 0.5) * 12,
+                        flipPhase: Math.random() * Math.PI * 2,
+                        flipSpeed: 7 + Math.random() * 8,
+                        swayFreq: 2.5 + Math.random() * 3,
+                        swayAmp: 35 + Math.random() * 45
+                    });
+                }
+
+                // Multiple festive curly ribbons & streamers in varied colors, shapes, and positions
+                const ribbonConfigs = [
+                    { type: 'loop', startX: width * 0.16, startY: height * 0.14, color: '#1cb5e0', thickness: 10, scale: 1.0, vx: -25, vy: 80, rot: 0, vRot: 0.4 },
+                    { type: 'arc', startX: width * 0.84, startY: height * 0.12, color: '#2ecc71', thickness: 14, scale: 1.15, vx: 30, vy: 95, rot: 0, vRot: -0.35 },
+                    { type: 'wave', startX: width * 0.34, startY: height * 0.08, color: '#ffca28', thickness: 9, scale: 0.95, vx: -15, vy: 110, rot: 0.2, vRot: 0.6 },
+                    { type: 'loop', startX: width * 0.68, startY: height * 0.17, color: '#ff7043', thickness: 8.5, scale: -0.9, vx: 22, vy: 85, rot: -0.15, vRot: -0.5 },
+                    { type: 'arc', startX: width * 0.24, startY: height * 0.22, color: '#ff4081', thickness: 8, scale: -0.85, vx: -35, vy: 120, rot: 0.4, vRot: 0.45 },
+                    { type: 'wave', startX: width * 0.76, startY: height * 0.23, color: '#2962ff', thickness: 9.5, scale: 0.9, vx: 28, vy: 105, rot: -0.3, vRot: -0.45 },
+                    { type: 'loop', startX: width * 0.50, startY: height * 0.11, color: '#2ecc71', thickness: 8, scale: 0.8, vx: 10, vy: 115, rot: 0.1, vRot: 0.55 }
+                ];
+                for (let i = 0; i < ribbonConfigs.length; i++) {
+                    ribbons.push(ribbonConfigs[i]);
+                }
+            }
+
+            // Render active celebration particles & curly streamers
+            function drawCelebration(timeSinceImpact) {
+                if (timeSinceImpact <= 0) return;
+
+                const t = timeSinceImpact;
+                const fadeOut = t > 2.0 ? clamp(1 - (t - 2.0) / 0.65, 0, 1) : 1;
+
+                ctx.save();
+                ctx.globalAlpha = fadeOut;
+
+                // Expanding shockwave ring at impact point
+                if (t < 0.5) {
+                    const ringP = easeOutExpo(t / 0.5);
+                    ctx.save();
+                    ctx.strokeStyle = `rgba(255, 64, 129, ${(1 - t / 0.5) * 0.75})`;
+                    ctx.lineWidth = 6 * (1 - t / 0.5) + 1;
+                    ctx.beginPath();
+                    ctx.arc(width * 0.5, 44, 18 + ringP * Math.min(width, height) * 0.45, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Dynamic falling gravity
+                const gravity = 860;
+
+                // 1. Firecracker detonation shards
+                for (let i = 0; i < rocketShards.length; i++) {
+                    const s = rocketShards[i];
+                    const drag = Math.pow(0.28, t);
+                    const px = s.x + (s.vx * (1 - drag)) / 1.4;
+                    const py = s.y + (s.vy * (1 - drag)) / 1.4 + 0.5 * 520 * t * t;
+                    const rot = s.rot + s.vRot * t;
+                    const scale = clamp(1 - t / 0.95, 0, 1);
+
+                    if (scale > 0.02) {
+                        ctx.save();
+                        ctx.translate(px, py);
+                        ctx.rotate(rot);
+                        ctx.scale(scale, scale);
+                        ctx.fillStyle = s.color;
+                        ctx.beginPath();
+                        ctx.moveTo(0, -s.size);
+                        ctx.lineTo(s.size * 0.8, s.size * 0.7);
+                        ctx.lineTo(-s.size * 0.8, s.size * 0.7);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+
+                // 2. Tumbling confetti rectangles
+                for (let i = 0; i < confettiPieces.length; i++) {
+                    const p = confettiPieces[i];
+                    const drag = Math.pow(0.32, t);
+                    const burstX = (p.vx * (1 - drag)) / 1.25;
+                    const burstY = (p.vy * (1 - drag)) / 1.25;
+                    const swayX = Math.sin(t * p.swayFreq + p.flipPhase) * p.swayAmp * clamp(t * 2, 0, 1);
+
+                    const px = p.x + burstX + swayX;
+                    const py = p.y + burstY + 0.5 * gravity * t * t;
+
+                    if (py > height + 40) continue;
+
+                    const rot = p.rot + p.vRot * t;
+                    const flipScale = Math.cos(t * p.flipSpeed + p.flipPhase);
+
+                    ctx.save();
+                    ctx.translate(px, py);
+                    ctx.rotate(rot);
+                    ctx.scale(1, Math.max(0.15, Math.abs(flipScale)));
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+                    ctx.restore();
+                }
+
+                // 3. Celebratory curly ribbons & streamers
+                const ribbonProgress = easeOutExpo(clamp(t / 0.55, 0, 1));
+                for (let i = 0; i < ribbons.length; i++) {
+                    const r = ribbons[i];
+                    const rx = r.startX + r.vx * t;
+                    const ry = r.startY + r.vy * t + 0.5 * 620 * t * t;
+                    const rRot = r.rot + r.vRot * t;
+
+                    ctx.save();
+                    ctx.translate(rx, ry);
+                    ctx.rotate(rRot);
+                    ctx.scale(r.scale * ribbonProgress, Math.abs(r.scale) * ribbonProgress);
+                    ctx.strokeStyle = r.color;
+                    ctx.lineWidth = r.thickness;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+
+                    ctx.beginPath();
+                    if (r.type === 'loop') {
+                        ctx.moveTo(-75, 10);
+                        ctx.bezierCurveTo(-30, 35, 25, 18, 22, -15);
+                        ctx.bezierCurveTo(19, -42, -16, -38, -14, -10);
+                        ctx.bezierCurveTo(-12, 18, 25, 32, 65, 26);
+                    } else if (r.type === 'arc') {
+                        ctx.moveTo(-55, -75);
+                        ctx.quadraticCurveTo(-25, 18, 85, 58);
+                    } else {
+                        ctx.moveTo(-60, 0);
+                        ctx.bezierCurveTo(-30, -32, -10, 32, 20, 0);
+                        ctx.bezierCurveTo(45, -26, 65, 22, 85, -4);
+                    }
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            // Draw a celebratory firecracker rocket with festive stripes and glowing fuse
+            function drawFirecracker(cx, cy, scale, angle, alpha, timeSec) {
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(angle);
+                ctx.scale(scale, scale);
+                ctx.globalAlpha = alpha;
+
+                const bodyW = 20;
+                const bodyH = 42;
+
+                // Soft shadow beneath rocket
+                ctx.save();
+                ctx.shadowColor = 'rgba(255, 64, 129, 0.45)';
+                ctx.shadowBlur = 16;
+                ctx.shadowOffsetY = 6;
+                ctx.fillStyle = '#ff4081';
+                ctx.beginPath();
+                ctx.roundRect(-bodyW * 0.5, -bodyH * 0.5, bodyW, bodyH, 5);
+                ctx.fill();
+                ctx.restore();
+
+                // Clipped festive diagonal stripes on firecracker cylinder
+                ctx.save();
+                ctx.beginPath();
+                ctx.roundRect(-bodyW * 0.5, -bodyH * 0.5, bodyW, bodyH, 5);
+                ctx.clip();
+
+                ctx.fillStyle = '#ff1744';
+                ctx.fillRect(-bodyW * 0.5, -bodyH * 0.5, bodyW, bodyH);
+
+                ctx.fillStyle = '#ffca28';
+                for (let sy = -bodyH; sy < bodyH * 1.5; sy += 16) {
+                    ctx.beginPath();
+                    ctx.moveTo(-bodyW, sy);
+                    ctx.lineTo(bodyW, sy - 10);
+                    ctx.lineTo(bodyW, sy - 3);
+                    ctx.lineTo(-bodyW, sy + 7);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.restore();
+
+                // Pointed gold & crimson nose cone
+                ctx.fillStyle = '#ffca28';
+                ctx.beginPath();
+                ctx.moveTo(0, -bodyH * 0.5 - 16);
+                ctx.lineTo(bodyW * 0.65, -bodyH * 0.5 + 1);
+                ctx.lineTo(-bodyW * 0.65, -bodyH * 0.5 + 1);
+                ctx.closePath();
+                ctx.fill();
+
+                // Side fins
+                ctx.fillStyle = '#2962ff';
+                ctx.beginPath();
+                ctx.moveTo(-bodyW * 0.5, bodyH * 0.15);
+                ctx.lineTo(-bodyW * 0.5 - 7, bodyH * 0.5 + 3);
+                ctx.lineTo(-bodyW * 0.5, bodyH * 0.5 - 2);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(bodyW * 0.5, bodyH * 0.15);
+                ctx.lineTo(bodyW * 0.5 + 7, bodyH * 0.5 + 3);
+                ctx.lineTo(bodyW * 0.5, bodyH * 0.5 - 2);
+                ctx.closePath();
+                ctx.fill();
+
+                // Glowing fuse & spark star at tail
+                const pulse = 0.8 + 0.2 * Math.sin(timeSec * 45);
+                ctx.strokeStyle = '#ffd54f';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(0, bodyH * 0.5);
+                ctx.quadraticCurveTo(4, bodyH * 0.5 + 6, -2, bodyH * 0.5 + 11);
+                ctx.stroke();
+
+                ctx.fillStyle = '#fff59d';
+                ctx.beginPath();
+                ctx.arc(-2, bodyH * 0.5 + 11, 5.5 * pulse, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ff6f00';
+                ctx.beginPath();
+                ctx.arc(-2, bodyH * 0.5 + 11, 3 * pulse, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // Animation timeline
+            const CYCLE_DURATION = 4.2;
+            let startTime = null;
+            let lastFrameTime = 0;
+            let celebrationTriggered = false;
+
+            function render(now) {
+                if (!startTime) {
+                    startTime = now;
+                    lastFrameTime = now;
+                }
+                const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+                lastFrameTime = now;
+
+                const elapsed = (now - startTime) / 1000;
+                const cycleTime = elapsed % CYCLE_DURATION;
+
+                // Reset trigger at start of each loop
+                if (cycleTime < 0.25) {
+                    celebrationTriggered = false;
+                }
+
+                const launchStart = 0.30;
+                const impactTime = 1.25;
+
+                const swipeRaw = clamp((cycleTime - launchStart) / (impactTime - launchStart), 0, 1);
+                const swipe = easeInQuad(swipeRaw);
+
+                const impactRaw = clamp((cycleTime - impactTime) / 0.38, 0, 1);
+                const impactExpand = easeOutExpo(impactRaw);
+
+                // Firecracker swells slightly right at top before vanishing into detonation shards
+                const popRaw = clamp((cycleTime - (impactTime - 0.04)) / 0.14, 0, 1);
+                const arrowPopScale = 1 + Math.sin(popRaw * Math.PI) * 0.65;
+                const arrowAlpha = cycleTime < impactTime ? 1 : clamp(1 - (cycleTime - impactTime) / 0.08, 0, 1);
+
+                // Spawn celebration particles once when firecracker reaches top
+                if (cycleTime >= impactTime && !celebrationTriggered) {
+                    celebrationTriggered = true;
+                    spawnCelebration(width * 0.5, 44);
+                }
+
+                // 1. Clear transparent canvas
+                ctx.clearRect(0, 0, width, height);
+
+                // 2. Firecracker launch trajectory from off-screen below the viewport
+                const launchStartY = height + 90;
+                const launchEndY = 44;
+                const rocketY = launchStartY + (launchEndY - launchStartY) * swipe;
+                const rocketWobble = swipeRaw > 0 && swipeRaw < 1
+                    ? Math.sin(swipeRaw * Math.PI * 5) * 14 * (1 - swipeRaw * 0.75)
+                    : 0;
+                const rocketX = width * 0.5 + rocketWobble;
+                const rocketTilt = swipeRaw > 0 && swipeRaw < 1
+                    ? Math.cos(swipeRaw * Math.PI * 5) * 0.16 * (1 - swipeRaw * 0.5)
+                    : 0;
+
+                if (swipeRaw > 0.01 && swipeRaw < 0.99) {
+                    emitRocketSparks(rocketX, rocketY);
+                }
+
+                // Update & render fading exhaust sparks
+                for (let i = rocketSparks.length - 1; i >= 0; i--) {
+                    const sp = rocketSparks[i];
+                    sp.life += dt;
+                    if (sp.life >= sp.maxLife) {
+                        rocketSparks.splice(i, 1);
+                        continue;
+                    }
+                    sp.x += sp.vx * dt;
+                    sp.y += sp.vy * dt;
+                    const lifeRatio = 1 - sp.life / sp.maxLife;
+                    ctx.save();
+                    ctx.globalAlpha = lifeRatio * 0.9;
+                    ctx.fillStyle = sp.color;
+                    ctx.beginPath();
+                    ctx.arc(sp.x, sp.y, sp.size * lifeRatio, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Short tapered pink-gold comet wake right behind the firecracker
+                if (swipeRaw > 0.01 && swipeRaw < 1 && arrowAlpha > 0.05) {
+                    const wakeLen = Math.min(130, (launchStartY - rocketY) * 0.65);
+                    if (wakeLen > 8) {
+                        const wakeGrad = ctx.createLinearGradient(rocketX, rocketY + 14, rocketX, rocketY + 14 + wakeLen);
+                        wakeGrad.addColorStop(0, 'rgba(255, 64, 129, 0.75)');
+                        wakeGrad.addColorStop(0.45, 'rgba(255, 167, 38, 0.35)');
+                        wakeGrad.addColorStop(1, 'rgba(255, 64, 129, 0)');
+                        ctx.save();
+                        ctx.globalAlpha = arrowAlpha;
+                        ctx.fillStyle = wakeGrad;
+                        ctx.beginPath();
+                        ctx.moveTo(rocketX - 7, rocketY + 14);
+                        ctx.lineTo(rocketX + 7, rocketY + 14);
+                        ctx.lineTo(rocketX + 1.5, rocketY + 14 + wakeLen);
+                        ctx.lineTo(rocketX - 1.5, rocketY + 14 + wakeLen);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+
+                // 3. Top-edge detonation flash
+                if (impactRaw > 0 && impactRaw < 1) {
+                    const flashAlpha = Math.sin(impactRaw * Math.PI) * 0.85;
+                    ctx.save();
+                    const impactGlow = ctx.createRadialGradient(
+                        width * 0.5, launchEndY, 0,
+                        width * 0.5, launchEndY, width * (0.28 + 0.65 * impactExpand)
+                    );
+                    impactGlow.addColorStop(0, `rgba(255, 224, 130, ${flashAlpha.toFixed(2)})`);
+                    impactGlow.addColorStop(0.5, `rgba(255, 64, 129, ${(flashAlpha * 0.45).toFixed(2)})`);
+                    impactGlow.addColorStop(1, 'rgba(255, 64, 129, 0)');
+                    ctx.fillStyle = impactGlow;
+                    ctx.fillRect(0, 0, width, height * 0.5);
+                    ctx.restore();
+                }
+
+                // 4. Firecracker rocket itself
+                if (arrowAlpha > 0.01) {
+                    drawFirecracker(rocketX, rocketY, arrowPopScale, rocketTilt, arrowAlpha, elapsed);
+                }
+
+                // 5. Celebratory confetti, firecracker shards & curly ribbons
+                if (cycleTime >= impactTime) {
+                    drawCelebration(cycleTime - impactTime);
+                }
+
+                requestAnimationFrame(render);
+            }
+
+            window.onload = function () {
+                resize();
+                requestAnimationFrame(render);
+            };
+        })();
+    </script>
+</body>
+</html>

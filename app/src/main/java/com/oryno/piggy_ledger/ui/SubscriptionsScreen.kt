@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -83,8 +84,26 @@ import com.oryno.piggy_ledger.ui.subscription.CatalogItem
 import com.oryno.piggy_ledger.ui.subscription.SubResponsiveSpec
 import com.oryno.piggy_ledger.ui.subscription.SubscriptionTab
 import com.oryno.piggy_ledger.ui.subscription.SubscriptionViewModel
+import com.oryno.piggy_ledger.ui.theme.AmberBgLight
+import com.oryno.piggy_ledger.ui.theme.AmberDark
+import com.oryno.piggy_ledger.ui.theme.AmberTintSoft
+import com.oryno.piggy_ledger.ui.theme.BlueBgLight
+import com.oryno.piggy_ledger.ui.theme.BlueStrong
+import com.oryno.piggy_ledger.ui.theme.GoldPrimary
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.ui.theme.PurpleBgLight
+import com.oryno.piggy_ledger.ui.theme.PurpleDeep
+import com.oryno.piggy_ledger.ui.theme.RedAlertText
+import com.oryno.piggy_ledger.ui.theme.RedBgLight
+import com.oryno.piggy_ledger.ui.theme.RedBorderLight
+import com.oryno.piggy_ledger.ui.theme.RedDanger
+import com.oryno.piggy_ledger.ui.theme.SlateBorder
+import com.oryno.piggy_ledger.ui.theme.SlateMutedBg
+import com.oryno.piggy_ledger.ui.theme.SlateOutline
+import com.oryno.piggy_ledger.ui.theme.SlatePageBg
+import com.oryno.piggy_ledger.ui.theme.SlateSecondary
+import com.oryno.piggy_ledger.ui.theme.SlateSubtle
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import java.text.SimpleDateFormat
 import java.util.*
@@ -98,7 +117,9 @@ enum class MainSubNavTab {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubscriptionsScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isPrivacyMode: Boolean = false,
+    onTogglePrivacy: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val dao = remember { PiggyLedgerDatabase.getInstance(context).piggyLedgerDao() }
@@ -168,7 +189,9 @@ fun SubscriptionsScreen(
             onUpdateAccount = { newAccountId ->
                 viewModel.updateLinkedAccount(activeDetailSub, newAccountId)
             },
-            onPayNow = { subToPayNow = activeDetailSub }
+            onPayNow = { subToPayNow = activeDetailSub },
+            isPrivacyMode = isPrivacyMode,
+            onTogglePrivacy = onTogglePrivacy
         )
         return
     }
@@ -241,32 +264,62 @@ fun SubscriptionsScreen(
         val spec = remember(maxWidth) { SubResponsiveSpec(maxWidth) }
 
         Scaffold(
-            containerColor = Color(0xFFF8FAFC),
+            containerColor = SlatePageBg,
             topBar = {
                 TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.subscriptions_title),
-                            fontWeight = FontWeight.Bold,
-                            color = NavyDark,
-                            fontSize = spec.sp(18f, min = 14.5f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
+                    title = {},
                     navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("sub_back_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back_btn),
-                                tint = NavyDark
-                            )
+                        Box(modifier = Modifier.padding(start = 12.dp)) {
+                            Surface(
+                                onClick = onBack,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.90f),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .testTag("sub_back_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.back_btn),
+                                        tint = NavyDark,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                    actions = {
+                        Box(modifier = Modifier.padding(end = 12.dp)) {
+                            Surface(
+                                onClick = onTogglePrivacy,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.90f),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .testTag("sub_privacy_toggle_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (isPrivacyMode) R.drawable.ic_eye_closed else R.drawable.ic_eye_open
+                                        ),
+                                        contentDescription = "Toggle Privacy Mode",
+                                        tint = NavyDark,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent
+                    )
                 )
             },
             bottomBar = {
@@ -367,6 +420,7 @@ fun SubscriptionsScreen(
                         },
                         uiState = uiState,
                         spec = spec,
+                        isPrivacyMode = isPrivacyMode,
                         onSubscriptionClick = { sub -> selectedDetailSubId = sub.id },
                         onOptionsClick = { sub -> subForOptions = sub }
                     )
@@ -375,6 +429,7 @@ fun SubscriptionsScreen(
                     SubscriptionsUpcomingView(
                         uiState = uiState,
                         spec = spec,
+                        isPrivacyMode = isPrivacyMode,
                         searchQuery = searchQuery,
                         isSearchActive = isSearchActive,
                         onSearchQueryChange = { searchQuery = it },
@@ -391,6 +446,7 @@ fun SubscriptionsScreen(
                     SubscriptionsCalendarView(
                         activeSubscriptions = uiState.activeSubscriptions,
                         spec = spec,
+                        isPrivacyMode = isPrivacyMode,
                         onSubscriptionClick = { sub -> selectedDetailSubId = sub.id }
                     )
                 }
@@ -457,6 +513,7 @@ private fun SubscriptionsSearchView(
     onCloseSearch: () -> Unit,
     uiState: com.oryno.piggy_ledger.ui.subscription.SubscriptionUiState,
     spec: SubResponsiveSpec,
+    isPrivacyMode: Boolean = false,
     onSubscriptionClick: (SubscriptionEntity) -> Unit,
     onOptionsClick: (SubscriptionEntity) -> Unit
 ) {
@@ -491,7 +548,7 @@ private fun SubscriptionsSearchView(
         modifier = Modifier
             .widthIn(max = spec.maxContentWidth)
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(SlatePageBg)
             .padding(horizontal = spec.screenHorizontalPadding)
     ) {
         Spacer(modifier = Modifier.height(spec.sectionSpacing))
@@ -689,6 +746,7 @@ private fun SubscriptionsSearchView(
                         linkedAccount = linkedMap[sub.accountId],
                         tab = tab,
                         spec = spec,
+                        isPrivacyMode = isPrivacyMode,
                         onCardClick = { onSubscriptionClick(sub) },
                         onOptionsClick = { onOptionsClick(sub) }
                     )
@@ -703,6 +761,7 @@ private fun SubscriptionsSearchView(
 private fun SubscriptionsUpcomingView(
     uiState: com.oryno.piggy_ledger.ui.subscription.SubscriptionUiState,
     spec: SubResponsiveSpec,
+    isPrivacyMode: Boolean = false,
     searchQuery: String,
     isSearchActive: Boolean,
     onSearchQueryChange: (String) -> Unit,
@@ -761,7 +820,7 @@ private fun SubscriptionsUpcomingView(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(spec.dp(24f, min = 18f)),
                 color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                border = BorderStroke(1.dp, SlateBorder),
                 shadowElevation = 2.dp
             ) {
                 Column(modifier = Modifier.padding(spec.cardPadding)) {
@@ -787,7 +846,7 @@ private fun SubscriptionsUpcomingView(
                             )
                             Spacer(modifier = Modifier.height(spec.dp(6f, min = 4f)))
                             Text(
-                                text = "${String.format(Locale.getDefault(), "%,.2f", uiState.totalMonthlyCost)} ${stringResource(R.string.egp_per_mo)}",
+                                text = if (isPrivacyMode) "•••• ${stringResource(R.string.egp_per_mo)}" else "${String.format(Locale.getDefault(), "%,.2f", uiState.totalMonthlyCost)} ${stringResource(R.string.egp_per_mo)}",
                                 fontSize = spec.sp(28f, min = 19.5f),
                                 lineHeight = spec.sp(33f, min = 23.5f),
                                 fontWeight = FontWeight.Black,
@@ -837,8 +896,8 @@ private fun SubscriptionsUpcomingView(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onSubscriptionClick(dueSub) },
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.dp, Color(0xFFFECACA))
+                            color = RedBgLight,
+                            border = BorderStroke(1.dp, RedBorderLight)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = spec.dp(14f, min = 10f), vertical = spec.dp(10f, min = 8f)),
@@ -847,7 +906,7 @@ private fun SubscriptionsUpcomingView(
                                 Icon(
                                     imageVector = Icons.Default.NotificationsActive,
                                     contentDescription = null,
-                                    tint = Color(0xFFDC2626),
+                                    tint = RedDanger,
                                     modifier = Modifier.size(spec.dp(20f, min = 16f))
                                 )
                                 Spacer(modifier = Modifier.width(spec.dp(10f, min = 6f)))
@@ -855,13 +914,13 @@ private fun SubscriptionsUpcomingView(
                                     text = stringResource(
                                         R.string.sub_due_alert_banner,
                                         dueSub.name,
-                                        "${dueSub.amount} ${dueSub.currency}",
+                                        if (isPrivacyMode) "••••" else "${dueSub.amount} ${dueSub.currency}",
                                         dueTimeText
                                     ),
                                     fontSize = spec.sp(12.5f, min = 10.5f),
                                     lineHeight = spec.sp(17f, min = 14f),
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF991B1B),
+                                    color = RedAlertText,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -869,7 +928,7 @@ private fun SubscriptionsUpcomingView(
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,
                                     contentDescription = null,
-                                    tint = Color(0xFFDC2626),
+                                    tint = RedDanger,
                                     modifier = Modifier.size(spec.dp(18f, min = 15f))
                                 )
                             }
@@ -931,6 +990,7 @@ private fun SubscriptionsUpcomingView(
                             linkedAccount = linkedAccount,
                             tab = SubscriptionTab.ACTIVE,
                             spec = spec,
+                            isPrivacyMode = isPrivacyMode,
                             onCardClick = { onSubscriptionClick(sub) },
                             onOptionsClick = { onOptionsClick(sub) }
                         )
@@ -1117,6 +1177,7 @@ private fun SubscriptionsUpcomingView(
                             linkedAccount = linkedAccount,
                             tab = uiState.selectedTab,
                             spec = spec,
+                            isPrivacyMode = isPrivacyMode,
                             onCardClick = { onSubscriptionClick(sub) },
                             onOptionsClick = { onOptionsClick(sub) }
                         )
@@ -1131,6 +1192,7 @@ private fun SubscriptionsUpcomingView(
 private fun SubscriptionsCalendarView(
     activeSubscriptions: List<SubscriptionEntity>,
     spec: SubResponsiveSpec,
+    isPrivacyMode: Boolean = false,
     onSubscriptionClick: (SubscriptionEntity) -> Unit
 ) {
     val context = LocalContext.current
@@ -1649,7 +1711,7 @@ private fun SubscriptionsCalendarView(
                                 modifier = Modifier.padding(start = 8.dp)
                             ) {
                                 Text(
-                                    text = "${String.format(Locale.getDefault(), "%,.2f", sub.amount)} ${sub.currency}",
+                                    text = if (isPrivacyMode) "•••• ${sub.currency}" else "${String.format(Locale.getDefault(), "%,.2f", sub.amount)} ${sub.currency}",
                                     fontSize = spec.sp(15f, min = 12f),
                                     fontWeight = FontWeight.Black,
                                     color = NavyDark,
@@ -1842,6 +1904,7 @@ private fun SubscriptionCardItem(
     linkedAccount: Account?,
     tab: SubscriptionTab,
     spec: SubResponsiveSpec,
+    isPrivacyMode: Boolean = false,
     onCardClick: () -> Unit,
     onOptionsClick: () -> Unit
 ) {
@@ -1996,7 +2059,7 @@ private fun SubscriptionCardItem(
                 // Amount
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                        text = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
                         fontSize = spec.sp(16f, min = 12.5f),
                         fontWeight = FontWeight.Black,
                         color = NavyDark,
@@ -2014,7 +2077,7 @@ private fun SubscriptionCardItem(
             }
 
             Spacer(modifier = Modifier.height(spec.dp(12f, min = 9f)))
-            HorizontalDivider(color = Color(0xFFF1F5F9))
+            HorizontalDivider(color = SlateMutedBg)
             Spacer(modifier = Modifier.height(spec.dp(10f, min = 8f)))
 
             // Bottom Info & Action
@@ -2027,8 +2090,8 @@ private fun SubscriptionCardItem(
                 Surface(
                     modifier = Modifier.weight(1f, fill = false),
                     shape = RoundedCornerShape(10.dp),
-                    color = if (linkedAccount != null) Color(0xFFF8FAFC) else Color(0xFFFEF2F2),
-                    border = BorderStroke(1.dp, if (linkedAccount != null) Color(0xFFE2E8F0) else Color(0xFFFECACA))
+                    color = if (linkedAccount != null) SlatePageBg else RedBgLight,
+                    border = BorderStroke(1.dp, if (linkedAccount != null) SlateBorder else RedBorderLight)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = spec.dp(8f, min = 6f), vertical = 4.dp),
@@ -2037,7 +2100,7 @@ private fun SubscriptionCardItem(
                         Icon(
                             imageVector = if (linkedAccount != null) Icons.Default.AccountBalanceWallet else Icons.Default.Warning,
                             contentDescription = null,
-                            tint = if (linkedAccount != null) NavyDark else Color(0xFFDC2626),
+                            tint = if (linkedAccount != null) NavyDark else RedDanger,
                             modifier = Modifier.size(spec.dp(13f, min = 11f))
                         )
                         Spacer(modifier = Modifier.width(5.dp))
@@ -2045,7 +2108,7 @@ private fun SubscriptionCardItem(
                             text = linkedAccount?.name ?: stringResource(R.string.sub_no_wallet_linked),
                             fontSize = spec.sp(11.5f, min = 9.5f),
                             fontWeight = FontWeight.SemiBold,
-                            color = if (linkedAccount != null) NavyDark else Color(0xFFDC2626),
+                            color = if (linkedAccount != null) NavyDark else RedDanger,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2058,7 +2121,11 @@ private fun SubscriptionCardItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (tab == SubscriptionTab.ARCHIVED) {
                         Text(
-                            text = stringResource(R.string.sub_lifetime_spent, "${String.format(Locale.getDefault(), "%,.0f", subscription.totalSpent)} ${subscription.currency}", subscription.totalPaidCount),
+                            text = stringResource(
+                                R.string.sub_lifetime_spent,
+                                if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.0f", subscription.totalSpent)} ${subscription.currency}",
+                                subscription.totalPaidCount
+                            ),
                             fontSize = spec.sp(11f, min = 9.5f),
                             fontWeight = FontWeight.Bold,
                             color = TextLight,

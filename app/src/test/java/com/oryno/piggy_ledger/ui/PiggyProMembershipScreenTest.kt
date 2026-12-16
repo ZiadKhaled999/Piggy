@@ -1,5 +1,9 @@
 package com.oryno.piggy_ledger.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +45,7 @@ class PiggyProMembershipScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("pro_membership_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("subscription_celebration_overlay").assertDoesNotExist()
         composeRule.onNodeWithTag("pro_membership_emblem").assertIsDisplayed()
         composeRule.onNodeWithTag("pro_membership_headline").assertIsDisplayed()
         composeRule.onNodeWithTag("pro_membership_status_check").assertIsDisplayed()
@@ -83,6 +88,54 @@ class PiggyProMembershipScreenTest {
         composeRule.onNodeWithText(
             context.getString(R.string.pro_yours_perk_accounts_detail)
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun proMembershipScreen_newSubscriptionCelebration_playsOnceWithoutBlockingUi() {
+        val context = RuntimeEnvironment.getApplication()
+        var celebrationCompletedCount = 0
+        var closedCount = 0
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            var showCelebration by remember { mutableStateOf(true) }
+            PiggyLedgerTheme {
+                PiggyProMembershipContent(
+                    statusSubtitle = context.getString(R.string.pro_yours_status_active),
+                    showSubscriptionCelebration = showCelebration,
+                    onSubscriptionCelebrationFinished = {
+                        celebrationCompletedCount++
+                        showCelebration = false
+                    },
+                    onClose = { closedCount++ }
+                )
+            }
+        }
+
+        // Initial composition shows the overlay without blocking touches to underlying controls
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("subscription_celebration_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("pro_membership_close_button").performClick()
+        assertEquals(1, closedCount)
+
+        // Advance halfway (~1.5s past impact): confetti celebration is still running, not finished yet
+        repeat(95) {
+            composeRule.mainClock.advanceTimeBy(16L)
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, celebrationCompletedCount)
+        composeRule.onNodeWithTag("subscription_celebration_overlay").assertIsDisplayed()
+
+        // Advance past full 4.2s single cycle: completes once and removes overlay
+        repeat(190) {
+            composeRule.mainClock.advanceTimeBy(16L)
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, celebrationCompletedCount)
+        composeRule.onNodeWithTag("subscription_celebration_overlay").assertDoesNotExist()
     }
 
     @Test

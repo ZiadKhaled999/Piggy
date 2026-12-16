@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -101,7 +102,12 @@ fun BiometricLockSetupScreen(
     BiometricLockSetupContent(
         isBiometricEnabled = isBiometricEnabled,
         onToggleBiometric = {
-            viewModel.setBiometricLockEnabled(!isBiometricEnabled)
+            val nextEnabled = !isBiometricEnabled
+            PiggyAnalytics.trackSecurityEvent(
+                "biometric_toggled",
+                mapOf("enabled" to nextEnabled)
+            )
+            viewModel.setBiometricLockEnabled(nextEnabled)
             onBack()
         },
         onBack = onBack
@@ -166,7 +172,12 @@ fun ScreenProtectionSetupScreen(
     ScreenProtectionSetupContent(
         isScreenshotProtected = isScreenshotProtected,
         onToggleScreenProtection = {
-            viewModel.setScreenshotProtectionEnabled(!isScreenshotProtected)
+            val nextEnabled = !isScreenshotProtected
+            PiggyAnalytics.trackSecurityEvent(
+                "screen_protection_toggled",
+                mapOf("enabled" to nextEnabled)
+            )
+            viewModel.setScreenshotProtectionEnabled(nextEnabled)
             onBack()
         },
         onBack = onBack
@@ -256,6 +267,10 @@ fun LockTimeoutSetupScreen(
     LockTimeoutSetupContent(
         currentTimeoutSeconds = currentTimeout,
         onSaveTimeout = { selectedSeconds ->
+            PiggyAnalytics.trackSecurityEvent(
+                "lock_timeout_saved",
+                mapOf("timeout_seconds" to selectedSeconds)
+            )
             viewModel.setLockTimeout(selectedSeconds)
             onBack()
         },
@@ -307,7 +322,13 @@ fun LockTimeoutSetupContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selectedSeconds = preset.seconds }
+                                .clickable {
+                                    selectedSeconds = preset.seconds
+                                    PiggyAnalytics.trackSecurityEvent(
+                                        "lock_timeout_preset_selected",
+                                        mapOf("timeout_seconds" to preset.seconds)
+                                    )
+                                }
                                 .padding(horizontal = 18.dp, vertical = 10.dp)
                                 .testTag(preset.tag),
                             verticalAlignment = Alignment.CenterVertically,
@@ -347,7 +368,10 @@ fun LockTimeoutSetupContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showWheelSheet = true }
+                            .clickable {
+                                PiggyAnalytics.trackSecurityEvent("lock_timeout_custom_opened")
+                                showWheelSheet = true
+                            }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                             .testTag("timeout_card_custom"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -395,8 +419,15 @@ fun LockTimeoutSetupContent(
     if (showWheelSheet) {
         TimeoutWheelPickerSheet(
             initialSeconds = selectedSeconds,
-            onDismiss = { showWheelSheet = false },
+            onDismiss = {
+                PiggyAnalytics.trackSecurityEvent("lock_timeout_custom_cancelled")
+                showWheelSheet = false
+            },
             onConfirm = { totalSecs ->
+                PiggyAnalytics.trackSecurityEvent(
+                    "lock_timeout_custom_confirmed",
+                    mapOf("timeout_seconds" to totalSecs)
+                )
                 selectedSeconds = totalSecs
                 showWheelSheet = false
             }

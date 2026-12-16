@@ -82,7 +82,7 @@ import com.oryno.piggy_ledger.ui.auth.saveAuthProfileToClerkAndComplete
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
-import com.posthog.PostHog
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,9 +119,10 @@ fun AuthScreen(
                 birthDate = birthDate
             )
             viewModel.triggerCloudSync()
-            PostHog.capture(
-                event = "user_sign_in",
-                properties = mapOf("method" to "clerk", "user_id" to email)
+            PiggyAnalytics.trackAuthAction(
+                flow = "session",
+                stepName = "auto_complete",
+                action = "session_restored"
             )
             onAuthSuccess()
         }
@@ -161,8 +162,14 @@ fun AuthScreen(
             }
         ) {
             composable<AuthWelcomeRoute> {
+                LaunchedEffect(Unit) {
+                    PiggyAnalytics.trackAuthStepViewed(flow = "welcome", stepIndex = 0, stepName = "welcome")
+                }
                 AuthWelcomeShowcase(
-                    onGetStartedClick = { showActionSheet = true }
+                    onGetStartedClick = {
+                        PiggyAnalytics.trackAuthAction(flow = "welcome", stepName = "welcome", action = "get_started_clicked")
+                        showActionSheet = true
+                    }
                 )
             }
 
@@ -345,9 +352,15 @@ fun AuthScreen(
     }
 
     if (showActionSheet) {
+        LaunchedEffect(Unit) {
+            PiggyAnalytics.trackAuthAction(flow = "welcome", stepName = "action_sheet", action = "opened")
+        }
         val actionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { showActionSheet = false },
+            onDismissRequest = {
+                PiggyAnalytics.trackAuthAction(flow = "welcome", stepName = "action_sheet", action = "dismissed")
+                showActionSheet = false
+            },
             sheetState = actionSheetState,
             containerColor = MaterialTheme.colorScheme.surface,
             dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -407,6 +420,7 @@ fun AuthScreen(
                     ) {
                         Surface(
                             onClick = {
+                                PiggyAnalytics.trackAuthAction(flow = "welcome", stepName = "action_sheet", action = "choose_signup")
                                 showActionSheet = false
                                 authState.errorMessage = null
                                 navController.navigate(AuthSignUpGraph) {
@@ -442,6 +456,7 @@ fun AuthScreen(
 
                         Surface(
                             onClick = {
+                                PiggyAnalytics.trackAuthAction(flow = "welcome", stepName = "action_sheet", action = "choose_signin")
                                 showActionSheet = false
                                 authState.errorMessage = null
                                 navController.navigate(AuthSignInGraph) {

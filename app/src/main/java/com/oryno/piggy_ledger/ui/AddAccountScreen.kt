@@ -49,6 +49,8 @@ import com.oryno.piggy_ledger.data.AccountType
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -142,6 +144,13 @@ fun AddAccountScreen(
     }
 
     val isCash = type == AccountType.CASH
+
+    LaunchedEffect(currentStep, isCash) {
+        PiggyAnalytics.trackScreen(
+            screenName = "add_account_step_$currentStep",
+            properties = mapOf("step" to currentStep, "is_cash" to isCash)
+        )
+    }
 
     val navigateBack: () -> Unit = {
         when {
@@ -287,6 +296,10 @@ fun AddAccountScreen(
                             }
                         },
                         onNext = {
+                            PiggyAnalytics.trackEvent(
+                                "account_type_selected",
+                                mapOf("type" to type.name.lowercase())
+                            )
                             if (type == AccountType.CASH) {
                                 currentStep = 3 // Skip provider and alert channel slides for physical cash
                             } else {
@@ -299,6 +312,10 @@ fun AddAccountScreen(
                         accountType = type,
                         selectedProvider = provider,
                         onProviderSelected = { provName, provColor, provLogoUrl ->
+                            PiggyAnalytics.trackEvent(
+                                "account_provider_selected",
+                                mapOf("is_custom" to false, "provider" to provName)
+                            )
                             provider = provName
                             logoUrl = provLogoUrl
                             name = provName
@@ -309,6 +326,10 @@ fun AddAccountScreen(
                             currentStep = 2
                         },
                         onSkipOrCustom = { customName ->
+                            PiggyAnalytics.trackEvent(
+                                "account_provider_selected",
+                                mapOf("is_custom" to true, "skipped" to customName.isBlank())
+                            )
                             if (customName.isNotBlank()) {
                                 provider = customName
                                 logoUrl = buildLogoDevUrl(customName)
@@ -325,6 +346,10 @@ fun AddAccountScreen(
                         logoUrl = logoUrl,
                         selectedChannel = trackingChannel,
                         onChannelSelected = { selected ->
+                            PiggyAnalytics.trackEvent(
+                                "account_tracking_channel_selected",
+                                mapOf("channel" to selected.name.lowercase())
+                            )
                             trackingChannel = selected
                             if (selected == AccountTrackingChannel.SMS) {
                                 userManuallyPickedApp = true
@@ -425,15 +450,14 @@ fun AddAccountScreen(
                             isAutoSuggestedApp = false
                         },
                         onCreateAccount = {
-                            try {
-                                com.posthog.PostHog.capture(
-                                    event = "button_clicked",
-                                    properties = mapOf(
-                                        "button_name" to "Create Account Slide",
-                                        "screen" to "AddAccountScreen"
-                                    )
+                            PiggyAnalytics.trackEvent(
+                                "add_account_submit_clicked",
+                                mapOf(
+                                    "account_type" to type.name.lowercase(),
+                                    "tracking_channel" to trackingChannel.name.lowercase(),
+                                    "has_custom_keywords" to customKeywordsInput.isNotBlank()
                                 )
-                            } catch (e: Exception) {}
+                            )
 
                             if (name.isNotBlank() && viewModel.canAddAccount(accounts.size)) {
                                 val limit = creditLimit.toDoubleOrNull() ?: 0.0
@@ -478,6 +502,14 @@ fun AddAccountScreen(
                                     linkedNotificationPackage = finalLinkedPackage,
                                     customKeywords = parsedKeywords
                                 )
+                                PiggyAnalytics.trackEvent(
+                                    "account_created",
+                                    mapOf(
+                                        "account_type" to type.name.lowercase(),
+                                        "currency" to currency,
+                                        "tracking_channel" to trackingChannel.name.lowercase()
+                                    )
+                                )
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(
                                     context,
                                     context.getString(R.string.toast_account_added),
@@ -485,6 +517,11 @@ fun AddAccountScreen(
                                 )
                                 onBack()
                             } else if (name.isNotBlank()) {
+                                PiggyAnalytics.trackPaywallEvent(
+                                    "limit_paywall_triggered",
+                                    "add_account",
+                                    mapOf("account_count" to accounts.size)
+                                )
                                 viewModel.openPaywall(
                                     startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.UNLIMITED_ACCOUNTS,
                                     reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.LIMIT_REACHED,
@@ -1403,7 +1440,9 @@ fun Slide3CurrencyAndBalance(
                     },
                     placeholder = { Text(stringResource(R.string.zero_amount_placeholder)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .piggyReplayMask(),
                     shape = RoundedCornerShape(16.dp),
                     leadingIcon = {
                         Text(
@@ -1437,7 +1476,9 @@ fun Slide3CurrencyAndBalance(
                         },
                         placeholder = { Text(stringResource(R.string.credit_limit_hint)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .piggyReplayMask(),
                         shape = RoundedCornerShape(16.dp),
                         leadingIcon = {
                             Text(
@@ -1465,7 +1506,9 @@ fun Slide3CurrencyAndBalance(
                         },
                         placeholder = { Text(creditLimit.ifBlank { "Same as credit limit" }) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .piggyReplayMask(),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = Color.White,
@@ -1743,7 +1786,8 @@ fun Slide4AutomationAndReview(
                     text = "$currencySym ${String.format(Locale.getDefault(), "%,.2f", displayBalance)}",
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.piggyReplayMask()
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -1809,6 +1853,7 @@ fun Slide4AutomationAndReview(
                         leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null, tint = TextLight) },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .piggyReplayMask()
                             .testTag("card_digits_input"),
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -1822,6 +1867,7 @@ fun Slide4AutomationAndReview(
                         leadingIcon = { Icon(Icons.Default.AccountBalance, contentDescription = null, tint = TextLight) },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .piggyReplayMask()
                             .testTag("bank_account_no_input"),
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -1855,6 +1901,7 @@ fun Slide4AutomationAndReview(
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .piggyReplayMask()
                                     .testTag("custom_keywords_input"),
                                 shape = RoundedCornerShape(12.dp),
                                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)

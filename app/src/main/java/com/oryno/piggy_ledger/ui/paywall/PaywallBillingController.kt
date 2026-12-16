@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.widget.Toast
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.ui.BillingErrorHandler
 import com.oryno.piggy_ledger.ui.PiggyLedgerViewModel
 import com.oryno.piggy_ledger.ui.ToastUtil
@@ -81,9 +82,19 @@ class PaywallBillingController(
                             isLoadingOfferings = false,
                             statusMessage = null
                         )
+                        PiggyAnalytics.trackPaywallEvent(
+                            "paywall_offerings_loaded",
+                            "sheet_controller",
+                            mapOf("package_count" to packagesList.size)
+                        )
                     }
 
                     override fun onError(error: PurchasesError) {
+                        PiggyAnalytics.trackPaywallEvent(
+                            "paywall_offerings_failed",
+                            "sheet_controller",
+                            mapOf("error_code" to error.code.name)
+                        )
                         _state.value = _state.value.copy(
                             plans = buildPlanOptions(null),
                             isLoadingOfferings = false,
@@ -98,6 +109,7 @@ class PaywallBillingController(
                 )
             }
         } catch (e: Exception) {
+            PiggyAnalytics.trackError("paywall_offerings", e, errorCategory = "billing_offerings_exception")
             _state.value = _state.value.copy(
                 plans = buildPlanOptions(null),
                 isLoadingOfferings = false,
@@ -107,6 +119,13 @@ class PaywallBillingController(
     }
 
     fun selectPlan(planId: String) {
+        if (_state.value.selectedPlanId != planId) {
+            PiggyAnalytics.trackPaywallEvent(
+                "paywall_plan_selected",
+                "sheet_controller",
+                mapOf("plan_id" to planId)
+            )
+        }
         _state.value = _state.value.copy(selectedPlanId = planId, statusMessage = null)
     }
 
@@ -119,6 +138,11 @@ class PaywallBillingController(
         if (current.isPurchasing || current.isRestoring) return
 
         if (!BillingErrorHandler.isOnline(context)) {
+            PiggyAnalytics.trackPaywallEvent(
+                "paywall_purchase_blocked_offline",
+                "sheet_controller",
+                mapOf("plan_id" to current.selectedPlanId)
+            )
             val offlineMsg = context.getString(R.string.billing_error_offline)
             _state.value = current.copy(statusMessage = offlineMsg)
             ToastUtil.show(context, offlineMsg, Toast.LENGTH_LONG)
@@ -134,6 +158,11 @@ class PaywallBillingController(
         val activity: Activity? = context.findActivity()
         if (packageToBuy != null && activity != null && Purchases.isConfigured) {
             try {
+                PiggyAnalytics.trackPaywallEvent(
+                    "paywall_purchase_initiated",
+                    "sheet_controller",
+                    mapOf("plan_id" to current.selectedPlanId)
+                )
                 _state.value = current.copy(isPurchasing = true, statusMessage = null)
                 Purchases.sharedInstance.purchase(
                     PurchaseParams.Builder(activity, packageToBuy).build(),
@@ -144,6 +173,13 @@ class PaywallBillingController(
                         ) {
                             _state.value = _state.value.copy(isPurchasing = false)
                             if (hasActiveProEntitlement(customerInfo)) {
+                                PiggyAnalytics.trackPaywallEvent(
+                                    "paywall_purchase_succeeded",
+                                    "sheet_controller",
+                                    mapOf("plan_id" to current.selectedPlanId)
+                                )
+                                PiggyAnalytics.updatePersonProperties(mapOf("is_pro" to true))
+                                PiggyAnalytics.registerSuperProperties(mapOf("is_pro" to true))
                                 viewModel.setPremiumStatus(true)
                                 ToastUtil.show(
                                     context,
@@ -152,6 +188,11 @@ class PaywallBillingController(
                                 )
                                 onSuccess()
                             } else {
+                                PiggyAnalytics.trackPaywallEvent(
+                                    "paywall_purchase_completed_no_entitlement",
+                                    "sheet_controller",
+                                    mapOf("plan_id" to current.selectedPlanId)
+                                )
                                 ToastUtil.show(
                                     context,
                                     context.getString(R.string.billing_purchase_completed),
@@ -162,7 +203,21 @@ class PaywallBillingController(
 
                         override fun onError(error: PurchasesError, userCancelled: Boolean) {
                             _state.value = _state.value.copy(isPurchasing = false)
-                            if (!userCancelled) {
+                            if (userCancelled) {
+                                PiggyAnalytics.trackPaywallEvent(
+                                    "paywall_purchase_cancelled",
+                                    "sheet_controller",
+                                    mapOf("plan_id" to current.selectedPlanId)
+                                )
+                            } else {
+                                PiggyAnalytics.trackPaywallEvent(
+                                    "paywall_purchase_failed",
+                                    "sheet_controller",
+                                    mapOf(
+                                        "plan_id" to current.selectedPlanId,
+                                        "error_code" to error.code.name
+                                    )
+                                )
                                 val errorMsg = BillingErrorHandler.formatPurchasesError(context, error)
                                 if (errorMsg.isNotBlank()) {
                                     _state.value = _state.value.copy(statusMessage = errorMsg)
@@ -173,11 +228,21 @@ class PaywallBillingController(
                     }
                 )
             } catch (e: Exception) {
+                PiggyAnalytics.trackError("paywall_purchase", e, errorCategory = "billing_purchase_exception")
                 val msg = BillingErrorHandler.formatThrowable(context, e)
                 _state.value = _state.value.copy(isPurchasing = false, statusMessage = msg)
                 ToastUtil.show(context, msg, Toast.LENGTH_LONG)
             }
         } else {
+            PiggyAnalytics.trackPaywallEvent(
+                "paywall_purchase_unavailable",
+                "sheet_controller",
+                mapOf(
+                    "plan_id" to current.selectedPlanId,
+                    "is_configured" to Purchases.isConfigured,
+                    "packages_empty" to cachedPackages.isEmpty()
+                )
+            )
             val msg = when {
                 !Purchases.isConfigured -> context.getString(R.string.billing_initializing)
                 current.isLoadingOfferings -> context.getString(R.string.billing_loading_plans)
@@ -195,6 +260,7 @@ class PaywallBillingController(
         if (current.isRestoring || current.isPurchasing) return
 
         if (!BillingErrorHandler.isOnline(context)) {
+            PiggyAnalytics.trackPaywallEvent("paywall_restore_blocked_offline", "sheet_controller")
             val offlineMsg = context.getString(R.string.billing_error_offline)
             _state.value = current.copy(statusMessage = offlineMsg)
             ToastUtil.show(context, offlineMsg, Toast.LENGTH_LONG)
@@ -202,6 +268,7 @@ class PaywallBillingController(
         }
 
         if (!Purchases.isConfigured) {
+            PiggyAnalytics.trackPaywallEvent("paywall_restore_unavailable", "sheet_controller")
             val msg = context.getString(R.string.billing_not_available)
             _state.value = current.copy(statusMessage = msg)
             ToastUtil.show(context, msg, Toast.LENGTH_LONG)
@@ -209,11 +276,15 @@ class PaywallBillingController(
         }
 
         try {
+            PiggyAnalytics.trackPaywallEvent("paywall_restore_initiated", "sheet_controller")
             _state.value = current.copy(isRestoring = true, statusMessage = null)
             Purchases.sharedInstance.restorePurchases(object : ReceiveCustomerInfoCallback {
                 override fun onReceived(info: CustomerInfo) {
                     _state.value = _state.value.copy(isRestoring = false)
                     if (hasActiveProEntitlement(info)) {
+                        PiggyAnalytics.trackPaywallEvent("paywall_restore_succeeded", "sheet_controller")
+                        PiggyAnalytics.updatePersonProperties(mapOf("is_pro" to true))
+                        PiggyAnalytics.registerSuperProperties(mapOf("is_pro" to true))
                         viewModel.setPremiumStatus(true)
                         ToastUtil.show(
                             context,
@@ -222,6 +293,7 @@ class PaywallBillingController(
                         )
                         onSuccess()
                     } else {
+                        PiggyAnalytics.trackPaywallEvent("paywall_restore_empty", "sheet_controller")
                         val msg = context.getString(R.string.billing_no_active_sub)
                         _state.value = _state.value.copy(statusMessage = msg)
                         ToastUtil.show(context, msg, Toast.LENGTH_LONG)
@@ -229,12 +301,18 @@ class PaywallBillingController(
                 }
 
                 override fun onError(error: PurchasesError) {
+                    PiggyAnalytics.trackPaywallEvent(
+                        "paywall_restore_failed",
+                        "sheet_controller",
+                        mapOf("error_code" to error.code.name)
+                    )
                     val errorMsg = BillingErrorHandler.formatPurchasesError(context, error)
                     _state.value = _state.value.copy(isRestoring = false, statusMessage = errorMsg)
                     ToastUtil.show(context, errorMsg, Toast.LENGTH_LONG)
                 }
             })
         } catch (e: Exception) {
+            PiggyAnalytics.trackError("paywall_restore", e, errorCategory = "billing_restore_exception")
             val errorMsg = BillingErrorHandler.formatThrowable(context, e)
             _state.value = _state.value.copy(isRestoring = false, statusMessage = errorMsg)
             ToastUtil.show(context, errorMsg, Toast.LENGTH_LONG)

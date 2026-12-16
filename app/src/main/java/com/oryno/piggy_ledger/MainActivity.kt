@@ -61,7 +61,7 @@ import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import android.view.WindowManager
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
-import com.posthog.PostHog
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import kotlinx.coroutines.flow.combine
 
 import androidx.compose.material3.OutlinedTextField
@@ -100,6 +100,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.ui.draw.scale
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 
+import com.oryno.piggy_ledger.ui.BiometricLockScreen
 import com.oryno.piggy_ledger.ui.Screen
 
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
@@ -126,6 +127,10 @@ class MainActivity : AppCompatActivity() {
   private val notificationPermissionLauncher = registerForActivityResult(
       ActivityResultContracts.RequestPermission()
   ) { isGranted ->
+      PiggyAnalytics.trackEvent(
+          "notification_permission_result",
+          mapOf("granted" to isGranted, "source" to "main_activity")
+      )
       if (isGranted) {
           try {
               com.oryno.piggy_ledger.service.NotificationScheduler.scheduleAll(this)
@@ -142,6 +147,7 @@ class MainActivity : AppCompatActivity() {
   private val installStateUpdatedListener = InstallStateUpdatedListener { state ->
       if (state.installStatus() == InstallStatus.DOWNLOADED) {
           isUpdateReady = true
+          PiggyAnalytics.trackEvent("app_update_downloaded")
       }
   }
 
@@ -240,6 +246,12 @@ class MainActivity : AppCompatActivity() {
 
     activeOpenNotificationId = intent?.getStringExtra("open_notification_id")
     activeShortcutAction = intent?.getStringExtra("shortcut_action")
+    if (!activeOpenNotificationId.isNullOrBlank()) {
+        PiggyAnalytics.trackEvent("notification_launch_opened", mapOf("source" to "cold_start"))
+    }
+    if (!activeShortcutAction.isNullOrBlank()) {
+        PiggyAnalytics.trackEvent("app_shortcut_launched", mapOf("shortcut_action" to (activeShortcutAction ?: ""), "source" to "cold_start"))
+    }
 
     // Play in-app updates: best-effort. Play Core throws on devices without Play
     // (emulators, sideloads, some OEM ROMs) — never let that crash the launch.
@@ -278,66 +290,9 @@ class MainActivity : AppCompatActivity() {
                     onConsumeShortcut = { activeShortcutAction = null }
                 )
             } else {
-                // Branded, responsive Lock Screen with fallback
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.White)
-                        .padding(horizontal = 24.dp)
-                        .statusBarsPadding()
-                        .navigationBarsPadding(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_piggy_hello),
-                            contentDescription = "Piggy Mascot",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(96.dp)
-                                .clip(CircleShape)
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Text(
-                            text = "Piggy Ledger",
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = NavyDark
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.app_locked_privacy_desc),
-                            fontSize = 14.sp,
-                            color = Color(0xFF64748B),
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(32.dp))
-                        Button(
-                            onClick = { checkBiometricLock(userPreferences) },
-                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier
-                                .fillMaxWidth(0.92f)
-                                .height(52.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Fingerprint,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.unlock_with_biometrics),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-                }
+                BiometricLockScreen(
+                    onUnlockClick = { checkBiometricLock(userPreferences) }
+                )
             }
         }
         
@@ -350,6 +305,7 @@ class MainActivity : AppCompatActivity() {
                         .navigationBarsPadding(),
                     action = {
                         TextButton(onClick = {
+                            PiggyAnalytics.trackEvent("app_update_restart_clicked")
                             try {
                                 appUpdateManager.completeUpdate()
                             } catch (e: Exception) {
@@ -384,9 +340,11 @@ class MainActivity : AppCompatActivity() {
               val canAuthenticate = biometricManager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
               if (canAuthenticate == BiometricManager.BIOMETRIC_SUCCESS) {
                   isPromptShowing = true
+                  PiggyAnalytics.trackBiometricEvent("prompt_shown")
                   com.oryno.piggy_ledger.ui.BiometricHelper.authenticateToUnhide(
                       context = this@MainActivity,
                       onSuccess = {
+                          PiggyAnalytics.trackBiometricEvent("unlock_success")
                           isAuthenticatedByBiometric = true
                           isBiometricCheckComplete = true
                           lifecycleScope.launch {
@@ -398,6 +356,7 @@ class MainActivity : AppCompatActivity() {
                           }
                       },
                       onError = {
+                          PiggyAnalytics.trackBiometricEvent("unlock_failed")
                           isAuthenticatedByBiometric = false
                           isBiometricCheckComplete = true
                           isPromptShowing = false
@@ -405,6 +364,7 @@ class MainActivity : AppCompatActivity() {
                   )
               } else {
                   // Hardware unavailable or nothing enrolled on emulator/device
+                  PiggyAnalytics.trackBiometricEvent("hardware_unavailable", mapOf("status_code" to canAuthenticate))
                   isAuthenticatedByBiometric = true
                   isBiometricCheckComplete = true
               }
@@ -431,32 +391,99 @@ class MainActivity : AppCompatActivity() {
 
   private fun observeAuthentication() {
       lifecycleScope.launch {
-          combine(
+          var wasAuthenticated = false
+          val identityFlow = combine(
               userPreferences.isAuthenticated,
               userPreferences.authUserEmail,
-              userPreferences.authUserName,
-              combine(
-                  userPreferences.personalizedIntent,
-                  userPreferences.personalizedIntensity,
-                  userPreferences.savingMode
-              ) { intent, intensity, mode -> Triple(intent, intensity, mode) }
-          ) { authenticated, email, name, personalization ->
-              val (intent, intensity, mode) = personalization
-              PersonalizationAuthData(authenticated, email, name, intent, intensity, mode)
+              userPreferences.authUserId,
+              userPreferences.authUserName
+          ) { authenticated, email, userId, name ->
+              AuthIdentitySnapshot(authenticated, email, userId, name)
+          }
+          val personalizationFlow = combine(
+              userPreferences.personalizedIntent,
+              userPreferences.personalizedIntensity,
+              userPreferences.savingMode
+          ) { intent, intensity, mode -> Triple(intent, intensity, mode) }
+          val subscriptionAndLocaleFlow = combine(
+              userPreferences.isPremium,
+              userPreferences.appCurrency,
+              userPreferences.appLanguage
+          ) { isPremium, currency, language -> Triple(isPremium, currency, language) }
+          val securityFlow = combine(
+              userPreferences.isBiometricLockEnabled,
+              userPreferences.isScreenshotProtectionEnabled,
+              userPreferences.isPrivacyModeEnabled,
+              userPreferences.selectedAppIcon
+          ) { biometric, screenshot, privacy, appIcon ->
+              SecuritySnapshot(biometric, screenshot, privacy, appIcon)
+          }
+
+          combine(identityFlow, personalizationFlow, subscriptionAndLocaleFlow, securityFlow) { idSnap, pers, subLocale, sec ->
+              AnalyticsUserState(
+                  authenticated = idSnap.authenticated,
+                  email = idSnap.email,
+                  userId = idSnap.userId,
+                  name = idSnap.name,
+                  intent = pers.first,
+                  intensity = pers.second,
+                  savingMode = pers.third,
+                  isPremium = subLocale.first,
+                  currency = subLocale.second,
+                  language = subLocale.third,
+                  biometricEnabled = sec.biometric,
+                  screenshotProtected = sec.screenshot,
+                  privacyModeEnabled = sec.privacy,
+                  selectedAppIcon = sec.appIcon
+              )
           }.collectLatest { data ->
               try {
-                  if (data.authenticated && data.email.isNotBlank()) {
-                      val props = mutableMapOf<String, Any>()
-                      if (data.name.isNotBlank()) props["name"] = data.name
-                      props["personalized_intent"] = data.intent
-                      props["personalized_intensity"] = data.intensity
-                      props["saving_mode"] = data.savingMode
-                      props["app_version"] = BuildConfig.VERSION_NAME
-                      props["locale"] = java.util.Locale.getDefault().toString()
-                      props["plan_type"] = "free"
-                      PostHog.identify(data.email, props)
-                  } else {
-                      PostHog.reset()
+                  val resolvedLang = data.language?.takeIf { it.isNotBlank() } ?: java.util.Locale.getDefault().language
+                  val superProps = mapOf<String, Any>(
+                      "is_authenticated" to data.authenticated,
+                      "is_pro" to data.isPremium,
+                      "plan_type" to if (data.isPremium) "pro" else "free",
+                      "app_currency" to data.currency,
+                      "app_language" to resolvedLang,
+                      "locale" to java.util.Locale.getDefault().toString(),
+                      "biometric_lock_enabled" to data.biometricEnabled,
+                      "screenshot_protection_enabled" to data.screenshotProtected,
+                      "privacy_mode_enabled" to data.privacyModeEnabled,
+                      "selected_app_icon" to data.selectedAppIcon,
+                      "personalized_intent" to data.intent,
+                      "personalized_intensity" to data.intensity,
+                      "saving_mode" to data.savingMode,
+                      "app_version" to BuildConfig.VERSION_NAME
+                  )
+                  PiggyAnalytics.registerSuperProperties(superProps)
+
+                  val distinctId = data.email.ifBlank { data.userId }
+                  if (data.authenticated && distinctId.isNotBlank()) {
+                      wasAuthenticated = true
+                      val personProps = mutableMapOf<String, Any>(
+                          "is_pro" to data.isPremium,
+                          "plan_type" to if (data.isPremium) "pro" else "free",
+                          "app_currency" to data.currency,
+                          "app_language" to resolvedLang,
+                          "personalized_intent" to data.intent,
+                          "personalized_intensity" to data.intensity,
+                          "saving_mode" to data.savingMode,
+                          "biometric_lock_enabled" to data.biometricEnabled,
+                          "screenshot_protection_enabled" to data.screenshotProtected,
+                          "privacy_mode_enabled" to data.privacyModeEnabled,
+                          "selected_app_icon" to data.selectedAppIcon,
+                          "app_version" to BuildConfig.VERSION_NAME,
+                          "locale" to java.util.Locale.getDefault().toString()
+                      )
+                      if (data.name.isNotBlank()) personProps["name"] = data.name
+                      if (data.userId.isNotBlank()) personProps["clerk_user_id"] = data.userId
+                      PiggyAnalytics.identifyUser(
+                          distinctId = distinctId,
+                          personProperties = personProps
+                      )
+                  } else if (wasAuthenticated && !data.authenticated) {
+                      wasAuthenticated = false
+                      PiggyAnalytics.resetSession()
                   }
               } catch (e: Exception) {
                   android.util.Log.e("PostHog", "Failed to identify/reset", e)
@@ -465,13 +492,35 @@ class MainActivity : AppCompatActivity() {
       }
   }
 
-  private data class PersonalizationAuthData(
+  private data class AuthIdentitySnapshot(
       val authenticated: Boolean,
       val email: String,
+      val userId: String,
+      val name: String
+  )
+
+  private data class SecuritySnapshot(
+      val biometric: Boolean,
+      val screenshot: Boolean,
+      val privacy: Boolean,
+      val appIcon: String
+  )
+
+  private data class AnalyticsUserState(
+      val authenticated: Boolean,
+      val email: String,
+      val userId: String,
       val name: String,
       val intent: Int,
       val intensity: Int,
-      val savingMode: String
+      val savingMode: String,
+      val isPremium: Boolean,
+      val currency: String,
+      val language: String?,
+      val biometricEnabled: Boolean,
+      val screenshotProtected: Boolean,
+      val privacyModeEnabled: Boolean,
+      val selectedAppIcon: String
   )
 
   override fun onStart() {
@@ -535,6 +584,7 @@ override fun onResume() {
           if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE
               && appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
           ) {
+              PiggyAnalytics.trackEvent("app_update_available")
               try {
                   appUpdateManager.startUpdateFlowForResult(
                       appUpdateInfo,
@@ -597,8 +647,14 @@ override fun onResume() {
   override fun onNewIntent(intent: Intent) {
       super.onNewIntent(intent)
       setIntent(intent)
-      intent.getStringExtra("open_notification_id")?.let { activeOpenNotificationId = it }
-      intent.getStringExtra("shortcut_action")?.let { activeShortcutAction = it }
+      intent.getStringExtra("open_notification_id")?.let {
+          activeOpenNotificationId = it
+          PiggyAnalytics.trackEvent("notification_launch_opened", mapOf("source" to "new_intent"))
+      }
+      intent.getStringExtra("shortcut_action")?.let {
+          activeShortcutAction = it
+          PiggyAnalytics.trackEvent("app_shortcut_launched", mapOf("shortcut_action" to it, "source" to "new_intent"))
+      }
   }
 }
 

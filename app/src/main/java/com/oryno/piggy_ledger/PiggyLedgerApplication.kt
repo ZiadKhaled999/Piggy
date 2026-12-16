@@ -61,15 +61,52 @@ class PiggyLedgerApplication : Application() {
                     apiKey = posthogKey,
                     host = "https://us.i.posthog.com"
                 ).apply {
-                    captureScreenViews = true
                     captureApplicationLifecycleEvents = true
+                    captureDeepLinks = true
+                    captureScreenViews = true
+                    captureElementInteractions = true
+                    captureRageClicks = true
+                    captureDeadClicks = true
+                    capturePushNotificationSubscriptions = true
+                    capturePushNotificationOpened = true
+                    personProfiles = com.posthog.PersonProfiles.ALWAYS
+                    preloadFeatureFlags = true
+                    sendFeatureFlagEvent = true
+                    releaseIdentifier = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+
                     sessionReplay = true
+                    sessionReplayConfig.apply {
+                        screenshot = true
+                        maskAllTextInputs = true
+                        maskAllImages = false
+                        captureTouches = true
+                        screenshotCompressionQuality = 75
+                        screenshotScale = 0.75f
+                    }
+
+                    errorTrackingConfig.apply {
+                        autoCapture = true
+                        captureNativeCrashes = true
+                        inAppIncludes.add("com.oryno.piggy_ledger")
+                    }
                 }
                 PostHogAndroid.setup(this, config)
+                com.oryno.piggy_ledger.analytics.PiggyAnalytics.markSdkConfigured(true)
+                com.oryno.piggy_ledger.analytics.PiggyAnalytics.registerSuperProperties(
+                    mapOf(
+                        "app_version" to BuildConfig.VERSION_NAME,
+                        "version_code" to BuildConfig.VERSION_CODE,
+                        "build_type" to if (BuildConfig.DEBUG) "debug" else "release",
+                        "app_language" to (UserPreferences.getSavedAppLanguageSync(this) ?: java.util.Locale.getDefault().language),
+                        "locale" to java.util.Locale.getDefault().toString()
+                    )
+                )
             } else {
+                com.oryno.piggy_ledger.analytics.PiggyAnalytics.markSdkConfigured(false)
                 Log.w("PiggyLedgerApp", "PostHog disabled: no real API key")
             }
         } catch (e: Exception) {
+            com.oryno.piggy_ledger.analytics.PiggyAnalytics.markSdkConfigured(false)
             Log.e("PiggyLedgerApp", "Failed to initialize PostHog", e)
         }
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,8 +44,18 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.AssetEntity
 import com.oryno.piggy_ledger.data.AssetType
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
+import com.oryno.piggy_ledger.ui.theme.EmeraldStrong
+import com.oryno.piggy_ledger.ui.theme.EmeraldSuccess
+import com.oryno.piggy_ledger.ui.theme.EmeraldText
+import com.oryno.piggy_ledger.ui.theme.GoldPrimary
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.ui.theme.RedError
+import com.oryno.piggy_ledger.ui.theme.RedTextDark
+import com.oryno.piggy_ledger.ui.theme.SlateBorder
+import com.oryno.piggy_ledger.ui.theme.SlateMutedBg
+import com.oryno.piggy_ledger.ui.theme.SlatePageBg
+import com.oryno.piggy_ledger.ui.theme.SlateSecondary
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.ui.wealth.WealthViewModel
 import java.text.SimpleDateFormat
@@ -55,7 +66,9 @@ import kotlin.math.roundToInt
 @Composable
 fun AssetDetailScreen(
     assetId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isPrivacyMode: Boolean = false,
+    onTogglePrivacy: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -86,13 +99,28 @@ fun AssetDetailScreen(
     val isProfit = pnl >= 0
 
     Scaffold(
-        containerColor = Color(0xFFF8FAFC),
+        containerColor = SlatePageBg,
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.asset_details_title), fontWeight = FontWeight.Bold, color = NavyDark, fontSize = 18.sp) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_icon), tint = NavyDark)
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onTogglePrivacy,
+                        modifier = Modifier.testTag("asset_detail_privacy_toggle_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isPrivacyMode) R.drawable.ic_eye_closed else R.drawable.ic_eye_open
+                            ),
+                            contentDescription = "Toggle Privacy Mode",
+                            tint = NavyDark,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
@@ -108,13 +136,13 @@ fun AssetDetailScreen(
             // 1. Asset Hero Card
             item {
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    AssetHeroCard(asset, valuation, pnl, pnlPct, isProfit)
+                    AssetHeroCard(asset, valuation, pnl, pnlPct, isProfit, isPrivacyMode)
                 }
             }
 
             // 2. Performance Chart Section
             item {
-                AssetPerformanceSection(asset, valuation, purchaseCost, isProfit)
+                AssetPerformanceSection(asset, valuation, purchaseCost, isProfit, isPrivacyMode)
             }
 
             // 3. Live Market Rate Info
@@ -127,7 +155,7 @@ fun AssetDetailScreen(
             // 4. Asset Metadata Details
             item {
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    AssetMetadataCard(asset)
+                    AssetMetadataCard(asset, isPrivacyMode)
                 }
             }
         }
@@ -140,29 +168,30 @@ private fun AssetHeroCard(
     valuation: Double,
     pnl: Double,
     pnlPct: Double,
-    isProfit: Boolean
+    isProfit: Boolean,
+    isPrivacyMode: Boolean = false
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        border = BorderStroke(1.dp, SlateBorder)
     ) {
         Column(
             modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val (iconRes, color) = when (asset.type) {
-                AssetType.GOLD -> R.drawable.ic_asset_gold to Color(0xFFD97706)
-                AssetType.SILVER -> R.drawable.ic_asset_silver to Color(0xFF475569)
-                AssetType.CERTIFICATE -> R.drawable.ic_asset_certificate to Color(0xFF059669)
+                AssetType.GOLD -> R.drawable.ic_asset_gold to GoldPrimary
+                AssetType.SILVER -> R.drawable.ic_asset_silver to SlateSecondary
+                AssetType.CERTIFICATE -> R.drawable.ic_asset_certificate to EmeraldStrong
             }
 
             Box(
                 modifier = Modifier
                     .size(96.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFF1F5F9))
+                    .background(SlateMutedBg)
                     .border(2.dp, color.copy(alpha = 0.25f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
@@ -186,11 +215,17 @@ private fun AssetHeroCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val valuationDisplay = if (isPrivacyMode) {
+                "••••"
+            } else {
+                stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.2f", valuation))
+            }
+
             Text(
-                text = stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.2f", valuation)),
+                text = valuationDisplay,
                 fontSize = responsiveTextSize(
                     baseSp = 32f,
-                    text = String.format(Locale.getDefault(), "%,.2f", valuation),
+                    text = valuationDisplay,
                     minSp = 22f
                 ),
                 fontWeight = FontWeight.Black,
@@ -201,14 +236,14 @@ private fun AssetHeroCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val badgeFg = if (isProfit) Color(0xFF15803D) else Color(0xFFB91C1C)
+            val badgeFg = if (isProfit) EmeraldText else RedTextDark
             val trendIcon = if (isProfit) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(imageVector = trendIcon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", pnlPct)}% | ${String.format(Locale.getDefault(), "%,.2f", pnl)} ${stringResource(R.string.currency_egp)}",
+                    text = if (isPrivacyMode) "••••" else "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", pnlPct)}% | ${String.format(Locale.getDefault(), "%,.2f", pnl)} ${stringResource(R.string.currency_egp)}",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = badgeFg
@@ -223,7 +258,8 @@ private fun AssetPerformanceSection(
     asset: AssetEntity,
     currentVal: Double,
     initialVal: Double,
-    isProfit: Boolean
+    isProfit: Boolean,
+    isPrivacyMode: Boolean = false
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -239,6 +275,7 @@ private fun AssetPerformanceSection(
                 initialValue = initialVal,
                 currentValue = currentVal,
                 isProfit = isProfit,
+                isPrivacyMode = isPrivacyMode,
                 modifier = Modifier.fillMaxWidth().height(160.dp)
             )
 
@@ -266,9 +303,10 @@ private fun AssetTrendChart(
     initialValue: Double,
     currentValue: Double,
     isProfit: Boolean,
+    isPrivacyMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val color = if (isProfit) Color(0xFF10B981) else Color(0xFFEF4444)
+    val color = if (isProfit) EmeraldSuccess else RedError
     val points = remember(initialValue, currentValue) {
         val pts = mutableListOf<Float>()
         val count = 15
@@ -418,7 +456,7 @@ private fun AssetTrendChart(
                         shadowElevation = 4.dp
                     ) {
                         Text(
-                            text = stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", price.toDouble())),
+                            text = if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", price.toDouble())),
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -454,7 +492,7 @@ private fun LiveMarketRateCard(asset: AssetEntity, rates: com.oryno.piggy_ledger
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        border = BorderStroke(1.dp, SlateBorder)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -478,7 +516,7 @@ private fun LiveMarketRateCard(asset: AssetEntity, rates: com.oryno.piggy_ledger
                 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFF1F5F9)
+                    color = SlateMutedBg
                 ) {
                     Text(
                         text = stringResource(R.string.updated_recently_fmt, "50s"),
@@ -493,12 +531,15 @@ private fun LiveMarketRateCard(asset: AssetEntity, rates: com.oryno.piggy_ledger
 }
 
 @Composable
-private fun AssetMetadataCard(asset: AssetEntity) {
+private fun AssetMetadataCard(
+    asset: AssetEntity,
+    isPrivacyMode: Boolean = false
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+        border = BorderStroke(1.dp, SlateBorder)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(text = stringResource(R.string.asset_metadata_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = NavyDark)
@@ -507,18 +548,26 @@ private fun AssetMetadataCard(asset: AssetEntity) {
             val sdf = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
             
             DetailItem(stringResource(R.string.acquisition_date), sdf.format(Date(asset.createdAt)), Icons.Default.CalendarToday)
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFF1F5F9))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = SlateMutedBg)
             
             if (asset.type == AssetType.CERTIFICATE) {
-                DetailItem(stringResource(R.string.principal_amount), stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", asset.principalAmount)), Icons.Default.AccountBalance)
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFF1F5F9))
+                DetailItem(
+                    stringResource(R.string.principal_amount),
+                    if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", asset.principalAmount)),
+                    Icons.Default.AccountBalance
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = SlateMutedBg)
                 DetailItem(stringResource(R.string.annual_rate), "${asset.annualRate}%", Icons.Default.Percent)
             } else {
                 DetailItem(stringResource(R.string.weight_label), stringResource(R.string.weight_grams_fmt, asset.weightGrams.toString()), Icons.Default.Scale)
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFF1F5F9))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = SlateMutedBg)
                 DetailItem(stringResource(R.string.purity_type_label), asset.purity, Icons.Default.Verified)
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFF1F5F9))
-                DetailItem(stringResource(R.string.cost_basis), stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", asset.purchasePrice)), Icons.Default.Payments)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = SlateMutedBg)
+                DetailItem(
+                    stringResource(R.string.cost_basis),
+                    if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", asset.purchasePrice)),
+                    Icons.Default.Payments
+                )
             }
         }
     }

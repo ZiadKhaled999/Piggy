@@ -1,0 +1,110 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "system": "PiggyUI",
+    "provenanceNote": "No centralized MotionTokens file exists [code]; values clustered from 155 tween() and 37 spring() calls via extract_tokens.py [code].",
+    "gpuRule": "Continuous/drag transforms read Animatable inside graphicsLayer { } to avoid per-frame recomposition (changelog/2026-12-09_drawer_smoothness_and_security_responsive_cards.md, PiggyLedgerApp.kt:709) [owner-doc: changelog/2026-12-09_drawer_smoothness_and_security_responsive_cards.md, code]."
+  },
+  "duration": {
+    "microPress": {
+      "$type": "duration",
+      "$value": "100ms",
+      "$description": "Keypad pill button color flash & instant tap feedback [code].",
+      "count": 4,
+      "topFiles": ["ui/AddLoanBottomSheet.kt", "ui/DepositBottomSheet.kt"]
+    },
+    "quickExit": {
+      "$type": "duration",
+      "$value": "180ms",
+      "$description": "Most frequent tween (16x): fadeOut, input underline/label color transitions [code].",
+      "count": 16,
+      "topFiles": ["ui/AiChatScreen.kt", "ui/AddLoanBottomSheet.kt", "ui/AuthScreen.kt"]
+    },
+    "uiMicro": {
+      "$type": "duration",
+      "$value": "220ms",
+      "$description": "Chevron rotation, expandable card enter, small content crossfades [code].",
+      "count": 11,
+      "topFiles": ["ui/AiChatScreen.kt", "ui/AddLoanBottomSheet.kt", "ui/AuthScreen.kt"]
+    },
+    "stepSlide": {
+      "$type": "duration",
+      "$value": "280ms",
+      "$description": "Multi-step screen slide transitions in AuthScreen.kt:141-160 [code].",
+      "count": 4,
+      "topFiles": ["ui/AuthScreen.kt"]
+    },
+    "standardTransition": {
+      "$type": "duration",
+      "$value": "300ms",
+      "$description": "Horizontal wizard slide & default AnimatedContent step swap [code].",
+      "count": 16,
+      "topFiles": ["ui/AddTransactionScreen.kt", "ui/SubscriptionsScreen.kt", "ui/AddLoanBottomSheet.kt"]
+    },
+    "stateColorFade": {
+      "$type": "duration",
+      "$value": "400ms",
+      "$description": "Card active/read/backup status background & border transitions [code].",
+      "count": 6,
+      "topFiles": ["ui/NotificationsScreen.kt", "ui/BackupSettingsView.kt"]
+    },
+    "heroEntrance": {
+      "$type": "duration",
+      "$value": "650ms",
+      "$description": "Hero welcome showcase entrance & staggered bar reveal [code].",
+      "count": 4,
+      "topFiles": ["ui/auth/AuthWelcomeShowcase.kt", "ui/goals/HabitHiveCanvas.kt"]
+    },
+    "chartReveal": {
+      "$type": "duration",
+      "$value": "800ms",
+      "$description": "Onboarding/accounts animated chart & arc sweep reveal [code].",
+      "count": 4,
+      "topFiles": ["ui/OnboardingScreen.kt", "ui/AccountsScreen.kt", "ui/ScientificInsightSlides.kt"]
+    },
+    "ambientLoopShort": {
+      "$type": "duration",
+      "$value": "1400ms",
+      "$description": "Streak flame pulse & loading shimmer cycle [code].",
+      "count": 3,
+      "topFiles": ["ui/StreakAchievementsScreen.kt", "ui/chat/AiAnalyticsAndStreakBlocks.kt"]
+    },
+    "ambientLoopLong": {
+      "$type": "duration",
+      "$value": "9800ms",
+      "$description": "Slow stromal ambient background mesh drift (3.2s..17.6s loops) [code].",
+      "count": 7,
+      "topFiles": ["ui/auth/AuthWelcomeShowcase.kt", "ui/SecuritySubScreens.kt", "ui/ProfileSettingsView.kt"]
+    }
+  },
+  "cubicBezier": {
+    "decelerateExpressive": {
+      "$type": "cubicBezier",
+      "$value": [0.22, 1.0, 0.36, 1.0],
+      "$description": "Morph & drill-down card easing in Loans & AuthWelcomeShowcase [code].",
+      "count": 4,
+      "topFiles": ["ui/loans/LoansComponents.kt", "ui/LoansScreen.kt", "ui/auth/AuthWelcomeShowcase.kt"]
+    }
+  },
+  "spring": {
+    "drawerSnap": {
+      "$type": "transition",
+      "$value": { "dampingRatio": 1.0, "stiffness": 950.0, "visibilityThreshold": 0.002 },
+      "$description": "Critically damped crisp drawer snap (PiggyLedgerApp.kt:604) [code].",
+      "count": 1
+    },
+    "tactileBounce": {
+      "$type": "transition",
+      "$value": { "dampingRatio": "MediumBouncy (0.5)", "stiffness": "MediumLow (400)" },
+      "$description": "Keypad press scale, swipe-bar settle, slider/card bounce [code].",
+      "count": 10,
+      "topFiles": ["ui/AddLoanBottomSheet.kt", "ui/DepositBottomSheet.kt", "ui/RateAppView.kt"]
+    },
+    "orbitalSnap": {
+      "$type": "transition",
+      "$value": { "dampingRatio": 0.82, "stiffness": "MediumLow (400)" },
+      "$description": "Orbital carousel fling & item focus snap (LoansOrbitalCarousel.kt) [code].",
+      "count": 4
+    }
+  }
+}

@@ -451,7 +451,7 @@ sealed class UiBlock {
     }
 }
 
-// Groq API Models
+// DeepSeek / OpenAI-Compatible Chat API Models
 @Serializable
 data class ChatMessageRequest(
     val role: String,
@@ -460,7 +460,7 @@ data class ChatMessageRequest(
 
 @Serializable
 data class GroqRequest(
-    val model: String = "@cf/meta/llama-3.1-8b-instruct-fp8",
+    val model: String = "deepseek-chat",
     val messages: List<ChatMessageRequest>,
     val temperature: Double? = 0.6,
     @SerialName("max_tokens") val maxTokens: Int? = 1024,

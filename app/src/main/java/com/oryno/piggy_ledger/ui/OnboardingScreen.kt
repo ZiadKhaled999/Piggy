@@ -78,6 +78,7 @@ import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.ui.theme.SlateDark
 import com.oryno.piggy_ledger.ui.theme.AccentBlue
+import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.clerk.api.Clerk
 
 val TealGreen = Color(0xFF43B7A7)
@@ -99,9 +100,10 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
     var isPlanFinished by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentPage) {
-        if (currentPage == 14) {
+        if (currentPage == 15) {
             isPlanFinished = false
         }
+        PiggyAnalytics.trackOnboardingStepViewed(currentPage, 18)
     }
 
     var relatesToLoans by remember { mutableStateOf<Boolean?>(null) }
@@ -116,6 +118,13 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
     ) { permissions ->
         val smsReceivedGranted = permissions[Manifest.permission.RECEIVE_SMS] ?: false
         val smsReadGranted = permissions[Manifest.permission.READ_SMS] ?: false
+        val status = when {
+            smsReceivedGranted && smsReadGranted -> "granted_all"
+            smsReceivedGranted || smsReadGranted -> "granted_partial"
+            else -> "denied"
+        }
+        PiggyAnalytics.trackOnboardingPermission("sms", status, 3)
+        PiggyAnalytics.trackOnboardingStepCompleted(3, action = "permission_$status")
         
         if (smsReceivedGranted || smsReadGranted) {
             com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_sms_granted), Toast.LENGTH_SHORT)
@@ -129,6 +138,9 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        val status = if (granted) "granted" else "denied"
+        PiggyAnalytics.trackOnboardingPermission("notifications", status, 4)
+        PiggyAnalytics.trackOnboardingStepCompleted(4, action = "permission_$status")
         if (granted) {
             com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_notif_granted), Toast.LENGTH_SHORT)
         } else {
@@ -164,8 +176,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
         }
         
         if (permissionsToRequest.isNotEmpty()) {
+            PiggyAnalytics.trackEvent("onboarding_permission_prompted", mapOf("permission" to "sms", "step_index" to 3))
             smsPermissionLauncher.launch(permissionsToRequest.toTypedArray())
         } else {
+            PiggyAnalytics.trackOnboardingPermission("sms", "already_granted", 3)
+            PiggyAnalytics.trackOnboardingStepCompleted(3, action = "already_granted")
             com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_sms_granted), Toast.LENGTH_SHORT)
             currentPage++
         }
@@ -174,12 +189,17 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
     fun requestNotificationPermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                PiggyAnalytics.trackEvent("onboarding_permission_prompted", mapOf("permission" to "notifications", "step_index" to 4))
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
+                PiggyAnalytics.trackOnboardingPermission("notifications", "already_granted", 4)
+                PiggyAnalytics.trackOnboardingStepCompleted(4, action = "already_granted")
                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_notif_granted), Toast.LENGTH_SHORT)
                 currentPage++
             }
         } else {
+            PiggyAnalytics.trackOnboardingPermission("notifications", "not_required", 4)
+            PiggyAnalytics.trackOnboardingStepCompleted(4, action = "not_required")
             com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_notif_granted), Toast.LENGTH_SHORT)
             currentPage++
         }
@@ -288,21 +308,28 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
             subtitle = ""
         ),
 
-        // 14: Personalized Roadmap
+        // 14: Social Proof / Solutions Reviews Deck
+        OnboardingPageData(
+            imageRes = R.drawable.img_piggy_hello,
+            title = buildAnnotatedString { append("") },
+            subtitle = ""
+        ),
+
+        // 15: Personalized Roadmap
         OnboardingPageData(
             imageRes = R.drawable.img_piggy_hello,
             title = buildAnnotatedString { append(stringResource(R.string.onboarding_personalize_roadmap_title)) },
             subtitle = stringResource(R.string.onboarding_personalize_roadmap_subtitle)
         ),
 
-        // 15: Supercharge Comparison (x1 vs x7)
+        // 16: Supercharge Comparison (x1 vs x7)
         OnboardingPageData(
             imageRes = R.drawable.img_piggy_hello,
             title = buildAnnotatedString { append(stringResource(R.string.onboarding_choose_pace_title)) },
             subtitle = stringResource(R.string.onboarding_choose_pace_subtitle)
         ),
 
-        // 16: Ready to Start
+        // 17: Ready to Start
         OnboardingPageData(
             imageRes = R.drawable.img_app_logo,
             title = buildAnnotatedString {
@@ -320,8 +347,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
         modifier = Modifier
             .fillMaxSize()
             .background(if (currentPage in listOf(7, 11, 13)) Color(0xFFFFFAEE) else Color.White)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .then(if (currentPage != 14) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
             .testTag("onboarding_screen")
     ) {
         val widthScale = (maxWidth / 380.dp).coerceIn(0.75f, 1.15f)
@@ -355,11 +381,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 560.dp)
+                .then(if (currentPage != 14) Modifier.widthIn(max = 560.dp) else Modifier)
                 .align(Alignment.Center)
                 .padding(
-                    horizontal = if (currentPage in 8..10 || currentPage == 14) 4.dp else if (currentPage in listOf(7, 11, 13)) 0.dp else horizontalPadding,
-                    vertical = if (currentPage in 8..10 || currentPage in listOf(7, 11, 13)) 0.dp else (if (isVeryCompact) 6.dp else if (isSmallScreen) 10.dp else 16.dp)
+                    horizontal = if (currentPage in 8..10 || currentPage == 15) 4.dp else if (currentPage in listOf(7, 11, 13, 14)) 0.dp else horizontalPadding,
+                    vertical = if (currentPage in 8..10 || currentPage in listOf(7, 11, 13, 14)) 0.dp else (if (isVeryCompact) 6.dp else if (isSmallScreen) 10.dp else 16.dp)
                 ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -547,6 +573,8 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
 
                         TextButton(
                             onClick = {
+                                PiggyAnalytics.trackOnboardingPermission("sms", "skipped", 3)
+                                PiggyAnalytics.trackOnboardingStepCompleted(3, action = "skipped")
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_sms_denied), Toast.LENGTH_SHORT)
                                 currentPage++
                             },
@@ -754,6 +782,8 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
 
                         TextButton(
                             onClick = {
+                                PiggyAnalytics.trackOnboardingPermission("notifications", "skipped", 4)
+                                PiggyAnalytics.trackOnboardingStepCompleted(4, action = "skipped")
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.onboarding_notif_denied), Toast.LENGTH_SHORT)
                                 currentPage++
                             },
@@ -815,7 +845,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                     .fillMaxWidth(if (isSmallScreen) 1f else 0.96f)
                                     .padding(vertical = if (isVeryCompact) 4.dp else if (isSmallScreen) 6.dp else 8.dp)
                                     .clip(RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp))
-                                    .clickable { selectedIntent = index }
+                                    .clickable {
+                                        selectedIntent = index
+                                        val intentKey = when (index) { 0 -> "personal"; 1 -> "loans"; else -> "auto_sms" }
+                                        PiggyAnalytics.trackEvent("onboarding_option_selected", mapOf("step_index" to 5, "step_name" to "personalize_intent", "option_index" to index, "option_key" to intentKey))
+                                    }
                                     .testTag("intent_card_$index"),
                                 shape = RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp),
                                 color = if (isSelected) Color(0xFFFFF1F2) else Color(0xFFF8FAFC),
@@ -876,7 +910,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                     
                                     RadioButton(
                                         selected = isSelected,
-                                        onClick = { selectedIntent = index },
+                                        onClick = {
+                                            selectedIntent = index
+                                            val intentKey = when (index) { 0 -> "personal"; 1 -> "loans"; else -> "auto_sms" }
+                                            PiggyAnalytics.trackEvent("onboarding_option_selected", mapOf("step_index" to 5, "step_name" to "personalize_intent", "option_index" to index, "option_key" to intentKey))
+                                        },
                                         colors = RadioButtonDefaults.colors(
                                             selectedColor = PinkPrimary,
                                             unselectedColor = Color(0xFFCBD5E1)
@@ -932,7 +970,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                     .fillMaxWidth(if (isSmallScreen) 1f else 0.96f)
                                     .padding(vertical = if (isVeryCompact) 4.dp else if (isSmallScreen) 6.dp else 8.dp)
                                     .clip(RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp))
-                                    .clickable { selectedIntensity = index }
+                                    .clickable {
+                                        selectedIntensity = index
+                                        val intensityKey = when (index) { 0 -> "casual"; 1 -> "balanced"; else -> "aggressive" }
+                                        PiggyAnalytics.trackEvent("onboarding_option_selected", mapOf("step_index" to 6, "step_name" to "personalize_intensity", "option_index" to index, "option_key" to intensityKey))
+                                    }
                                     .testTag("intensity_card_$index"),
                                 shape = RoundedCornerShape(if (isVeryCompact) 16.dp else 20.dp),
                                 color = if (isSelected) Color(0xFFFFF1F2) else Color(0xFFF8FAFC),
@@ -989,7 +1031,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                         
                                         RadioButton(
                                             selected = isSelected,
-                                            onClick = { selectedIntensity = index },
+                                            onClick = {
+                                                selectedIntensity = index
+                                                val intensityKey = when (index) { 0 -> "casual"; 1 -> "balanced"; else -> "aggressive" }
+                                                PiggyAnalytics.trackEvent("onboarding_option_selected", mapOf("step_index" to 6, "step_name" to "personalize_intensity", "option_index" to index, "option_key" to intensityKey))
+                                            },
                                             colors = RadioButtonDefaults.colors(
                                                 selectedColor = PinkPrimary,
                                                 unselectedColor = Color(0xFFCBD5E1)
@@ -1035,8 +1081,14 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                 } else if (pageIndex == 7) {
                     // FINANCIAL STRESS INSIGHT (CNBC)
                     FinancialStressSlide(
-                        onContinue = { currentPage++ },
-                        onBack = { currentPage-- },
+                        onContinue = {
+                            PiggyAnalytics.trackOnboardingStepCompleted(7, action = "continue")
+                            currentPage++
+                        },
+                        onBack = {
+                            PiggyAnalytics.trackOnboardingStepBack(7, 6)
+                            currentPage--
+                        },
                         isSmallScreen = isSmallScreen
                     )
                 } else if (pageIndex in 8..10) {
@@ -1079,7 +1131,10 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .clickable { currentPage-- },
+                                    .clickable {
+                                        PiggyAnalytics.trackOnboardingStepBack(pageIndex, pageIndex - 1)
+                                        currentPage--
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
@@ -1227,6 +1282,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                         9 -> relatesToAccounts = false
                                         10 -> relatesToEmergency = false
                                     }
+                                    PiggyAnalytics.trackOnboardingStepCompleted(pageIndex, action = "answer_no", extra = mapOf("answer" to false))
                                     if (currentPage < pages.size - 1) currentPage++
                                 },
                                 modifier = Modifier
@@ -1254,6 +1310,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                                         9 -> relatesToAccounts = true
                                         10 -> relatesToEmergency = true
                                     }
+                                    PiggyAnalytics.trackOnboardingStepCompleted(pageIndex, action = "answer_yes", extra = mapOf("answer" to true))
                                     if (currentPage < pages.size - 1) currentPage++
                                 },
                                 modifier = Modifier
@@ -1279,9 +1336,11 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                     // PWC RESEARCH INSIGHT SLIDE (After "Do you relate" slides)
                     PwcInsightSlide(
                         onContinue = {
+                            PiggyAnalytics.trackOnboardingStepCompleted(11, action = "continue")
                             if (currentPage < pages.size - 1) currentPage++
                         },
                         onBack = {
+                            PiggyAnalytics.trackOnboardingStepBack(11, 10)
                             if (currentPage > 0) currentPage--
                         },
                         isSmallScreen = isSmallScreen
@@ -1456,14 +1515,32 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                     // GALLUP RESEARCH INSIGHT SLIDE (After Habit slide)
                     GallupInsightSlide(
                         onContinue = {
+                            PiggyAnalytics.trackOnboardingStepCompleted(13, action = "continue")
                             if (currentPage < pages.size - 1) currentPage++
                         },
                         onBack = {
+                            PiggyAnalytics.trackOnboardingStepBack(13, 12)
                             if (currentPage > 0) currentPage--
                         },
                         isSmallScreen = isSmallScreen
                     )
                 } else if (pageIndex == 14) {
+                    // SOCIAL PROOF / REVIEWS DECK (After Gallup insight, before Tailoring Roadmap)
+                    SolutionsReviewSlide(
+                        onFinished = {
+                            if (currentPage == 14 && currentPage < pages.size - 1) {
+                                PiggyAnalytics.trackOnboardingStepCompleted(14, action = "finished_deck")
+                                currentPage++
+                            }
+                        },
+                        onBack = {
+                            if (currentPage > 0) {
+                                PiggyAnalytics.trackOnboardingStepBack(14, 13)
+                                currentPage--
+                            }
+                        }
+                    )
+                } else if (pageIndex == 15) {
                     val stepTitles = listOf(
                         stringResource(R.string.onboarding_roadmap_step1),
                         stringResource(R.string.onboarding_roadmap_step2),
@@ -1497,6 +1574,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         }
                         isCompleted = true
                         isPlanFinished = true
+                        PiggyAnalytics.trackEvent("onboarding_roadmap_generated", mapOf("step_index" to 15))
                     }
 
                     val stepProgress = progressAnim.value
@@ -1723,7 +1801,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
 
                         Spacer(modifier = Modifier.height(if (isSmallScreen) 20.dp else 30.dp))
                     }
-                } else if (pageIndex == 15) {
+                } else if (pageIndex == 16) {
                     val anim1 = remember { Animatable(0f) }
                     val anim2 = remember { Animatable(0f) }
                     LaunchedEffect(Unit) {
@@ -1926,7 +2004,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
         }
 
         // Lower Content: Indicators & Buttons
-        val showBottomControls = currentPage !in 8..10 && currentPage !in listOf(7, 11, 13) && (currentPage != 14 || isPlanFinished)
+        val showBottomControls = currentPage !in 8..10 && currentPage !in listOf(7, 11, 13, 14) && (currentPage != 15 || isPlanFinished)
         if (showBottomControls) {
             Box(
                 modifier = Modifier
@@ -1937,7 +2015,10 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
             ) {
                 if (currentPage > 0) {
                     TextButton(
-                        onClick = { currentPage-- },
+                        onClick = {
+                            PiggyAnalytics.trackOnboardingStepBack(currentPage, currentPage - 1)
+                            currentPage--
+                        },
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .defaultMinSize(minHeight = 48.dp)
@@ -1961,13 +2042,34 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                     onNext = {
                         if (currentPage < pages.size - 1) {
                             if (currentPage == 5 && selectedIntent == -1) {
+                                PiggyAnalytics.trackEvent("onboarding_validation_blocked", mapOf("step_index" to 5, "step_name" to "personalize_intent"))
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.please_select_option), Toast.LENGTH_SHORT)
                             } else if (currentPage == 6 && selectedIntensity == -1) {
+                                PiggyAnalytics.trackEvent("onboarding_validation_blocked", mapOf("step_index" to 6, "step_name" to "personalize_intensity"))
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.please_select_option), Toast.LENGTH_SHORT)
                             } else {
+                                val extra = when (currentPage) {
+                                    5 -> mapOf("selected_intent" to selectedIntent)
+                                    6 -> mapOf("selected_intensity" to selectedIntensity)
+                                    else -> emptyMap()
+                                }
+                                PiggyAnalytics.trackOnboardingStepCompleted(
+                                    stepIndex = currentPage,
+                                    action = if (currentPage == 15) "continue_roadmap" else "next",
+                                    extra = extra
+                                )
                                 currentPage++
                             }
                         } else {
+                            PiggyAnalytics.trackOnboardingStepCompleted(
+                                stepIndex = currentPage,
+                                action = "finish",
+                                extra = mapOf(
+                                    "selected_intent" to selectedIntent,
+                                    "selected_intensity" to selectedIntensity,
+                                    "saving_mode" to selectedSavingMode
+                                )
+                            )
                             onComplete(selectedIntent, selectedIntensity, selectedSavingMode, relatesToLoans, relatesToAccounts, relatesToEmergency)
                         }
                     },

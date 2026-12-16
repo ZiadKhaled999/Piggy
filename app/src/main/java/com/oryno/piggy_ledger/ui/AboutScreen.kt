@@ -622,10 +622,10 @@ fun AboutScreen(
                     Text(
                         text = stringResource(R.string.about_up_to_date_headline),
                         color = Color(0xFF0F1115),
-                        fontSize = responsive.sp(22f, min = 18f, max = 22f),
+                        fontSize = responsive.sp(22f, min = 15f, max = 22f),
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
-                        lineHeight = responsive.sp(28f, min = 23f, max = 28f),
+                        lineHeight = responsive.sp(28f, min = 19f, max = 28f),
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
@@ -634,8 +634,8 @@ fun AboutScreen(
                     Text(
                         text = stringResource(R.string.about_up_to_date_desc, BuildConfig.VERSION_NAME),
                         color = Color(0xFF475569),
-                        fontSize = responsive.sp(14.5f, min = 12.5f, max = 14.5f),
-                        lineHeight = responsive.sp(21f, min = 18f, max = 21f),
+                        fontSize = responsive.sp(14.5f, min = 11.5f, max = 14.5f),
+                        lineHeight = responsive.sp(21f, min = 15f, max = 21f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )

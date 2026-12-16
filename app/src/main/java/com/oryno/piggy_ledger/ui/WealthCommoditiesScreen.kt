@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -129,6 +130,7 @@ fun WealthCommoditiesScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     var showAssetTypePicker by remember { mutableStateOf(false) }
+    var showCountryPickerSheet by remember { mutableStateOf(false) }
     var showAddModalType by remember { mutableStateOf<AssetType?>(null) }
     var selectedTimeframe by remember { mutableStateOf("Now") }
 
@@ -185,7 +187,57 @@ fun WealthCommoditiesScreen(
                     }
                 },
                 actions = {
-                    Box(modifier = Modifier.padding(end = 12.dp)) {
+                    Row(
+                        modifier = Modifier.padding(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Country Selector Pill Button (min 48dp touch target)
+                        Surface(
+                            onClick = { showCountryPickerSheet = true },
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color.White.copy(alpha = 0.90f),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .height(42.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("wealth_country_selector_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val country = uiState.selectedCountry
+                                if (country.flagDrawableRes != null) {
+                                    Image(
+                                        painter = painterResource(id = country.flagDrawableRes),
+                                        contentDescription = country.nameEn,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(text = country.flagEmoji, fontSize = 16.sp)
+                                }
+                                Text(
+                                    text = country.currency,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NavyDark
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select Market Country",
+                                    tint = NavyDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        // Privacy Toggle Button
                         Surface(
                             onClick = onTogglePrivacy,
                             shape = CircleShape,
@@ -194,6 +246,7 @@ fun WealthCommoditiesScreen(
                             shadowElevation = 2.dp,
                             modifier = Modifier
                                 .size(42.dp)
+                                .minimumInteractiveComponentSize()
                                 .testTag("wealth_privacy_toggle_button")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -245,7 +298,7 @@ fun WealthCommoditiesScreen(
                             Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
-                                text = if (isPrivacyMode) "••••" else String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue),
+                                text = if (isPrivacyMode) "••••" else "${String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue)} ${uiState.marketCurrency}",
                                 fontSize = 28.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = NavyDark
@@ -276,7 +329,7 @@ fun WealthCommoditiesScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isPrivacyMode) "••••" else "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", uiState.overallGainLossPercentage)}% | ${String.format(Locale.getDefault(), "%,.2f", uiState.overallGainLoss)} ${stringResource(R.string.currency_egp)}",
+                                        text = if (isPrivacyMode) "••••" else "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", uiState.overallGainLossPercentage)}% | ${String.format(Locale.getDefault(), "%,.2f", uiState.overallGainLoss)} ${uiState.marketCurrency}",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = badgeFg
@@ -385,13 +438,13 @@ fun WealthCommoditiesScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
                     ) {
-                        item { ModernRateCard(stringResource(R.string.overall_gold), overallGoldRate, GoldPrimary, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "Overall") } }
-                        item { ModernRateCard(stringResource(R.string.purity_k24), uiState.liveRates.gold24k, GoldPrimary, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "24k") } }
-                        item { ModernRateCard(stringResource(R.string.purity_k21), uiState.liveRates.gold21k, AmberDark, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "21k") } }
-                        item { ModernRateCard(stringResource(R.string.purity_k18), uiState.liveRates.gold18k, AmberDeep, R.drawable.ic_asset_gold) { onNavigateToMarketDetail("GOLD", "18k") } }
-                        item { ModernRateCard(stringResource(R.string.purity_s999), uiState.liveRates.silver999, SlateSecondary, R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "999") } }
-                        item { ModernRateCard(stringResource(R.string.purity_s925), uiState.liveRates.silver925, TextLight, R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "925") } }
-                        item { ModernRateCard(stringResource(R.string.purity_s900), uiState.liveRates.silver900, SlateSubtle, R.drawable.ic_asset_silver) { onNavigateToMarketDetail("SILVER", "900") } }
+                        item { ModernRateCard(stringResource(R.string.overall_gold), overallGoldRate, GoldPrimary, R.drawable.ic_asset_gold, uiState.marketCurrency) { onNavigateToMarketDetail("GOLD", "Overall") } }
+                        item { ModernRateCard(stringResource(R.string.purity_k24), uiState.liveRates.gold24k, GoldPrimary, R.drawable.ic_asset_gold, uiState.marketCurrency) { onNavigateToMarketDetail("GOLD", "24k") } }
+                        item { ModernRateCard(stringResource(R.string.purity_k21), uiState.liveRates.gold21k, AmberDark, R.drawable.ic_asset_gold, uiState.marketCurrency) { onNavigateToMarketDetail("GOLD", "21k") } }
+                        item { ModernRateCard(stringResource(R.string.purity_k18), uiState.liveRates.gold18k, AmberDeep, R.drawable.ic_asset_gold, uiState.marketCurrency) { onNavigateToMarketDetail("GOLD", "18k") } }
+                        item { ModernRateCard(stringResource(R.string.purity_s999), uiState.liveRates.silver999, SlateSecondary, R.drawable.ic_asset_silver, uiState.marketCurrency) { onNavigateToMarketDetail("SILVER", "999") } }
+                        item { ModernRateCard(stringResource(R.string.purity_s925), uiState.liveRates.silver925, TextLight, R.drawable.ic_asset_silver, uiState.marketCurrency) { onNavigateToMarketDetail("SILVER", "925") } }
+                        item { ModernRateCard(stringResource(R.string.purity_s900), uiState.liveRates.silver900, SlateSubtle, R.drawable.ic_asset_silver, uiState.marketCurrency) { onNavigateToMarketDetail("SILVER", "900") } }
                     }
                 }
             }
@@ -427,7 +480,7 @@ fun WealthCommoditiesScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) { page: Int ->
                         val (label, value, meta) = diversityItems[page]
-                        DiversityIndicator(label, value, meta.second, meta.first, isPrivacyMode = isPrivacyMode)
+                        DiversityIndicator(label, value, meta.second, meta.first, isPrivacyMode = isPrivacyMode, currency = uiState.marketCurrency)
                     }
                     
                     if (diversityItems.size > 1) {
@@ -626,6 +679,153 @@ fun WealthCommoditiesScreen(
                 showAddModalType = type
             }
         )
+    }
+
+    if (showCountryPickerSheet) {
+        MarketCountryPickerBottomSheet(
+            selectedCountryCode = uiState.selectedCountry.code,
+            onDismiss = { showCountryPickerSheet = false },
+            onCountrySelected = { country ->
+                showCountryPickerSheet = false
+                viewModel.selectMarketCountry(country)
+                com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                    "wealth_market_country_selected",
+                    mapOf("country_code" to country.code, "currency" to country.currency)
+                )
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MarketCountryPickerBottomSheet(
+    selectedCountryCode: String,
+    onDismiss: () -> Unit,
+    onCountrySelected: (com.oryno.piggy_ledger.ui.wealth.SupportedMarketCountry) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val countries = remember(searchQuery) {
+        if (searchQuery.isBlank()) {
+            com.oryno.piggy_ledger.ui.wealth.MarketCountries.SUPPORTED_COUNTRIES
+        } else {
+            com.oryno.piggy_ledger.ui.wealth.MarketCountries.SUPPORTED_COUNTRIES.filter {
+                it.nameEn.contains(searchQuery, ignoreCase = true) ||
+                        it.nameAr.contains(searchQuery) ||
+                        it.currency.contains(searchQuery, ignoreCase = true) ||
+                        it.code.contains(searchQuery, ignoreCase = true)
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.75f)
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = stringResource(R.string.select_market_country_title),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NavyDark
+                    )
+                    Text(
+                        text = stringResource(R.string.select_market_country_subtitle),
+                        fontSize = 13.sp,
+                        color = TextLight
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(stringResource(R.string.search_country_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                singleLine = true
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(countries) { country ->
+                    val isSelected = country.code.equals(selectedCountryCode, ignoreCase = true)
+                    Surface(
+                        onClick = { onCountrySelected(country) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) PinkPrimary.copy(alpha = 0.08f) else Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, if (isSelected) PinkPrimary else Color(0xFFE2E8F0))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                if (country.flagDrawableRes != null) {
+                                    Image(
+                                        painter = painterResource(id = country.flagDrawableRes),
+                                        contentDescription = country.nameEn,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(text = country.flagEmoji, fontSize = 22.sp)
+                                }
+                                Column {
+                                    Text(
+                                        text = country.nameEn,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NavyDark
+                                    )
+                                    Text(
+                                        text = "${country.nameAr} • ${country.currency}",
+                                        fontSize = 12.sp,
+                                        color = TextLight
+                                    )
+                                }
+                            }
+
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = PinkPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -924,6 +1124,7 @@ private fun ModernRateCard(
     rate: Double,
     color: Color,
     iconRes: Int,
+    currency: String,
     onClick: () -> Unit
 ) {
     Surface(
@@ -959,7 +1160,7 @@ private fun ModernRateCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "${String.format(Locale.getDefault(), "%,.0f", rate)} ${stringResource(R.string.currency_egp)}",
+                text = "${String.format(Locale.getDefault(), "%,.0f", rate)} $currency",
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Black,
                 color = NavyDark
@@ -2076,7 +2277,8 @@ private fun DiversityIndicator(
     color: Color,
     iconRes: Int,
     modifier: Modifier = Modifier,
-    isPrivacyMode: Boolean = false
+    isPrivacyMode: Boolean = false,
+    currency: String = "EGP"
 ) {
     Surface(
         modifier = modifier
@@ -2124,7 +2326,7 @@ private fun DiversityIndicator(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (isPrivacyMode) "•••• ${stringResource(R.string.currency_egp)}" else "${String.format(Locale.getDefault(), "%,.0f", value)} ${stringResource(R.string.currency_egp)}",
+                    text = if (isPrivacyMode) "•••• $currency" else "${String.format(Locale.getDefault(), "%,.0f", value)} $currency",
                     fontSize = 12.sp,
                     color = TextLight,
                     maxLines = 1,

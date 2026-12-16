@@ -1075,14 +1075,24 @@ fun FloatingNavBar(
     
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val responsive = rememberResponsiveSpec()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Box(
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = if (responsive.isExpanded) {
+            if (isRtl) Alignment.BottomStart else Alignment.BottomEnd
+        } else {
+            Alignment.BottomCenter
+        }
     ) {
         // Frosted glass blur backdrop behind the bottom navbar
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(
+                    if (responsive.isExpanded) Modifier.widthIn(max = 440.dp).padding(horizontal = 24.dp)
+                    else Modifier.fillMaxWidth()
+                )
                 .matchParentSize()
                 .blur(20.dp)
                 .background(
@@ -1099,9 +1109,12 @@ fun FloatingNavBar(
 
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(
+                    if (responsive.isExpanded) Modifier.widthIn(max = 460.dp).padding(horizontal = 24.dp)
+                    else Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                )
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp, start = 16.dp, end = 16.dp, top = 8.dp),
+                .padding(bottom = 16.dp, top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

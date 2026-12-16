@@ -23,6 +23,8 @@ data class WealthUiState(
     val liveRates: LiveMarketRatesEntity = LiveMarketRatesEntity(),
     val isLoadingPrices: Boolean = false,
     val errorMessage: String? = null,
+    val selectedCountry: SupportedMarketCountry = MarketCountries.DefaultCountry,
+    val marketCurrency: String = MarketCountries.DefaultCountry.currency,
     val assets: List<AssetEntity> = emptyList(),
     val bankAccounts: List<Account> = emptyList(),
     val portfolioHistory: List<PortfolioHistoryEntity> = emptyList(),
@@ -95,8 +97,18 @@ class WealthViewModel(
         initialValue = WealthUiState()
     )
 
+    private val userPrefs = context?.let { com.oryno.piggy_ledger.data.UserPreferences(it) }
+
     init {
-        fetchLivePrices()
+        viewModelScope.launch {
+            userPrefs?.marketCountryCode?.collect { savedCode ->
+                val country = MarketCountries.findByCode(savedCode)
+                if (country.code != _uiState.value.selectedCountry.code) {
+                    _uiState.update { it.copy(selectedCountry = country, marketCurrency = country.currency) }
+                    fetchLivePrices(countryCode = country.code)
+                }
+            }
+        }
         startPeriodicPriceRefresh()
     }
 
@@ -104,19 +116,30 @@ class WealthViewModel(
         viewModelScope.launch {
             while (true) {
                 kotlinx.coroutines.delay(50000) // 50 seconds
-                fetchLivePrices()
+                fetchLivePrices(countryCode = _uiState.value.selectedCountry.code)
             }
         }
     }
 
-    fun fetchLivePrices(countryCode: String = "EG", forceRefresh: Boolean = false) {
+    fun selectMarketCountry(country: SupportedMarketCountry) {
+        _uiState.update { it.copy(selectedCountry = country, marketCurrency = country.currency) }
+        viewModelScope.launch {
+            userPrefs?.saveMarketCountryCode(country.code)
+        }
+        fetchLivePrices(countryCode = country.code, forceRefresh = true)
+    }
+
+    fun fetchLivePrices(countryCode: String? = null, forceRefresh: Boolean = false) {
+        val targetCountry = countryCode ?: _uiState.value.selectedCountry.code
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingPrices = true, errorMessage = null) }
             try {
-                val rates = marketRatesRepository.getOrFetchMarketRates(countryCode, forceRefresh)
+                val rates = marketRatesRepository.getOrFetchMarketRates(targetCountry, forceRefresh)
+                val repoCurrency = marketRatesRepository.currentMarketCurrency
                 _uiState.update {
                     it.copy(
                         liveRates = rates,
+                        marketCurrency = if (repoCurrency.isNotBlank() && repoCurrency != "???") repoCurrency else it.selectedCountry.currency,
                         isLoadingPrices = false
                     )
                 }

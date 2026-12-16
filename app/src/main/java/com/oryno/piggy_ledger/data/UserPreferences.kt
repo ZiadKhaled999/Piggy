@@ -71,6 +71,7 @@ class UserPreferences(private val context: Context) {
         val IS_PRIVACY_MODE_ENABLED = booleanPreferencesKey("is_privacy_mode_enabled")
         val PREFERRED_ACCOUNT_ID = stringPreferencesKey("preferred_account_id")
         val APP_CURRENCY = stringPreferencesKey("app_currency")
+        val MARKET_COUNTRY_CODE = stringPreferencesKey("market_country_code")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val DISMISSED_OVERDUE_LOAN_ALERTS = stringSetPreferencesKey("dismissed_overdue_loan_alerts")
         val SELECTED_APP_ICON = stringPreferencesKey("selected_app_icon")
@@ -191,6 +192,16 @@ class UserPreferences(private val context: Context) {
 
     val appCurrency: Flow<String> = safeData.map { prefs ->
         prefs[APP_CURRENCY] ?: "EGP"
+    }
+
+    val marketCountryCode: Flow<String> = safeData.map { prefs ->
+        prefs[MARKET_COUNTRY_CODE] ?: "eg"
+    }
+
+    suspend fun saveMarketCountryCode(code: String) {
+        context.dataStore.edit { prefs ->
+            prefs[MARKET_COUNTRY_CODE] = code.lowercase().trim()
+        }
     }
 
     val preferredAccountId: Flow<String?> = safeData.map { prefs ->

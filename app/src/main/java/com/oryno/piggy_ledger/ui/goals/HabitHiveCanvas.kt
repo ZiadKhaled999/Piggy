@@ -43,7 +43,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 private const val HOLD_DURATION_MS = 650f
-private val HiveCanvasBackground = Color(0xFFF6F5F1)
+private val HiveCanvasBackground = Color.White
 private val HiveProgressPink = Color(0xFFF13B5D)
 private val HiveBaseBorderTrack = Color(0x14141414)
 private val HiveInkDark = Color(0xFF161B26)

@@ -1563,9 +1563,12 @@
     <string name="smart_insights_desc">AI-powered analytics &amp; financial overview</string>
     <!-- Wealth Management -->
     <string name="wealth_portfolio_title">Wealth &amp; Asset Portfolio</string>
+    <string name="select_market_country_title">Market Country</string>
+    <string name="select_market_country_subtitle">Choose country for live gold &amp; silver prices</string>
+    <string name="search_country_hint">Search country or currency...</string>
     <string name="total_portfolio_value">TOTAL PORTFOLIO VALUE</string>
     <string name="total_return">total return</string>
-    <string name="live_commodity_rates">Live Commodity Rates (EGP/g)</string>
+    <string name="live_commodity_rates">Live Commodity Rates</string>
     <string name="asset_holdings_pnl">My Asset Holdings &amp; Live P&amp;L</string>
     <string name="no_holdings_msg">No wealth holdings logged yet</string>
     <string name="no_holdings_desc">Tap Add Asset to track your gold, silver, or certificates with real live P&amp;L visualization.</string>

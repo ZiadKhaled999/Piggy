@@ -12,16 +12,29 @@ class MarketRatesRepository(private val dao: PiggyLedgerDao) {
 
     val liveRatesFlow: Flow<LiveMarketRatesEntity?> = dao.getLiveMarketRatesFlow()
 
+    @Volatile
+    var currentMarketCurrency: String = "EGP"
+        private set
+
+    @Volatile
+    private var lastFetchedCountry: String = "eg"
+
     suspend fun getOrFetchMarketRates(countryCode: String = "EG", forceRefresh: Boolean = false): LiveMarketRatesEntity {
         val cached = dao.getLiveMarketRatesSync()
         val now = System.currentTimeMillis()
+        val normalizedCountry = countryCode.lowercase().trim()
+        val countryChanged = normalizedCountry != lastFetchedCountry
 
-        if (!forceRefresh && cached != null && (now - cached.lastUpdated) < 60_000L) {
+        if (!forceRefresh && !countryChanged && cached != null && (now - cached.lastUpdated) < 60_000L) {
             return cached
         }
 
         return try {
-            val snapshot = client.fetchPrices(countryCode, forceRefresh = true)
+            val snapshot = client.fetchPrices(normalizedCountry, forceRefresh = true)
+            lastFetchedCountry = normalizedCountry
+            if (snapshot.currency.isNotBlank() && snapshot.currency != "???") {
+                currentMarketCurrency = snapshot.currency
+            }
             val gold24 = snapshot.goldPerGram(24) ?: cached?.gold24k ?: 4120.0
             val gold21 = snapshot.goldPerGram(21) ?: cached?.gold21k ?: 3605.0
             val gold18 = snapshot.goldPerGram(18) ?: cached?.gold18k ?: 3090.0

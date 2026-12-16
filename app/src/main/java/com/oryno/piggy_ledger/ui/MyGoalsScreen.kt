@@ -38,7 +38,7 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.goals.HabitHiveCanvas
 import com.oryno.piggy_ledger.ui.goals.distributeGoalsIntoHoneycomb
 
-private val HiveWarmAlabaster = Color(0xFFF6F5F1)
+private val HiveWarmAlabaster = Color.White
 private val HiveHintInk = Color(0xFF6B768A)
 private val HiveDarkInk = Color(0xFF161B26)
 private val HiveHairline = Color(0xFFE4E0D8)

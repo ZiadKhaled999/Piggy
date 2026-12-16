@@ -21,6 +21,7 @@ internal interface AnalyticsSink {
     fun captureException(throwable: Throwable, properties: Map<String, Any>)
     fun addExceptionStep(message: String, properties: Map<String, Any>)
     fun isFeatureEnabled(key: String, defaultValue: Boolean): Boolean
+    fun flush()
 }
 
 private object PostHogAnalyticsSink : AnalyticsSink {
@@ -93,6 +94,13 @@ private object PostHogAnalyticsSink : AnalyticsSink {
         } catch (_: Throwable) {
             defaultValue
         }
+    }
+
+    override fun flush() {
+        if (!PiggyAnalytics.isSdkConfigured()) return
+        try {
+            PostHog.flush()
+        } catch (_: Throwable) {}
     }
 }
 
@@ -204,6 +212,10 @@ object PiggyAnalytics {
     fun resetSession() {
         lastIdentifiedId = null
         sink.reset()
+    }
+
+    fun flush() {
+        sink.flush()
     }
 
     fun hasActiveIdentifiedSession(): Boolean = !lastIdentifiedId.isNullOrBlank()

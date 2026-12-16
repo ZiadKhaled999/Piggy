@@ -69,6 +69,12 @@ class PiggyAnalyticsTest {
         override fun isFeatureEnabled(key: String, defaultValue: Boolean): Boolean {
             return featureFlags[key] ?: defaultValue
         }
+
+        var flushCount = 0
+
+        override fun flush() {
+            flushCount++
+        }
     }
 
     private lateinit var sink: RecordingAnalyticsSink

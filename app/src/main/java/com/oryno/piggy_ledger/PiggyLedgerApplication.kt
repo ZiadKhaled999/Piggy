@@ -158,13 +158,7 @@ class PiggyLedgerApplication : Application() {
             Log.w("PiggyLedgerApp", "Failed canceling legacy polling workers", e)
         }
 
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(this@PiggyLedgerApplication)
-            } catch (e: Exception) {
-                Log.w("PiggyLedgerApp", "Startup FCM token sync skipped/failed", e)
-            }
-        }
+        com.oryno.piggy_ledger.service.FcmTokenManager.startSessionObserver(this)
 
         try {
             com.oryno.piggy_ledger.service.SyncManager.initializeDiagnostics(this)
@@ -222,6 +216,9 @@ class PiggyLedgerApplication : Application() {
                     if (hasInternet) {
                         Log.i("PiggyLedgerApp", "Network available (validated=$isValidated), triggering instant sync")
                         com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this@PiggyLedgerApplication)
+                        CoroutineScope(Dispatchers.IO).launch {
+                            com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(this@PiggyLedgerApplication)
+                        }
                     }
                 }
 
@@ -232,6 +229,9 @@ class PiggyLedgerApplication : Application() {
                         lastValidated = true
                         Log.i("PiggyLedgerApp", "Network validated, triggering instant sync")
                         com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this@PiggyLedgerApplication)
+                        CoroutineScope(Dispatchers.IO).launch {
+                            com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(this@PiggyLedgerApplication)
+                        }
                     } else if (!hasInternet) {
                         lastValidated = false
                     }

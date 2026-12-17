@@ -17,8 +17,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,10 +61,12 @@ fun NotificationsScreen(
     var filterType by remember { mutableStateOf("All") } // "All", "Unread", "Read"
 
     val updateTick by NotificationRemoteManager.notificationUpdates.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         isSyncing = true
         try {
+            com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(context)
             NotificationRemoteManager.syncHistoryFromServer(context)
         } finally {
             isSyncing = false
@@ -128,6 +132,31 @@ fun NotificationsScreen(
             Spacer(modifier = Modifier.width(16.dp))
             Text(stringResource(R.string.announcements_title), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = NavyDark, modifier = Modifier.weight(1f))
             
+            IconButton(
+                onClick = {
+                    if (!isSyncing) {
+                        coroutineScope.launch {
+                            isSyncing = true
+                            try {
+                                com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(
+                                    context = context,
+                                    force = true
+                                )
+                                NotificationRemoteManager.syncHistoryFromServer(context)
+                            } finally {
+                                isSyncing = false
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(Color.White, CircleShape)
+                    .border(1.dp, Color(0xFFE2E8F0), CircleShape)
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = NavyDark, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             IconButton(
                 onClick = { showFilterSheet = true },
                 modifier = Modifier

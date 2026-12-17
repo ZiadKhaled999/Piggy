@@ -451,6 +451,12 @@ class SyncManager(
                 if (pushedAccepted > 0 || conflictsApplied > 0 || pulledApplied > 0) {
                     refreshWidgets()
                 }
+                if (transport === KtorSyncTransport) {
+                    try {
+                        FcmTokenManager.syncTokenWithBackendIfSignedIn(context)
+                    } catch (_: Throwable) {
+                    }
+                }
 
                 val res = SyncExecutionResult(
                     ok = true,

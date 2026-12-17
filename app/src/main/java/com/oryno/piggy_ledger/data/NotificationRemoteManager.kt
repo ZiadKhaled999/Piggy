@@ -359,7 +359,10 @@ object NotificationRemoteManager {
     suspend fun syncHistoryFromServer(context: Context): Boolean = withContext(Dispatchers.IO) {
         fetchMutex.withLock {
             val appContext = context.applicationContext ?: context
-            val authHeader = ClerkSyncAuthProvider.fetchAuthHeader(forceRefresh = false)
+            val authHeader = com.oryno.piggy_ledger.service.FcmTokenManager
+                .awaitClerkSessionIfSignedIn(appContext)
+                ?.second
+                ?: ClerkSyncAuthProvider.fetchAuthHeader(forceRefresh = false)
                 ?: ClerkSyncAuthProvider.fetchAuthHeader(forceRefresh = true)
                 ?: return@withLock false
 

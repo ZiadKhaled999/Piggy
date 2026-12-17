@@ -207,6 +207,26 @@ class NotificationRemoteManagerTest {
 
         FcmTokenManager.clearSyncState(context, wipeToken = true)
         assertNull(FcmTokenManager.getCachedTokenSync(context))
+
+        val sigWithoutEmail = FcmTokenManager.buildSyncSignature(
+            userId = "user_1",
+            token = "tok_1",
+            tier = "free",
+            language = "en",
+            countryCode = "EG",
+            appVersion = "4.4.6",
+            email = ""
+        )
+        val sigWithEmail = FcmTokenManager.buildSyncSignature(
+            userId = "user_1",
+            token = "tok_1",
+            tier = "free",
+            language = "en",
+            countryCode = "EG",
+            appVersion = "4.4.6",
+            email = "user@example.com"
+        )
+        assertFalse(sigWithoutEmail == sigWithEmail)
     }
 
     @Test

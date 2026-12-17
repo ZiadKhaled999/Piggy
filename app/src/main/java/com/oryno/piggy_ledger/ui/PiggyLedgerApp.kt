@@ -652,10 +652,38 @@ fun MainContainer(
     val allAccounts by viewModel.allAccounts.collectAsState()
     var showAddTransactionSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(authUserEmail) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val syncScope = rememberCoroutineScope()
+
+    LaunchedEffect(authUserEmail, isPremium) {
         try {
             com.oryno.piggy_ledger.data.NotificationRemoteManager.syncHistoryFromServer(appContext)
         } catch (_: Exception) {
+        }
+        try {
+            com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(
+                context = appContext,
+                explicitTier = isPremium,
+                explicitEmail = authUserEmail.takeIf { it.isNotBlank() }
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                syncScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        com.oryno.piggy_ledger.data.NotificationRemoteManager.syncHistoryFromServer(appContext)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 

@@ -32,6 +32,7 @@ import com.oryno.piggy_ledger.ui.extractClerkPhone
 import com.oryno.piggy_ledger.ui.photoeditor.PhotoEditorBitmapEngine
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -298,6 +299,13 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
             birthDate = resolvedBirthDate
         )
         viewModel.triggerCloudSync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(
+                context = context,
+                force = true,
+                explicitEmail = email
+            )
+        }
         PiggyAnalytics.trackAuthAction(
             flow = "signup",
             stepName = "complete",

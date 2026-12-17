@@ -119,6 +119,13 @@ fun AuthScreen(
                 birthDate = birthDate
             )
             viewModel.triggerCloudSync()
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(
+                    context = context,
+                    force = true,
+                    explicitEmail = email
+                )
+            }
             PiggyAnalytics.trackAuthAction(
                 flow = "session",
                 stepName = "auto_complete",

@@ -24,6 +24,8 @@ data class ResponsiveSpec(
     val isCompactWidth: Boolean = width < 360.dp
     val isCompactHeight: Boolean = height < 640.dp
     val isVeryCompactHeight: Boolean = height < 560.dp
+    val isTablet: Boolean = width >= 600.dp
+    val isExpanded: Boolean = width >= 600.dp
 
     val textScale: Float = (width.value / 390f).coerceIn(0.78f, 1.08f)
     val dimScale: Float = (width.value / 390f).coerceIn(0.80f, 1.12f)

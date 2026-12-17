@@ -248,6 +248,7 @@ internal fun LoansFilterTabs(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit
 ) {
+    val responsive = com.oryno.piggy_ledger.ui.rememberResponsiveSpec()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -275,10 +276,11 @@ internal fun LoansFilterTabs(
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = label,
-                        fontSize = 12.5.sp,
+                        fontSize = responsive.sp(12.5f, min = 10f),
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         color = if (isSelected) LoanInkColor else LoanSlateTextColor,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

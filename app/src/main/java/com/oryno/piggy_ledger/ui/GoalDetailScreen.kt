@@ -1029,6 +1029,7 @@ fun TabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val responsive = rememberResponsiveSpec()
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -1043,9 +1044,12 @@ fun TabButton(
     ) {
         Text(
             text = text,
-            fontSize = 12.sp,
+            fontSize = responsive.sp(12f, min = 10f),
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected) NavyDark else TextLight
+            color = if (isSelected) NavyDark else TextLight,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

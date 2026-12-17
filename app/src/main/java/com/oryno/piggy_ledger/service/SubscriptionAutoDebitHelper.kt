@@ -6,7 +6,6 @@ import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.ui.CurrencyConverter
 import com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider
 import com.oryno.piggy_ledger.widget.HeatmapWidgetProvider
-import com.oryno.piggy_ledger.widget.StreakWidgetProvider
 import com.oryno.piggy_ledger.widget.SummaryWidgetProvider
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -75,7 +74,6 @@ object SubscriptionAutoDebitHelper {
 
             if (processedCount > 0) {
                 SummaryWidgetProvider.triggerUpdate(context)
-                StreakWidgetProvider.triggerUpdate(context)
                 HeatmapWidgetProvider.triggerUpdate(context)
                 FinancialRingsWidgetProvider.triggerUpdate(context)
                 SyncWorker.scheduleOneTime(context)

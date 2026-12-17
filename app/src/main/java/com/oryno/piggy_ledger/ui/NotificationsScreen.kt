@@ -42,32 +42,37 @@ fun NotificationsScreen(
     onBack: () -> Unit,
     isPremium: Boolean,
     openNotificationId: String? = null,
-    onConsumeOpenNotificationId: () -> Unit = {}
+    onConsumeOpenNotificationId: () -> Unit = {},
+    onNavigateDeepLink: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var notifications by remember { mutableStateOf<List<NotificationItem>>(emptyList()) }
     var readIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var dismissedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    
+    var isSyncing by remember { mutableStateOf(false) }
+
     var selectedNotification by remember { mutableStateOf<NotificationItem?>(null) }
     var showBottomSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    
+
     var showFilterSheet by remember { mutableStateOf(false) }
     var filterType by remember { mutableStateOf("All") } // "All", "Unread", "Read"
 
     val updateTick by NotificationRemoteManager.notificationUpdates.collectAsState()
 
-    LaunchedEffect(openNotificationId, isPremium, updateTick) {
-        val (userEmail, userId) = NotificationRemoteManager.resolveCurrentUserIdentity(context)
-        val region = NotificationRemoteManager.resolveDeviceCountryCode(context)
-        val loaded = NotificationRemoteManager.getSavedNotifications(
-            context = context,
-            isPremium = isPremium,
-            region = region,
-            userEmail = userEmail,
-            userId = userId
-        )
+    LaunchedEffect(Unit) {
+        isSyncing = true
+        try {
+            NotificationRemoteManager.syncHistoryFromServer(context)
+        } finally {
+            isSyncing = false
+        }
+    }
+
+    LaunchedEffect(openNotificationId, isPremium, updateTick, isSyncing) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            NotificationRemoteManager.getSavedNotifications(context)
+        }
         notifications = loaded
         readIds = NotificationRemoteManager.getReadIds(context)
         dismissedIds = NotificationRemoteManager.getDismissedIds(context)
@@ -83,8 +88,10 @@ fun NotificationsScreen(
                 }
                 selectedNotification = toOpen
                 showBottomSheet = true
+                onConsumeOpenNotificationId()
+            } else if (!isSyncing) {
+                onConsumeOpenNotificationId()
             }
-            onConsumeOpenNotificationId()
         }
     }
 
@@ -112,7 +119,7 @@ fun NotificationsScreen(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .background(Color.White, CircleShape)
                     .border(1.dp, Color(0xFFE2E8F0), CircleShape)
             ) {
@@ -124,12 +131,21 @@ fun NotificationsScreen(
             IconButton(
                 onClick = { showFilterSheet = true },
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .background(Color.White, CircleShape)
                     .border(1.dp, Color(0xFFE2E8F0), CircleShape)
             ) {
                 Icon(Icons.Default.FilterList, contentDescription = "Filter", tint = NavyDark, modifier = Modifier.size(20.dp))
             }
+        }
+        if (isSyncing && notifications.isEmpty()) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                color = PinkPrimary,
+                trackColor = Color(0xFFFFF0F5)
+            )
         }
         
         Row(
@@ -216,13 +232,41 @@ fun NotificationsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(selectedNotification!!.body, fontSize = 15.sp, color = NavyDark, lineHeight = 24.sp)
                 Spacer(modifier = Modifier.height(32.dp))
-                Button(
-                    onClick = { showBottomSheet = false },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                ) {
-                    Text(stringResource(R.string.got_it_btn), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                val deepLink = selectedNotification?.deepLink?.trim()?.takeIf { it.isNotBlank() }
+                if (deepLink != null && onNavigateDeepLink != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showBottomSheet = false },
+                            modifier = Modifier.weight(1f).height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        ) {
+                            Text(stringResource(R.string.got_it_btn), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = NavyDark)
+                        }
+                        Button(
+                            onClick = {
+                                showBottomSheet = false
+                                onNavigateDeepLink(deepLink)
+                            },
+                            modifier = Modifier.weight(1f).height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                        ) {
+                            Text(stringResource(R.string.open_action_btn), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = { showBottomSheet = false },
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                    ) {
+                        Text(stringResource(R.string.got_it_btn), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

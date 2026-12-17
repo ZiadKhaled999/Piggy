@@ -16,7 +16,42 @@ data class SyncChange(
 @Serializable
 data class PushRequest(
     val deviceId: String = "",
-    val changes: List<SyncChange>
+    val changes: List<SyncChange>,
+    val source_fcm_token: String? = null
+)
+
+@Serializable
+data class RegisterFcmTokenRequest(
+    val fcm_token: String,
+    val email: String? = null,
+    val tier: String = "free",
+    val language: String = "en",
+    val country_code: String = "EG",
+    val app_version: String? = null
+)
+
+@Serializable
+data class RegisterFcmTokenResponse(
+    val ok: Boolean = false
+)
+
+@Serializable
+data class NotificationCampaignDto(
+    val id: String = "",
+    val title: String = "",
+    val body: String = "",
+    val type: String = "announcement",
+    val deep_link: String? = null,
+    val target_audience: String = "all",
+    val target_country: String = "all",
+    val target_language: String = "all",
+    val expires_at: Long? = null,
+    val createdAt: Long = 0L
+)
+
+@Serializable
+data class NotificationHistoryResponse(
+    val campaigns: List<NotificationCampaignDto> = emptyList()
 )
 
 @Serializable

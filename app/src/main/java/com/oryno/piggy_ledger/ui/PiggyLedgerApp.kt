@@ -72,11 +72,14 @@ fun PiggyLedgerApp(
     initialDestination: Screen = Screen.LanguageSelection,
     openNotificationId: String? = null,
     onConsumeOpenNotificationId: () -> Unit = {},
+    openDeepLink: String? = null,
+    onConsumeOpenDeepLink: () -> Unit = {},
     shortcutAction: String? = null,
     onConsumeShortcut: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val viewModel: PiggyLedgerViewModel = viewModel(factory = factory)
+    var pendingTabDeepLink by remember { mutableStateOf<String?>(null) }
     
     val isPremium by viewModel.isPremium.collectAsState()
     val isPrivacyMode by viewModel.isPrivacyModeEnabled.collectAsState()
@@ -112,10 +115,90 @@ fun PiggyLedgerApp(
         }
     }
 
-    LaunchedEffect(openNotificationId) {
-        if (openNotificationId != null && initialDestination == Screen.MainContainer) {
-            navController.navigate(Screen.Notifications) {
-                launchSingleTop = true
+    val routeDeepLink: (String) -> Unit = remember(navController, appContext, viewModel) {
+        { rawLink ->
+            val cleaned = rawLink.trim()
+                .removePrefix("piggyledger://")
+                .removePrefix("piggy://")
+                .trimStart('/')
+                .substringBefore('?')
+                .lowercase(java.util.Locale.ROOT)
+            when {
+                cleaned.startsWith("http://") || cleaned.startsWith("https://") ||
+                    rawLink.trim().startsWith("http://", ignoreCase = true) ||
+                    rawLink.trim().startsWith("https://", ignoreCase = true) -> {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(rawLink.trim())).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        appContext.startActivity(intent)
+                    } catch (e: Exception) {
+                        android.util.Log.w("PiggyLedgerApp", "Failed opening deep link URL: $rawLink", e)
+                    }
+                }
+                cleaned in setOf("goals", "savings_goals", "my_goals", "loans", "accounts", "analytics", "dashboard", "home") -> {
+                    pendingTabDeepLink = cleaned
+                    navController.popBackStack(Screen.MainContainer, inclusive = false)
+                }
+                cleaned == "subscriptions" -> {
+                    navController.navigate(Screen.Subscriptions) { launchSingleTop = true }
+                }
+                cleaned in setOf("wealth", "commodities") -> {
+                    navController.navigate(Screen.WealthCommodities) { launchSingleTop = true }
+                }
+                cleaned in setOf("ai", "ai_chat") -> {
+                    navController.navigate(Screen.AiChat) { launchSingleTop = true }
+                }
+                cleaned == "settings" -> {
+                    navController.navigate(Screen.Settings()) { launchSingleTop = true }
+                }
+                cleaned in setOf("update_sheet", "app_update", "about", "play_store") -> {
+                    if (cleaned == "play_store") {
+                        try {
+                            val marketUri = android.net.Uri.parse("market://details?id=${appContext.packageName}")
+                            appContext.startActivity(Intent(Intent.ACTION_VIEW, marketUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) {
+                            navController.navigate(Screen.About) { launchSingleTop = true }
+                        }
+                    } else {
+                        navController.navigate(Screen.About) { launchSingleTop = true }
+                    }
+                }
+                cleaned in setOf("paywall", "pro", "upgrade") -> {
+                    navController.popBackStack(Screen.MainContainer, inclusive = false)
+                    viewModel.openPaywall(
+                        startFeatureId = PaywallFeatureIds.PIGGY_AI,
+                        reason = PaywallReason.EXPLORE
+                    )
+                }
+                else -> {
+                    navController.navigate(Screen.Notifications) { launchSingleTop = true }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(openNotificationId, openDeepLink, initialDestination) {
+        if (initialDestination == Screen.MainContainer && (openNotificationId != null || !openDeepLink.isNullOrBlank())) {
+            val targetDeepLink = openDeepLink?.trim()?.takeIf { it.isNotBlank() }
+            val cleanedTarget = targetDeepLink
+                ?.removePrefix("piggyledger://")
+                ?.removePrefix("piggy://")
+                ?.trimStart('/')
+                ?.substringBefore('?')
+                ?.lowercase(java.util.Locale.ROOT)
+            if (targetDeepLink != null && cleanedTarget != "notifications" && cleanedTarget != "inbox") {
+                if (!openNotificationId.isNullOrBlank()) {
+                    com.oryno.piggy_ledger.data.NotificationRemoteManager.markAsRead(appContext, openNotificationId)
+                    onConsumeOpenNotificationId()
+                }
+                onConsumeOpenDeepLink()
+                routeDeepLink(targetDeepLink)
+            } else if (openNotificationId != null) {
+                onConsumeOpenDeepLink()
+                navController.navigate(Screen.Notifications) {
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -222,6 +305,8 @@ fun PiggyLedgerApp(
                         appNavController = navController,
                         shortcutAction = shortcutAction,
                         onConsumeShortcut = onConsumeShortcut,
+                        tabDeepLink = pendingTabDeepLink,
+                        onConsumeTabDeepLink = { pendingTabDeepLink = null },
                         onSignOutClick = { showSignOutBottomSheet = true }
                     )
                 }
@@ -337,7 +422,8 @@ fun PiggyLedgerApp(
                         onBack = { navController.popBackStack() },
                         isPremium = isPremium,
                         openNotificationId = openNotificationId,
-                        onConsumeOpenNotificationId = onConsumeOpenNotificationId
+                        onConsumeOpenNotificationId = onConsumeOpenNotificationId,
+                        onNavigateDeepLink = routeDeepLink
                     )
                 }
 
@@ -542,6 +628,8 @@ fun MainContainer(
     appNavController: NavHostController,
     shortcutAction: String? = null,
     onConsumeShortcut: () -> Unit = {},
+    tabDeepLink: String? = null,
+    onConsumeTabDeepLink: () -> Unit = {},
     onSignOutClick: () -> Unit = {}
 ) {
     val bottomNavController = rememberNavController()
@@ -564,13 +652,30 @@ fun MainContainer(
     val allAccounts by viewModel.allAccounts.collectAsState()
     var showAddTransactionSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isPremium, authUserEmail) {
+    LaunchedEffect(authUserEmail) {
         try {
-            com.oryno.piggy_ledger.data.NotificationRemoteManager.fetchAndShowNotifications(
-                context = appContext,
-                isPremium = isPremium
-            )
+            com.oryno.piggy_ledger.data.NotificationRemoteManager.syncHistoryFromServer(appContext)
         } catch (_: Exception) {
+        }
+    }
+
+    LaunchedEffect(tabDeepLink) {
+        if (!tabDeepLink.isNullOrBlank()) {
+            val targetRoute: Any = when (tabDeepLink) {
+                "goals", "savings_goals", "my_goals" -> Screen.MyGoals
+                "loans" -> Screen.Loans
+                "accounts" -> Screen.Accounts
+                "analytics" -> Screen.Analytics
+                else -> Screen.Dashboard
+            }
+            bottomNavController.navigate(targetRoute) {
+                popUpTo(bottomNavController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onConsumeTabDeepLink()
         }
     }
 
@@ -781,6 +886,7 @@ fun MainContainer(
                             },
                             onNavigateToCreateGoal = { appNavController.navigate(Screen.CreateGoal) },
                             onNavigateToMyGoals = { bottomNavController.navigate(Screen.MyGoals) },
+                            onNavigateToGoal = { id -> appNavController.navigate(Screen.GoalDetail(id)) },
                             onNavigateToLoans = { bottomNavController.navigate(Screen.Loans) },
                             onNavigateToAccounts = { bottomNavController.navigate(Screen.Accounts) },
                             onNavigateToAnalytics = { bottomNavController.navigate(Screen.Analytics) },
@@ -1076,41 +1182,33 @@ fun FloatingNavBar(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val responsive = rememberResponsiveSpec()
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-
     Box(
         modifier = modifier.fillMaxWidth(),
-        contentAlignment = if (responsive.isExpanded) {
-            if (isRtl) Alignment.BottomStart else Alignment.BottomEnd
-        } else {
-            Alignment.BottomCenter
-        }
+        contentAlignment = if (responsive.isTablet) Alignment.BottomEnd else Alignment.BottomCenter
     ) {
-        // Frosted glass blur backdrop behind the bottom navbar
-        Box(
-            modifier = Modifier
-                .then(
-                    if (responsive.isExpanded) Modifier.widthIn(max = 440.dp).padding(horizontal = 24.dp)
-                    else Modifier.fillMaxWidth()
-                )
-                .matchParentSize()
-                .blur(20.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color(0xFF1E1E2E).copy(alpha = 0.04f),
-                            Color(0xFF1E1E2E).copy(alpha = 0.14f),
-                            Color(0xFF1E1E2E).copy(alpha = 0.28f)
+        if (!responsive.isTablet) {
+            // Frosted glass blur backdrop behind the bottom navbar on phones
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .blur(20.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFF1E1E2E).copy(alpha = 0.04f),
+                                Color(0xFF1E1E2E).copy(alpha = 0.14f),
+                                Color(0xFF1E1E2E).copy(alpha = 0.28f)
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
 
         Row(
             modifier = Modifier
                 .then(
-                    if (responsive.isExpanded) Modifier.widthIn(max = 460.dp).padding(horizontal = 24.dp)
+                    if (responsive.isTablet) Modifier.width(440.dp).padding(horizontal = 24.dp)
                     else Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 )
                 .navigationBarsPadding()

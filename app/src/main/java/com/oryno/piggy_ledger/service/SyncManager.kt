@@ -528,7 +528,12 @@ class SyncManager(
                 )
             }
 
-            val req = PushRequest(deviceId = deviceId, changes = batch)
+            val sourceFcmToken = FcmTokenManager.getCachedTokenSync(context)
+            val req = PushRequest(
+                deviceId = deviceId,
+                changes = batch,
+                source_fcm_token = sourceFcmToken
+            )
             val (result, updatedAuth) = executePushWithAuthRetry(currentAuth, req)
             currentAuth = updatedAuth
 

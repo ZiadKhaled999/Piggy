@@ -10,6 +10,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -86,6 +87,37 @@ object ApiClient {
 
     suspend fun pull(auth: String, since: Long, limit: Int): PullResponse? =
         (pullDetailed(auth, since, limit) as? ApiSyncResult.Success)?.data
+
+    suspend fun registerFcmToken(
+        auth: String,
+        request: RegisterFcmTokenRequest
+    ): ApiSyncResult<RegisterFcmTokenResponse> = executeSyncCall("register_fcm_token") {
+        ktorClient.post("$apiUrl/api/notifications/register-token") {
+            header(HttpHeaders.Authorization, auth)
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun unregisterFcmToken(
+        auth: String,
+        fcmToken: String
+    ): ApiSyncResult<RegisterFcmTokenResponse> = executeSyncCall("unregister_fcm_token") {
+        ktorClient.delete("$apiUrl/api/notifications/unregister-token") {
+            header(HttpHeaders.Authorization, auth)
+            url {
+                parameters.append("fcm_token", fcmToken)
+            }
+        }
+    }
+
+    suspend fun fetchNotificationHistory(
+        auth: String
+    ): ApiSyncResult<NotificationHistoryResponse> = executeSyncCall("notification_history") {
+        ktorClient.get("$apiUrl/api/notifications/history") {
+            header(HttpHeaders.Authorization, auth)
+        }
+    }
 
     private suspend inline fun <reified T> executeSyncCall(
         label: String,

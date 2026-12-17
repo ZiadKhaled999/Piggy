@@ -1029,8 +1029,15 @@ private fun SubscriptionsUpcomingView(
                                         ),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.Default.BubbleChart,
+                                            contentDescription = null,
+                                            tint = if (isBubbleViewMode) Color.White else Color(0xFF64748B),
+                                            modifier = Modifier.size(spec.dp(14f, min = 12f))
+                                        )
+                                        Spacer(modifier = Modifier.width(spec.dp(4f, min = 3f)))
                                         Text(
-                                            text = "🫧 " + stringResource(R.string.sub_view_bubbles),
+                                            text = stringResource(R.string.sub_view_bubbles),
                                             fontSize = spec.sp(11.5f, min = 9.5f),
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -1052,8 +1059,15 @@ private fun SubscriptionsUpcomingView(
                                         ),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ViewAgenda,
+                                            contentDescription = null,
+                                            tint = if (!isBubbleViewMode) Color.White else Color(0xFF64748B),
+                                            modifier = Modifier.size(spec.dp(14f, min = 12f))
+                                        )
+                                        Spacer(modifier = Modifier.width(spec.dp(4f, min = 3f)))
                                         Text(
-                                            text = "📋 " + stringResource(R.string.sub_view_cards),
+                                            text = stringResource(R.string.sub_view_cards),
                                             fontSize = spec.sp(11.5f, min = 9.5f),
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -1811,22 +1825,32 @@ private fun AccountsStyleCapsuleTabBar(
                 val contentColor = if (isSelected) Color(0xFF0F172A) else Color(0xFF94A3B8)
                 val backgroundColor = if (isSelected) Color.White else Color.Transparent
 
+                val tabTitleFontSize = when {
+                    spec.availableWidth < 340.dp -> 9.5.sp
+                    spec.availableWidth < 380.dp -> 10.5.sp
+                    else -> spec.sp(12.5f, min = 10f)
+                }
+                val tabCountFontSize = when {
+                    spec.availableWidth < 340.dp -> 9.5.sp
+                    spec.availableWidth < 380.dp -> 10.5.sp
+                    else -> spec.sp(12f, min = 9.5f)
+                }
+                val tabIconSize = when {
+                    spec.availableWidth < 340.dp -> 12.dp
+                    spec.availableWidth < 380.dp -> 14.dp
+                    else -> spec.dp(16f, min = 13f)
+                }
+
                 Surface(
                     onClick = { onSelectTab(tab) },
                     shape = RoundedCornerShape(spec.dp(20f, min = 16f)),
                     color = backgroundColor,
-                    modifier = Modifier.weight(
-                        if (spec.isUltraCompact) {
-                            if (isSelected) 1.12f else 0.94f
-                        } else {
-                            if (isSelected) 1.2f else 0.9f
-                        }
-                    )
+                    modifier = Modifier.weight(1f)
                 ) {
                     Row(
                         modifier = Modifier.padding(
-                            vertical = spec.dp(10f, min = 8f),
-                            horizontal = spec.dp(8f, min = 4f)
+                            vertical = spec.dp(9f, min = 7f),
+                            horizontal = spec.dp(6f, min = 2.dp.value)
                         ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
@@ -1835,12 +1859,12 @@ private fun AccountsStyleCapsuleTabBar(
                             imageVector = icon,
                             contentDescription = title,
                             tint = contentColor,
-                            modifier = Modifier.size(spec.dp(16f, min = 13f))
+                            modifier = Modifier.size(tabIconSize)
                         )
-                        Spacer(modifier = Modifier.width(spec.dp(6f, min = 3f)))
+                        Spacer(modifier = Modifier.width(spec.dp(4f, min = 2f)))
                         Text(
                             text = title,
-                            fontSize = spec.sp(12.5f, min = 9.5f),
+                            fontSize = tabTitleFontSize,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,
                             maxLines = 1,
@@ -1848,10 +1872,10 @@ private fun AccountsStyleCapsuleTabBar(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(modifier = Modifier.width(spec.dp(5f, min = 3f)))
+                        Spacer(modifier = Modifier.width(spec.dp(4f, min = 2f)))
                         Text(
                             text = "$count",
-                            fontSize = spec.sp(12f, min = 9.5f),
+                            fontSize = tabCountFontSize,
                             fontWeight = FontWeight.Bold,
                             color = contentColor,
                             maxLines = 1,

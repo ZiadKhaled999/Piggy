@@ -69,6 +69,7 @@ fun DashboardScreen(
     onMenuClick: () -> Unit,
     onNavigateToCreateGoal: () -> Unit,
     onNavigateToMyGoals: () -> Unit,
+    onNavigateToGoal: (String) -> Unit = {},
     onNavigateToLoans: () -> Unit,
     onNavigateToAccounts: () -> Unit,
     onNavigateToAnalytics: () -> Unit,
@@ -149,15 +150,7 @@ fun DashboardScreen(
         key3 = user?.id ?: authUserEmail
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val (resolvedEmail, resolvedUserId) = NotificationRemoteManager.resolveCurrentUserIdentity(context)
-            val region = NotificationRemoteManager.resolveDeviceCountryCode(context)
-            NotificationRemoteManager.getUnreadBadgeCount(
-                context = context,
-                isPremium = isProUser,
-                region = region,
-                userEmail = resolvedEmail,
-                userId = resolvedUserId
-            )
+            NotificationRemoteManager.getUnreadBadgeCount(context)
         }
     }
 
@@ -490,7 +483,14 @@ fun DashboardScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                GoalsHorizontalList(goals = goals, transactions = transactions, onClick = onNavigateToMyGoals, isPrivacyMode = isPrivacyMode, appCurrency = appCurrency)
+                GoalsHorizontalList(
+                    goals = goals,
+                    transactions = transactions,
+                    onClick = onNavigateToMyGoals,
+                    onGoalClick = { goal -> onNavigateToGoal(goal.id) },
+                    isPrivacyMode = isPrivacyMode,
+                    appCurrency = appCurrency
+                )
             }
 
             if (pendingTransactions.isNotEmpty()) {
@@ -1400,6 +1400,7 @@ fun GoalsHorizontalList(
     goals: List<com.oryno.piggy_ledger.data.Goal>, 
     transactions: List<com.oryno.piggy_ledger.data.Transaction>, 
     onClick: () -> Unit,
+    onGoalClick: (com.oryno.piggy_ledger.data.Goal) -> Unit = {},
     isPrivacyMode: Boolean = false,
     appCurrency: String = "USD"
 ) {
@@ -1429,8 +1430,8 @@ fun GoalsHorizontalList(
                 
                 Card(
                     modifier = Modifier.weight(1f).height(120.dp).clickable {
-                        PiggyAnalytics.trackDashboardAction("goals_card_clicked", mapOf("has_goals" to true))
-                        onClick()
+                        PiggyAnalytics.trackDashboardAction("goals_card_clicked", mapOf("has_goals" to true, "goal_id" to goal.id))
+                        onGoalClick(goal)
                     },
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),

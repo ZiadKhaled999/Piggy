@@ -1,7 +1,5 @@
 package com.oryno.piggy_ledger.data
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -10,8 +8,11 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.oryno.piggy_ledger.MainActivity
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.service.ClerkSyncAuthProvider
+import com.oryno.piggy_ledger.ui.NotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,27 +23,22 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 
 @Serializable
 data class NotificationItem(
     val id: String = "",
     val title: String = "",
     val body: String = "",
-    @SerialName("target_audience") val targetAudience: String = "all", // "free", "pro", "all"
-    @SerialName("target_region") val targetRegion: String = "", // region code or "all"
-    @SerialName("target_user") val targetUser: String = "", // specific user email/id
-    val status: String = "active", // "active", "inactive"
-    @SerialName("expires_at") val expiresAt: String? = null // ISO string or simple date
+    val type: String = "announcement", // "announcement", "app_update", "direct"
+    @SerialName("deep_link") val deepLink: String? = null,
+    @SerialName("target_audience") val targetAudience: String = "all",
+    @SerialName("target_country") val targetCountry: String = "all",
+    @SerialName("target_language") val targetLanguage: String = "all",
+    @SerialName("expires_at") val expiresAt: Long? = null,
+    @SerialName("createdAt") val createdAt: Long = 0L
 )
 
 @Serializable
@@ -58,12 +54,19 @@ object NotificationRemoteManager {
     private const val KEY_BADGE_SEEN_IDS = "badge_seen_notification_ids"
     private const val KEY_DISMISSED_IDS = "dismissed_notification_ids"
     private const val KEY_NOTIFICATIONS_JSON = "notifications_json"
+    private const val MAX_CACHED_ITEMS = 100
 
     private val fetchMutex = Mutex()
     private val prefsLock = Any()
 
     private val _notificationUpdates = MutableStateFlow(0L)
     val notificationUpdates: StateFlow<Long> = _notificationUpdates.asStateFlow()
+
+    private val jsonFormatter = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        encodeDefaults = true
+    }
 
     private fun notifyStateChanged() {
         _notificationUpdates.value = _notificationUpdates.value + 1L
@@ -169,20 +172,21 @@ object NotificationRemoteManager {
         }
     }
 
+    fun clearAll(context: Context) {
+        synchronized(prefsLock) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply()
+        }
+        notifyStateChanged()
+    }
+
     fun getUnreadBadgeCount(
         context: Context,
-        isPremium: Boolean,
-        region: String = "",
-        userEmail: String = "",
-        userId: String = ""
+        nowMillis: Long = System.currentTimeMillis()
     ): Int {
-        val notifications = getSavedNotifications(
-            context = context,
-            isPremium = isPremium,
-            region = region,
-            userEmail = userEmail,
-            userId = userId
-        )
+        val notifications = getSavedNotifications(context, nowMillis)
         if (notifications.isEmpty()) return 0
         val readIds = getReadIds(context)
         val dismissedIds = getDismissedIds(context)
@@ -193,274 +197,249 @@ object NotificationRemoteManager {
         }
     }
 
-    private const val DEFAULT_REMOTE_URL = "https://piggy-assets.vercel.app/notifications_config.json"
-    private const val FALLBACK_GITHUB_RAW_URL = "https://raw.githubusercontent.com/ZiadKhaled999/piggy-assets/main/notifications_config.json"
-
-    private val jsonFormatter = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
-
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
-
-    private const val CHANNEL_ID = "piggy_custom_notifications"
-    private const val CHANNEL_NAME = "Piggy Announcements"
-
-    suspend fun resolveIsPremium(context: Context): Boolean {
-        val cachedPref = try {
-            UserPreferences(context).isPremium.firstOrNull() ?: false
-        } catch (_: Exception) {
-            false
-        }
-
-        val rcActive: Boolean? = try {
-            if (com.revenuecat.purchases.Purchases.isConfigured) {
-                suspendCoroutine { continuation ->
-                    try {
-                        com.revenuecat.purchases.Purchases.sharedInstance.getCustomerInfo(
-                            object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
-                                override fun onReceived(customerInfo: com.revenuecat.purchases.CustomerInfo) {
-                                    val active = customerInfo.entitlements.all.values.any { it.isActive } ||
-                                        customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true ||
-                                        customerInfo.entitlements["pro"]?.isActive == true
-                                    continuation.resume(active)
-                                }
-
-                                override fun onError(error: com.revenuecat.purchases.PurchasesError) {
-                                    Log.w(TAG, "RevenueCat check unavailable: ${error.message}")
-                                    continuation.resume(null)
-                                }
-                            }
-                        )
-                    } catch (e: Exception) {
-                        Log.w(TAG, "RevenueCat call threw: ${e.message}")
-                        continuation.resume(null)
-                    }
-                }
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Exception checking RevenueCat", e)
-            null
-        }
-
-        return rcActive ?: cachedPref
-    }
-
-    suspend fun fetchAndShowNotifications(
-        context: Context,
-        isPremium: Boolean,
-        region: String = "",
-        userEmail: String = "",
-        userId: String = ""
-    ): Boolean = withContext(Dispatchers.IO) {
-        fetchMutex.withLock {
-            val resolvedRegion = region.ifBlank { resolveDeviceCountryCode(context) }
-            val (resolvedEmail, resolvedUserId) = if (userEmail.isBlank() && userId.isBlank()) {
-                resolveCurrentUserIdentity(context)
-            } else {
-                userEmail to userId
-            }
-
-            val urlsToTry = listOf(
-                DEFAULT_REMOTE_URL,
-                FALLBACK_GITHUB_RAW_URL
-            )
-
-            for (configUrl in urlsToTry) {
-                try {
-                    Log.d(TAG, "Fetching notifications config from: $configUrl")
-                    val request = Request.Builder().url(configUrl).build()
-                    val response = httpClient.newCall(request).execute()
-                    response.use { res ->
-                        if (res.isSuccessful) {
-                            val jsonBody = res.body?.string()
-                            if (!jsonBody.isNullOrBlank()) {
-                                val config = jsonFormatter.decodeFromString<NotificationConfigResponse>(jsonBody)
-                                synchronized(prefsLock) {
-                                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                                    prefs.edit().putString(KEY_NOTIFICATIONS_JSON, jsonBody).commit()
-                                }
-                                processNotifications(
-                                    context = context,
-                                    notifications = config.notifications,
-                                    isPremium = isPremium,
-                                    region = resolvedRegion,
-                                    userEmail = resolvedEmail,
-                                    userId = resolvedUserId
-                                )
-                                notifyStateChanged()
-                                return@withLock true
-                            }
-                        } else {
-                            Log.w(TAG, "Fetch from $configUrl returned code ${res.code}")
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error fetching notifications from $configUrl", e)
-                }
-            }
-            return@withLock false
-        }
-    }
-
     fun getSavedNotifications(
         context: Context,
-        isPremium: Boolean,
-        region: String = "",
-        userEmail: String = "",
-        userId: String = ""
+        nowMillis: Long = System.currentTimeMillis()
     ): List<NotificationItem> {
-        val resolvedRegion = region.ifBlank { resolveDeviceCountryCode(context) }
         val jsonString = synchronized(prefsLock) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.getString(KEY_NOTIFICATIONS_JSON, null)
         } ?: return emptyList()
-        try {
-            val config = jsonFormatter.decodeFromString<NotificationConfigResponse>(jsonString)
-            return config.notifications
+
+        return try {
+            val store = jsonFormatter.decodeFromString<NotificationConfigResponse>(jsonString)
+            store.notifications
+                .asSequence()
+                .filter { !it.type.equals("silent_sync", ignoreCase = true) }
+                .filter { item -> item.expiresAt == null || item.expiresAt > nowMillis }
                 .map { item ->
                     val normalizedId = stableId(item)
                     if (normalizedId == item.id) item else item.copy(id = normalizedId)
                 }
-                .filter { item ->
-                    matchesNotificationTarget(
-                        item = item,
-                        isPremium = isPremium,
-                        region = resolvedRegion,
-                        userEmail = userEmail,
-                        userId = userId
-                    )
-                }
-                .reversed() // Show newest first (assuming array order is chronological)
+                .distinctBy { it.id }
+                .sortedByDescending { it.createdAt }
+                .toList()
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing saved notifications", e)
+            emptyList()
         }
-        return emptyList()
     }
 
-    internal fun matchesNotificationTarget(
+    internal fun recordIncomingFcmCampaign(
+        context: Context,
         item: NotificationItem,
-        isPremium: Boolean,
-        region: String,
-        userEmail: String,
-        userId: String = "",
-        now: Date = Date()
+        nowMillis: Long = System.currentTimeMillis()
     ): Boolean {
-        if (!item.status.equals("active", ignoreCase = true)) return false
+        if (item.type.equals("silent_sync", ignoreCase = true)) return false
+        if (item.expiresAt != null && item.expiresAt <= nowMillis) return false
 
-        // Check expiry
-        if (!item.expiresAt.isNullOrBlank()) {
-            val expiryDate = parseExpiryDate(item.expiresAt)
-            if (expiryDate != null && now.after(expiryDate)) {
-                return false
+        val normalizedId = stableId(item)
+        val normalizedItem = if (normalizedId == item.id) item else item.copy(id = normalizedId)
+        val shouldPostSystemNotification: Boolean
+
+        synchronized(prefsLock) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val existingList = try {
+                val raw = prefs.getString(KEY_NOTIFICATIONS_JSON, null)
+                if (raw.isNullOrBlank()) {
+                    emptyList()
+                } else {
+                    jsonFormatter.decodeFromString<NotificationConfigResponse>(raw).notifications
+                }
+            } catch (_: Exception) {
+                emptyList()
             }
+
+            val merged = (listOf(normalizedItem) + existingList)
+                .asSequence()
+                .filter { !it.type.equals("silent_sync", ignoreCase = true) }
+                .filter { it.expiresAt == null || it.expiresAt > nowMillis }
+                .map { existing ->
+                    val id = stableId(existing)
+                    if (id == existing.id) existing else existing.copy(id = id)
+                }
+                .distinctBy { it.id }
+                .sortedByDescending { it.createdAt }
+                .take(MAX_CACHED_ITEMS)
+                .toList()
+
+            val encoded = jsonFormatter.encodeToString(NotificationConfigResponse(notifications = merged))
+
+            val seenIds = prefs.getStringSet(KEY_SEEN_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+            val dismissedIds = prefs.getStringSet(KEY_DISMISSED_IDS, emptySet()) ?: emptySet()
+            val readIds = prefs.getStringSet(KEY_READ_IDS, emptySet()) ?: emptySet()
+
+            val alreadyHandled = seenIds.contains(normalizedId) ||
+                dismissedIds.contains(normalizedId) ||
+                readIds.contains(normalizedId)
+
+            val editor = prefs.edit().putString(KEY_NOTIFICATIONS_JSON, encoded)
+            if (!alreadyHandled) {
+                seenIds.add(normalizedId)
+                editor.putStringSet(KEY_SEEN_IDS, seenIds)
+                shouldPostSystemNotification = true
+            } else {
+                shouldPostSystemNotification = false
+            }
+            editor.commit()
         }
 
-        // Target audience check
-        val target = item.targetAudience.lowercase(Locale.ROOT)
-        if (target == "pro" && !isPremium) return false
-        if (target == "free" && isPremium) return false
-
-        // Region check (supports single or comma-separated ISO codes, or "all"/blank)
-        if (!matchesRegion(item.targetRegion, region)) return false
-
-        // Specific user check (supports email or Clerk user ID, single or comma-separated)
-        if (!matchesUser(item.targetUser, userEmail, userId)) return false
-
-        return true
+        notifyStateChanged()
+        return shouldPostSystemNotification
     }
 
-    internal fun parseExpiryDate(raw: String): Date? {
-        val clean = raw.trim()
-        if (clean.isEmpty()) return null
-
-        val isoPatterns = listOf(
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ss"
+    fun handleIncomingFcmCampaign(
+        context: Context,
+        campaignId: String,
+        title: String,
+        body: String,
+        type: String,
+        deepLink: String?,
+        sentAt: Long
+    ): Boolean {
+        val normalizedType = type.trim().lowercase(Locale.ROOT).ifBlank { "announcement" }
+        val item = NotificationItem(
+            id = campaignId.trim(),
+            title = title.trim(),
+            body = body.trim(),
+            type = normalizedType,
+            deepLink = deepLink?.trim()?.takeIf { it.isNotBlank() },
+            createdAt = sentAt
         )
-        for (pattern in isoPatterns) {
-            try {
-                val fmt = SimpleDateFormat(pattern, Locale.US)
-                if (pattern.endsWith("'Z'")) {
-                    fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        val shouldDisplay = recordIncomingFcmCampaign(context, item)
+        if (shouldDisplay) {
+            showFcmNotification(context, item)
+        }
+        return shouldDisplay
+    }
+
+    internal fun replaceInboxFromServer(
+        context: Context,
+        campaigns: List<NotificationCampaignDto>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<NotificationItem> {
+        val normalized = campaigns
+            .asSequence()
+            .filter { !it.type.equals("silent_sync", ignoreCase = true) }
+            .filter { it.expires_at == null || it.expires_at > nowMillis }
+            .map { dto ->
+                NotificationItem(
+                    id = dto.id.trim(),
+                    title = dto.title.trim(),
+                    body = dto.body.trim(),
+                    type = dto.type.trim().lowercase(Locale.ROOT).ifBlank { "announcement" },
+                    deepLink = dto.deep_link?.trim()?.takeIf { it.isNotBlank() },
+                    targetAudience = dto.target_audience,
+                    targetCountry = dto.target_country,
+                    targetLanguage = dto.target_language,
+                    expiresAt = dto.expires_at,
+                    createdAt = dto.createdAt
+                )
+            }
+            .map { item ->
+                val id = stableId(item)
+                if (id == item.id) item else item.copy(id = id)
+            }
+            .distinctBy { it.id }
+            .sortedByDescending { it.createdAt }
+            .take(MAX_CACHED_ITEMS)
+            .toList()
+
+        val encoded = jsonFormatter.encodeToString(NotificationConfigResponse(notifications = normalized))
+        synchronized(prefsLock) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_NOTIFICATIONS_JSON, encoded)
+                .commit()
+        }
+        notifyStateChanged()
+        return normalized
+    }
+
+    suspend fun syncHistoryFromServer(context: Context): Boolean = withContext(Dispatchers.IO) {
+        fetchMutex.withLock {
+            val appContext = context.applicationContext ?: context
+            val authHeader = ClerkSyncAuthProvider.fetchAuthHeader(forceRefresh = false)
+                ?: ClerkSyncAuthProvider.fetchAuthHeader(forceRefresh = true)
+                ?: return@withLock false
+
+            var result = ApiClient.fetchNotificationHistory(authHeader)
+            if (result is ApiSyncResult.HttpError && result.code == 401) {
+                val refreshed = ClerkSyncAuthProvider.fetchAuthHeader(forceRefresh = true)
+                if (!refreshed.isNullOrBlank()) {
+                    result = ApiClient.fetchNotificationHistory(refreshed)
                 }
-                fmt.isLenient = false
-                return fmt.parse(clean)
-            } catch (_: Exception) {
+            }
+
+            when (result) {
+                is ApiSyncResult.Success -> {
+                    replaceInboxFromServer(appContext, result.data.campaigns)
+                    true
+                }
+                is ApiSyncResult.HttpError -> {
+                    Log.w(TAG, "History fetch HTTP error: ${result.code} ${result.message}")
+                    false
+                }
+                is ApiSyncResult.NetworkError -> {
+                    Log.w(TAG, "History fetch network error: ${result.message}")
+                    false
+                }
             }
         }
+    }
 
-        return try {
-            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-                isLenient = false
+    fun showFcmNotification(context: Context, item: NotificationItem) {
+        // Ensure all notification channels exist before notifying
+        NotificationHelper(context)
+
+        val itemId = stableId(item)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("open_notification_id", itemId)
+            if (!item.deepLink.isNullOrBlank()) {
+                putExtra("deep_link", item.deepLink)
             }
-            val parsed = fmt.parse(clean) ?: return null
-            // Plain date covers through end of that calendar day
-            Calendar.getInstance().apply {
-                time = parsed
-                set(Calendar.HOUR_OF_DAY, 23)
-                set(Calendar.MINUTE, 59)
-                set(Calendar.SECOND, 59)
-                set(Calendar.MILLISECOND, 999)
-            }.time
-        } catch (e: Exception) {
-            try {
-                Log.e(TAG, "Date parse error for $clean", e)
-            } catch (_: Throwable) {}
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            itemId.hashCode(),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val channelId = if (item.type.equals("app_update", ignoreCase = true)) {
+            NotificationHelper.CHANNEL_APP_UPDATES_ID
+        } else {
+            NotificationHelper.CHANNEL_ANNOUNCEMENTS_ID
+        }
+
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val largeIcon = try {
+            android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.img_app_logo)
+        } catch (_: Exception) {
             null
         }
-    }
 
-    internal fun matchesRegion(targetRegion: String, deviceRegion: String): Boolean {
-        val raw = targetRegion.trim()
-        if (raw.isBlank() || raw.equals("all", ignoreCase = true)) return true
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
+            .setContentTitle(item.title)
+            .setContentText(item.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
+            .setColor(ContextCompat.getColor(context, R.color.pink_primary))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSound(soundUri)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(pendingIntent)
 
-        val targets = raw.split(',', ';', ' ')
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-
-        if (targets.isEmpty() || targets.any { it.equals("all", ignoreCase = true) }) {
-            return true
-        }
-
-        val normalizedDevice = deviceRegion.trim().uppercase(Locale.ROOT)
-        if (normalizedDevice.isBlank()) return false
-
-        val deviceCountryName = try {
-            Locale("", normalizedDevice).getDisplayCountry(Locale.ENGLISH)
-        } catch (_: Exception) {
-            ""
-        }
-
-        return targets.any { token ->
-            token.equals(normalizedDevice, ignoreCase = true) ||
-                (deviceCountryName.isNotBlank() && token.equals(deviceCountryName, ignoreCase = true))
-        }
-    }
-
-    internal fun matchesUser(targetUser: String, userEmail: String, userId: String): Boolean {
-        val raw = targetUser.trim()
-        if (raw.isBlank() || raw.equals("all", ignoreCase = true)) return true
-
-        val targets = raw.split(',', ';')
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-
-        if (targets.isEmpty()) return true
-
-        val cleanEmail = userEmail.trim()
-        val cleanId = userId.trim()
-
-        return targets.any { token ->
-            (cleanEmail.isNotBlank() && token.equals(cleanEmail, ignoreCase = true)) ||
-                (cleanId.isNotBlank() && token.equals(cleanId, ignoreCase = true))
+        try {
+            NotificationManagerCompat.from(context).notify(itemId.hashCode(), builder.build())
+            Log.d(TAG, "Displayed FCM notification [$channelId]: ${item.title}")
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing notification permission", e)
         }
     }
 
@@ -529,96 +508,5 @@ object NotificationRemoteManager {
             }
         }
         return resolvedEmail to resolvedId
-    }
-
-    internal fun processNotifications(
-        context: Context,
-        notifications: List<NotificationItem>,
-        isPremium: Boolean,
-        region: String = "",
-        userEmail: String = "",
-        userId: String = "",
-        now: Date = Date()
-    ): Int {
-        val itemsToNotify = mutableListOf<NotificationItem>()
-
-        synchronized(prefsLock) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val seenIds = prefs.getStringSet(KEY_SEEN_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
-            val dismissedIds = prefs.getStringSet(KEY_DISMISSED_IDS, emptySet()) ?: emptySet()
-            val readIds = prefs.getStringSet(KEY_READ_IDS, emptySet()) ?: emptySet()
-
-            for (rawItem in notifications) {
-                val id = stableId(rawItem)
-                val item = if (id == rawItem.id) rawItem else rawItem.copy(id = id)
-                if (seenIds.contains(id) || dismissedIds.contains(id) || readIds.contains(id)) continue
-                if (!matchesNotificationTarget(item, isPremium, region, userEmail, userId, now)) continue
-
-                seenIds.add(id)
-                itemsToNotify.add(item)
-            }
-
-            if (itemsToNotify.isNotEmpty()) {
-                // Commit synchronously before returning so rapid parallel startup/worker checks never double-fire
-                prefs.edit().putStringSet(KEY_SEEN_IDS, seenIds).commit()
-            }
-        }
-
-        for (item in itemsToNotify) {
-            showNotification(context, item)
-        }
-        if (itemsToNotify.isNotEmpty()) {
-            notifyStateChanged()
-        }
-        return itemsToNotify.size
-    }
-
-    private fun showNotification(context: Context, item: NotificationItem) {
-        createNotificationChannel(context)
-
-        val itemId = stableId(item)
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            putExtra("open_notification_id", itemId)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            itemId.hashCode(),
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val iconRes = R.drawable.ic_notification
-
-        val largeIcon = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.img_app_logo)
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(iconRes)
-            .setLargeIcon(largeIcon)
-            .setContentTitle(item.title)
-            .setContentText(item.body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setSound(soundUri)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-
-        try {
-            NotificationManagerCompat.from(context).notify(itemId.hashCode(), builder.build())
-            Log.d(TAG, "Displayed notification: ${item.title}")
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Missing notification permission", e)
-        }
-    }
-
-    private fun createNotificationChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val importance = NotificationManager.IMPORTANCE_HIGH
-            val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, importance).apply {
-                description = "Important announcements and updates"
-            }
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
-        }
     }
 }

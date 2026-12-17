@@ -174,18 +174,6 @@
                 android:resource="@xml/widget_info_summary" />
         </receiver>
 
-        <!-- Piggy Ledger Streak Widget -->
-        <receiver
-            android:name=".widget.StreakWidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info_streak" />
-        </receiver>
-
         <!-- Piggy Ledger Goals Widget -->
         <receiver
             android:name=".widget.GoalsWidgetProvider"
@@ -293,6 +281,25 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Firebase Cloud Messaging Service -->
+        <service
+            android:name=".service.PiggyFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/pink_primary" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="piggy_announcements" />
     </application>
 
 </manifest>

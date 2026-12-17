@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity() {
   private var initialDestination by mutableStateOf<Screen?>(null)
   private var activeShortcutAction by mutableStateOf<String?>(null)
   private var activeOpenNotificationId by mutableStateOf<String?>(null)
+  private var activeDeepLink by mutableStateOf<String?>(null)
   private val userPreferences: UserPreferences by lazy { UserPreferences(applicationContext) }
 
   private val notificationPermissionLauncher = registerForActivityResult(
@@ -204,11 +205,6 @@ class MainActivity : AppCompatActivity() {
         android.util.Log.e("MainActivity", "Summary widget update failed", e)
     }
     try {
-        com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(this)
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "Streak widget update failed", e)
-    }
-    try {
         com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(this)
     } catch (e: Exception) {
         android.util.Log.e("MainActivity", "Goals widget update failed", e)
@@ -245,6 +241,7 @@ class MainActivity : AppCompatActivity() {
     observeAuthentication()
 
     activeOpenNotificationId = intent?.getStringExtra("open_notification_id")
+    activeDeepLink = intent?.getStringExtra("deep_link")?.takeIf { it.isNotBlank() }
     activeShortcutAction = intent?.getStringExtra("shortcut_action")
     if (!activeOpenNotificationId.isNullOrBlank()) {
         PiggyAnalytics.trackEvent("notification_launch_opened", mapOf("source" to "cold_start"))
@@ -285,6 +282,11 @@ class MainActivity : AppCompatActivity() {
                     onConsumeOpenNotificationId = {
                         activeOpenNotificationId = null
                         intent?.removeExtra("open_notification_id")
+                    },
+                    openDeepLink = activeDeepLink,
+                    onConsumeOpenDeepLink = {
+                        activeDeepLink = null
+                        intent?.removeExtra("deep_link")
                     },
                     shortcutAction = activeShortcutAction,
                     onConsumeShortcut = { activeShortcutAction = null }
@@ -481,6 +483,14 @@ class MainActivity : AppCompatActivity() {
                           distinctId = distinctId,
                           personProperties = personProps
                       )
+                      lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                          com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(
+                              context = this@MainActivity,
+                              explicitTier = data.isPremium,
+                              explicitLanguage = resolvedLang,
+                              explicitEmail = data.email
+                          )
+                      }
                   } else if (wasAuthenticated && !data.authenticated) {
                       wasAuthenticated = false
                       PiggyAnalytics.resetSession()
@@ -555,6 +565,9 @@ override fun onResume() {
                 val needsFullResync = com.oryno.piggy_ledger.service.SyncWorker.needsFullResync(this@MainActivity)
                 if (isAuth || needsFullResync) {
                     com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this@MainActivity)
+                }
+                if (isAuth) {
+                    com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(this@MainActivity)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("MainActivity", "Foreground sync trigger failed", e)
@@ -650,6 +663,9 @@ override fun onResume() {
       intent.getStringExtra("open_notification_id")?.let {
           activeOpenNotificationId = it
           PiggyAnalytics.trackEvent("notification_launch_opened", mapOf("source" to "new_intent"))
+      }
+      intent.getStringExtra("deep_link")?.takeIf { it.isNotBlank() }?.let {
+          activeDeepLink = it
       }
       intent.getStringExtra("shortcut_action")?.let {
           activeShortcutAction = it

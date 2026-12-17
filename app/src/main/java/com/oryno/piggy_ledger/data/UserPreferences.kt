@@ -377,7 +377,6 @@ class UserPreferences(private val context: Context) {
             prefs[AUTH_USER_BIRTH_DATE] = birthDate
         }
         syncPreferencesToDb()
-        com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
     }
 
     suspend fun saveAuthProfile(
@@ -402,7 +401,6 @@ class UserPreferences(private val context: Context) {
             }
         }
         syncPreferencesToDb()
-        com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
     }
 
     private fun saveLegacyUserNameSync(name: String) {

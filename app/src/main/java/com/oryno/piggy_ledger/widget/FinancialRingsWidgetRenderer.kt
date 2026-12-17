@@ -13,16 +13,16 @@ import kotlin.math.sqrt
 
 object FinancialRingsWidgetRenderer {
 
-    private const val CARD_BG: Int = 0xFF111214.toInt()
-    private const val CARD_BORDER: Int = 0xFF232429.toInt()
-    private const val TRACK_BG: Int = 0xFF1D1F24.toInt()
-    private const val COLOR_YELLOW_INCOME: Int = 0xFFFACC15.toInt()
-    private const val COLOR_GREEN_SAVINGS: Int = 0xFF4ADE80.toInt()
+    private const val CARD_BG: Int = 0xFFFFFFFF.toInt()
+    private const val CARD_BORDER: Int = 0xFFE2E8F0.toInt()
+    private const val TRACK_BG: Int = 0xFFF1F5F9.toInt()
+    private const val COLOR_YELLOW_INCOME: Int = 0xFFEAB308.toInt()
+    private const val COLOR_GREEN_SAVINGS: Int = 0xFF16A34A.toInt()
     private const val COLOR_RED_SPENDING: Int = 0xFFF43F5E.toInt()
     private const val WHITE_DISC: Int = 0xFFFFFFFF.toInt()
-    private const val DARK_TEXT: Int = 0xFF111214.toInt()
-    private const val PRIMARY_TEXT: Int = 0xFFF5F5F7.toInt()
-    private const val SECONDARY_TEXT: Int = 0xFF8E929B.toInt()
+    private const val DARK_TEXT: Int = 0xFF0F172A.toInt()
+    private const val PRIMARY_TEXT: Int = 0xFF0F172A.toInt()
+    private const val SECONDARY_TEXT: Int = 0xFF64748B.toInt()
 
     private const val MAX_BITMAP_BYTES: Long = 350_000L
 
@@ -145,7 +145,7 @@ object FinancialRingsWidgetRenderer {
         // 5. White date circle on bottom-right (or bottom-left in RTL)
         val discShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0x55000000
+            color = 0x1A000000
         }
         canvas.drawCircle(cx, cy, rWhite + unit * 0.015f, discShadowPaint)
 
@@ -154,6 +154,13 @@ object FinancialRingsWidgetRenderer {
             color = WHITE_DISC
         }
         canvas.drawCircle(cx, cy, rWhite, whiteDiscPaint)
+
+        val discBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (1f * effectiveDensity).coerceAtLeast(1f)
+            color = CARD_BORDER
+        }
+        canvas.drawCircle(cx, cy, rWhite, discBorderPaint)
 
         drawDateInsideCircle(
             canvas = canvas,

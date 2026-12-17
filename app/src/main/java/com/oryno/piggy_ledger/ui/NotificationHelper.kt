@@ -46,6 +46,28 @@ class NotificationHelper(private val context: Context) {
                 enableVibration(true)
             }
             notificationManager.createNotificationChannel(remindersChannel)
+
+            // Announcements & Direct Push Channel
+            val announcementsName = localizedContext.getString(R.string.channel_announcements_name)
+            val announcementsDesc = localizedContext.getString(R.string.channel_announcements_desc)
+            val announcementsChannel = NotificationChannel(CHANNEL_ANNOUNCEMENTS_ID, announcementsName, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = announcementsDesc
+                enableLights(true)
+                lightColor = androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary)
+                enableVibration(true)
+            }
+            notificationManager.createNotificationChannel(announcementsChannel)
+
+            // App Updates Channel
+            val updatesName = localizedContext.getString(R.string.channel_app_updates_name)
+            val updatesDesc = localizedContext.getString(R.string.channel_app_updates_desc)
+            val updatesChannel = NotificationChannel(CHANNEL_APP_UPDATES_ID, updatesName, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = updatesDesc
+                enableLights(true)
+                lightColor = androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary)
+                enableVibration(true)
+            }
+            notificationManager.createNotificationChannel(updatesChannel)
         }
     }
 
@@ -341,6 +363,8 @@ class NotificationHelper(private val context: Context) {
     companion object {
         const val CHANNEL_DEADLINE_ID = "deadline_reminders"
         const val CHANNEL_REMINDERS_ID = "daily_reminders"
+        const val CHANNEL_ANNOUNCEMENTS_ID = "piggy_announcements"
+        const val CHANNEL_APP_UPDATES_ID = "piggy_app_updates"
         const val NOTIF_ID_STREAK = 1001
         const val NOTIF_ID_GOAL = 1002
         const val NOTIF_ID_MOTIVATION = 1003

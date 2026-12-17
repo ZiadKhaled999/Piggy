@@ -149,57 +149,21 @@ class PiggyLedgerApplication : Application() {
             Log.e("PiggyLedgerApp", "Failed to initialize NotificationScheduler", e)
         }
         
-        // Schedule Custom Push Notifications Pull
+        // Cancel deprecated remote polling workers cleanly for upgrading installs and ensure FCM token is synced
         try {
-            // Immediate startup sync
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val isPremium = com.oryno.piggy_ledger.data.NotificationRemoteManager.resolveIsPremium(this@PiggyLedgerApplication)
-                    com.oryno.piggy_ledger.data.NotificationRemoteManager.fetchAndShowNotifications(this@PiggyLedgerApplication, isPremium)
-                } catch (e: Exception) {
-                    Log.e("PiggyLedgerApp", "Immediate notification fetch error", e)
-                }
-            }
-
-            val periodicNotifSync = androidx.work.PeriodicWorkRequestBuilder<com.oryno.piggy_ledger.data.NotificationWorker>(
-                4, java.util.concurrent.TimeUnit.HOURS
-            ).build()
-            androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-                "CustomPushNotificationsSync",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-                periodicNotifSync
-            )
+            val wm = androidx.work.WorkManager.getInstance(this)
+            wm.cancelUniqueWork("CustomPushNotificationsSync")
+            wm.cancelUniqueWork("PiggyRemoteConfigSync")
         } catch (e: Exception) {
-            Log.e("PiggyLedgerApp", "Failed to schedule NotificationWorker", e)
+            Log.w("PiggyLedgerApp", "Failed canceling legacy polling workers", e)
         }
 
-        // Schedule Remote Config & Mascot Asset Sync
-        try {
-            // Immediate startup sync
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val updated = com.oryno.piggy_ledger.data.PiggyRemoteConfigManager.fetchAndSyncConfig(this@PiggyLedgerApplication)
-                    if (updated) {
-                        com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(this@PiggyLedgerApplication)
-                    }
-                } catch (e: Exception) {
-                    Log.e("PiggyLedgerApp", "Immediate fetch error", e)
-                }
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                com.oryno.piggy_ledger.service.FcmTokenManager.syncTokenWithBackendIfSignedIn(this@PiggyLedgerApplication)
+            } catch (e: Exception) {
+                Log.w("PiggyLedgerApp", "Startup FCM token sync skipped/failed", e)
             }
-
-            val oneTimeSync = androidx.work.OneTimeWorkRequestBuilder<com.oryno.piggy_ledger.service.PiggyRemoteConfigWorker>().build()
-            androidx.work.WorkManager.getInstance(this).enqueue(oneTimeSync)
-
-            val periodicSync = androidx.work.PeriodicWorkRequestBuilder<com.oryno.piggy_ledger.service.PiggyRemoteConfigWorker>(
-                12, java.util.concurrent.TimeUnit.HOURS
-            ).build()
-            androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-                "PiggyRemoteConfigSync",
-                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-                periodicSync
-            )
-        } catch (e: Exception) {
-            Log.e("PiggyLedgerApp", "Failed to schedule PiggyRemoteConfigWorker", e)
         }
 
         try {

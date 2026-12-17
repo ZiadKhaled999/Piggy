@@ -415,7 +415,6 @@ class PiggyLedgerViewModel(
                 repository.restoreFullBackup(backup)
                 refreshStreak()
                 com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-                com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
                 PiggyAnalytics.trackEvent(
                     "data_imported",
@@ -678,6 +677,12 @@ class PiggyLedgerViewModel(
                     }
                 }
 
+                try {
+                    com.oryno.piggy_ledger.service.FcmTokenManager.unregisterCurrentTokenBeforeSignOut(context)
+                } catch (e: Exception) {
+                    android.util.Log.w("PiggyLedgerViewModel", "FCM unregister before logout failed", e)
+                }
+
                 wipeLocalData()
 
                 try {
@@ -753,13 +758,14 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.data.SyncCheckpointStore(context.applicationContext).clearAll()
             com.oryno.piggy_ledger.service.SyncWorker.clearFullResyncFlag(context.applicationContext)
             com.oryno.piggy_ledger.service.SyncManager.updateDiagnosticsOnLogout(context.applicationContext)
+            com.oryno.piggy_ledger.service.FcmTokenManager.clearSyncState(context.applicationContext)
+            com.oryno.piggy_ledger.data.NotificationRemoteManager.clearAll(context.applicationContext)
         } catch (e: Exception) {
             android.util.Log.e("PiggyLedgerViewModel", "Clear sync checkpoint failed", e)
         }
 
         try {
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
         } catch (e: Exception) {
             // Widget update fail silent
@@ -980,7 +986,6 @@ class PiggyLedgerViewModel(
 
                 recordStreakAction()
                 com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-                com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
 
@@ -998,7 +1003,6 @@ class PiggyLedgerViewModel(
                 repository.insertAccount(account)
                 recordStreakAction()
                 com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-                com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
             }
@@ -1184,7 +1188,6 @@ class PiggyLedgerViewModel(
                 )
             )
             recordStreakAction()
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
         }
     }
 
@@ -1368,7 +1371,6 @@ class PiggyLedgerViewModel(
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1395,7 +1397,6 @@ class PiggyLedgerViewModel(
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1414,7 +1415,6 @@ class PiggyLedgerViewModel(
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1464,7 +1464,6 @@ class PiggyLedgerViewModel(
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1476,7 +1475,6 @@ class PiggyLedgerViewModel(
             repository.deleteLoanPayment(id)
             PiggyAnalytics.trackEvent("loan_payment_deleted", mapOf("payment_id" to id))
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1508,7 +1506,6 @@ class PiggyLedgerViewModel(
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1536,7 +1533,6 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.clearLoanDeadlineNotified(context, id)
             PiggyAnalytics.trackEvent("loan_deleted", mapOf("loan_id" to id))
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1548,7 +1544,6 @@ class PiggyLedgerViewModel(
             repository.deleteGoal(id)
             PiggyAnalytics.trackEvent("goal_deleted", mapOf("goal_id" to id))
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
@@ -1568,7 +1563,6 @@ class PiggyLedgerViewModel(
             )
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.StreakWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)

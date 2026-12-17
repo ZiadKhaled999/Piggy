@@ -16,7 +16,6 @@ import com.oryno.piggy_ledger.service.SyncWorker
 import com.oryno.piggy_ledger.ui.CurrencyConverter
 import com.oryno.piggy_ledger.ui.buildLogoDevUrl
 import com.oryno.piggy_ledger.widget.HeatmapWidgetProvider
-import com.oryno.piggy_ledger.widget.StreakWidgetProvider
 import com.oryno.piggy_ledger.widget.SummaryWidgetProvider
 import com.posthog.PostHog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -440,7 +439,6 @@ class SubscriptionViewModel(
                     SubscriptionNotificationScheduler.schedule(activeCtx, updatedSub)
                 }
                 SummaryWidgetProvider.triggerUpdate(activeCtx)
-                StreakWidgetProvider.triggerUpdate(activeCtx)
                 HeatmapWidgetProvider.triggerUpdate(activeCtx)
                 com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(activeCtx)
                 SyncWorker.scheduleOneTime(activeCtx)

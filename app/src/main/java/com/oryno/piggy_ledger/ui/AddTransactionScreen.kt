@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -18,8 +19,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -211,7 +214,7 @@ fun AddTransactionScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -225,7 +228,7 @@ fun AddTransactionScreen(
                         }
                     ) {
                         Icon(
-                            imageVector = if (currentStep > 0) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back_icon),
                             tint = NavyDark
                         )
@@ -254,9 +257,7 @@ fun AddTransactionScreen(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = Color(0xFF94A3B8))
-                    }
+                    Spacer(modifier = Modifier.size(48.dp))
                 }
 
                 // SCREEN SLIDE CONTENT WITH ANIMATED CONTENT TRANSITION
@@ -417,7 +418,7 @@ fun Step0AmountScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Expense vs Income Segmented Toggle
@@ -490,16 +491,16 @@ fun Step0AmountScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         // Large Display Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(Color.White)
-                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(24.dp))
-                .padding(24.dp),
+                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(22.dp))
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -535,7 +536,7 @@ fun Step0AmountScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Quick Addition Chips
         Row(
@@ -548,7 +549,15 @@ fun Step0AmountScreen(
                         val curr = amountStr.toDoubleOrNull() ?: 0.0
                         onAmountChanged(String.format(Locale.US, "%.0f", curr + addVal))
                     },
-                    label = { Text("+$addVal", fontWeight = FontWeight.Bold, fontSize = 13.sp) },
+                    label = {
+                        Text(
+                            text = "+$addVal",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                     colors = SuggestionChipDefaults.suggestionChipColors(
                         containerColor = Color.White,
@@ -560,12 +569,14 @@ fun Step0AmountScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // POS Style Numeric Keypad (0-9, dot, backspace)
         Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val keyRows = listOf(
                 listOf("1", "2", "3"),
@@ -620,7 +631,7 @@ fun Step0AmountScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Continue Button
         val isAmountValid = amountStr.toDoubleOrNull() != null && amountStr.toDoubleOrNull()!! > 0
@@ -629,7 +640,8 @@ fun Step0AmountScreen(
             enabled = isAmountValid,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .padding(bottom = 8.dp)
+                .height(54.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isExpense) PinkPrimary else Color(0xFF10B981)
@@ -655,7 +667,7 @@ fun Step1CategoryArcWheelScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -676,6 +688,7 @@ fun Step1CategoryArcWheelScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
+            contentPadding = PaddingValues(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(categories) { cat ->
@@ -766,14 +779,15 @@ fun Step1CategoryArcWheelScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Button(
             onClick = onNext,
             enabled = selectedCategory != null,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .padding(bottom = 8.dp)
+                .height(54.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
         ) {
@@ -795,7 +809,7 @@ fun Step2AccountSelectionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Text(
             text = stringResource(R.string.target_account_caps),
@@ -813,7 +827,8 @@ fun Step2AccountSelectionScreen(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(accounts) { acc ->
                 val isSelected = selectedAccountId == acc.id
@@ -880,14 +895,15 @@ fun Step2AccountSelectionScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Button(
             onClick = onNext,
             enabled = selectedAccountId.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .padding(bottom = 8.dp)
+                .height(54.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
         ) {
@@ -914,83 +930,95 @@ fun Step3DescriptionHintScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        Text(
-            text = "DESCRIPTION & NOTES",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF94A3B8),
-            letterSpacing = 1.2.sp
-        )
-        Text(
-            text = stringResource(R.string.review_details_before_logging),
-            fontSize = 14.sp,
-            color = TextLight,
-            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
-        )
-
-        // Description Input
-        Text(stringResource(R.string.description_merchant), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-        Spacer(modifier = Modifier.height(6.dp))
-        OutlinedTextField(
-            value = description,
-            onValueChange = onDescriptionChanged,
-            placeholder = { Text(if (isExpense) stringResource(R.string.where_did_you_spend_placeholder) else stringResource(R.string.source_of_income_placeholder)) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedBorderColor = PinkPrimary,
-                unfocusedBorderColor = Color(0xFFE2E8F0)
-            ),
-            singleLine = true
-        )
-
-        // Quick Suggestion Chips
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
         ) {
-            quickSuggestions.take(3).forEach { sug ->
-                SuggestionChip(
-                    onClick = { onDescriptionChanged(sug) },
-                    label = { Text(sug, fontSize = 12.sp) },
-                    colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shape = RoundedCornerShape(10.dp)
-                )
+            Text(
+                text = stringResource(R.string.description_merchant).uppercase(),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF94A3B8),
+                letterSpacing = 1.2.sp
+            )
+            Text(
+                text = stringResource(R.string.review_details_before_logging),
+                fontSize = 14.sp,
+                color = TextLight,
+                modifier = Modifier.padding(top = 4.dp, bottom = 18.dp)
+            )
+
+            // Description Input
+            Text(stringResource(R.string.description_merchant), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyDark)
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = description,
+                onValueChange = onDescriptionChanged,
+                placeholder = { Text(if (isExpense) stringResource(R.string.where_did_you_spend_placeholder) else stringResource(R.string.source_of_income_placeholder)) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = PinkPrimary,
+                    unfocusedBorderColor = Color(0xFFE2E8F0)
+                ),
+                singleLine = true
+            )
+
+            // Quick Suggestion Chips (scrollable so all options remain accessible)
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quickSuggestions.forEach { sug ->
+                    SuggestionChip(
+                        onClick = { onDescriptionChanged(sug) },
+                        label = { Text(sug, fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Hint/Note Input
+            Text(stringResource(R.string.notes_extra_hint_optional), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyDark)
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = hint,
+                onValueChange = onHintChanged,
+                placeholder = { Text(stringResource(R.string.add_extra_note_memo)) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 5,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedBorderColor = PinkPrimary,
+                    unfocusedBorderColor = Color(0xFFE2E8F0)
+                )
+            )
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Hint/Note Input
-        Text(stringResource(R.string.notes_extra_hint_optional), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-        Spacer(modifier = Modifier.height(6.dp))
-        OutlinedTextField(
-            value = hint,
-            onValueChange = onHintChanged,
-            placeholder = { Text(stringResource(R.string.add_extra_note_memo)) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedBorderColor = PinkPrimary,
-                unfocusedBorderColor = Color(0xFFE2E8F0)
-            )
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Button(
             onClick = onNext,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .padding(bottom = 8.dp)
+                .height(54.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
         ) {
@@ -1024,61 +1052,33 @@ fun Step4ConfirmationScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        Text(
-            text = stringResource(R.string.confirm_and_save_caps),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF94A3B8),
-            letterSpacing = 1.2.sp
-        )
-        Text(
-            text = stringResource(R.string.review_details_before_logging),
-            fontSize = 14.sp,
-            color = TextLight,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-        )
-
-        // DATE PICKER ROW
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { onPickDateClicked() },
-            color = Color.White,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, tint = PinkPrimary)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(stringResource(R.string.date_label_caps), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = NavyDark)
-                }
+            Text(
+                text = stringResource(R.string.confirm_and_save_caps),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF94A3B8),
+                letterSpacing = 1.2.sp
+            )
+            Text(
+                text = stringResource(R.string.review_details_before_logging),
+                fontSize = 14.sp,
+                color = TextLight,
+                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
+            )
 
-                Text(formattedDate, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = PinkPrimary)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // INSTAPAY FEE OPTION (IF APPLICABLE)
-        if (isExpense && selectedAccount?.insta_pay_fee == true) {
-            val rawAmt = amountStr.toDoubleOrNull() ?: 0.0
-            val feeAmt = minOf(rawAmt * 0.001, 20.0)
-
+            // DATE PICKER ROW
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { onInstaPayFeeToggled(!applyInstaPayFee) },
+                    .clickable { onPickDateClicked() },
                 color = Color.White,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0))
@@ -1087,73 +1087,108 @@ fun Step4ConfirmationScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Checkbox(
-                        checked = applyInstaPayFee,
-                        onCheckedChange = onInstaPayFeeToggled,
-                        colors = CheckboxDefaults.colors(checkedColor = PinkPrimary)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.transfer_between_accounts), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NavyDark)
-                        if (applyInstaPayFee && feeAmt > 0) {
-                            Text(stringResource(R.string.fee_format, currencySymbol, String.format(Locale.getDefault(), "%,.2f", feeAmt)), fontSize = 12.sp, color = PinkPrimary, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null, tint = PinkPrimary)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(stringResource(R.string.date_label_caps), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = NavyDark)
+                    }
+
+                    Text(formattedDate, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = PinkPrimary)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // INSTAPAY FEE OPTION (IF APPLICABLE)
+            if (isExpense && selectedAccount?.insta_pay_fee == true) {
+                val rawAmt = amountStr.toDoubleOrNull() ?: 0.0
+                val feeAmt = minOf(rawAmt * 0.001, 20.0)
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onInstaPayFeeToggled(!applyInstaPayFee) },
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = applyInstaPayFee,
+                            onCheckedChange = onInstaPayFeeToggled,
+                            colors = CheckboxDefaults.colors(checkedColor = PinkPrimary)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.add_instapay_fee), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NavyDark)
+                            if (applyInstaPayFee && feeAmt > 0) {
+                                Text(stringResource(R.string.fee_format, currencySymbol, String.format(Locale.getDefault(), "%,.2f", feeAmt)), fontSize = 12.sp, color = PinkPrimary, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // TRANSACTION SUMMARY CARD
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+            // TRANSACTION SUMMARY CARD
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
             ) {
-                // Header Amount
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(stringResource(R.string.total_amount), fontSize = 13.sp, color = TextLight, fontWeight = FontWeight.Medium)
-                    Text(
-                        text = "${if (isExpense) "-" else "+"}$currencySymbol $amountStr",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (isExpense) PinkPrimary else Color(0xFF10B981)
-                    )
-                }
+                    // Header Amount
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(stringResource(R.string.total_amount), fontSize = 13.sp, color = TextLight, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "${if (isExpense) "-" else "+"}$currencySymbol $amountStr",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (isExpense) PinkPrimary else Color(0xFF10B981)
+                        )
+                    }
 
-                HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
 
-                // Summary Rows
-                SummaryDetailRow(label = stringResource(R.string.category_title), value = selectedCategory?.let { resolveCategoryDisplayName(it.key) } ?: stringResource(R.string.cat_other))
-                SummaryDetailRow(label = stringResource(R.string.select_account), value = selectedAccount?.name ?: stringResource(R.string.select_account))
-                if (description.isNotBlank()) {
-                    SummaryDetailRow(label = stringResource(R.string.merchant_description), value = description)
+                    // Summary Rows
+                    SummaryDetailRow(label = stringResource(R.string.category_title), value = selectedCategory?.let { resolveCategoryDisplayName(it.key) } ?: stringResource(R.string.cat_other))
+                    SummaryDetailRow(label = stringResource(R.string.select_account), value = selectedAccount?.name ?: stringResource(R.string.select_account))
+                    if (description.isNotBlank()) {
+                        SummaryDetailRow(label = stringResource(R.string.merchant_description), value = description)
+                    }
                 }
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // CONFIRM BUTTON
         Button(
             onClick = onConfirm,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .padding(bottom = 8.dp)
+                .height(54.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = if (isExpense) PinkPrimary else Color(0xFF10B981))
         ) {

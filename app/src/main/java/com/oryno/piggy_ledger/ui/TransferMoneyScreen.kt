@@ -96,40 +96,21 @@ fun TransferMoneyScreen(
     Scaffold(
         containerColor = Color(0xFFF8FAFC),
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.transfer),
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDark,
-                        fontSize = 18.sp
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("transfer_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_icon),
-                            tint = NavyDark
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
-            )
-        }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(top = 56.dp, start = 16.dp, end = 16.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
             // Upper section: Top card is ALWAYS Source (From), Second card is ALWAYS Destination (To)
             Column(
                 modifier = Modifier
@@ -347,6 +328,35 @@ fun TransferMoneyScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(text = stringResource(R.string.confirm_btn), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+            }
+
+            // Floating back button matching AiChatScreen style
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 12.dp, top = 6.dp)
+            ) {
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.80f),
+                    border = BorderStroke(1.dp, Color(0xFFF3D5E5)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .padding(3.dp)
+                        .testTag("transfer_back_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_icon),
+                            tint = NavyDark,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }

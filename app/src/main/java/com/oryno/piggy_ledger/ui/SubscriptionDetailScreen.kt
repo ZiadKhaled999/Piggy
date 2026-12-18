@@ -101,7 +101,7 @@ fun SubscriptionDetailScreen(
         }
     }
 
-    val formatter = remember { SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()) }
+    val formatter = remember { SimpleDateFormat("d MMM, yyyy", Locale.getDefault()) }
     val now = System.currentTimeMillis()
     val diffDays = com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.calendarDaysBetween(now, subscription.nextRenewalDate)
 
@@ -306,7 +306,7 @@ fun SubscriptionDetailScreen(
                                     SummaryMetric(
                                         icon = Icons.Default.Wallet,
                                         label = stringResource(R.string.sub_total_spent),
-                                        value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.totalSpent)} ${subscription.currency}",
+                                        value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.totalSpent)} ${subscription.currency}",
                                         subValue = stringResource(R.string.sub_over_n_payments, subscription.totalPaidCount),
                                         spec = spec,
                                         modifier = Modifier.weight(1f)
@@ -314,7 +314,7 @@ fun SubscriptionDetailScreen(
                                     SummaryMetric(
                                         icon = Icons.Default.CalendarMonth,
                                         label = cycleLabel,
-                                        value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.amount)} ${subscription.currency}",
                                         spec = spec,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -394,8 +394,8 @@ fun SubscriptionDetailScreen(
                                         title = if (subscription.hasFreeTrial) stringResource(R.string.sub_timeline_trial_started) else stringResource(R.string.sub_timeline_sub_started),
                                         amount = when {
                                             isPrivacyMode -> "•••• ${subscription.currency}"
-                                            subscription.hasFreeTrial -> "$0.00 ${subscription.currency}"
-                                            else -> "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}"
+                                            subscription.hasFreeTrial -> "0 ${subscription.currency}"
+                                            else -> "${formatSubAmount(subscription.amount)} ${subscription.currency}"
                                         },
                                         isCompleted = true,
                                         isFirst = true,
@@ -408,7 +408,7 @@ fun SubscriptionDetailScreen(
                                         TimelineItem(
                                             date = formatter.format(Date(subStarted)),
                                             title = stringResource(R.string.sub_timeline_trial_ended),
-                                            amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "$0.00 ${subscription.currency}",
+                                            amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "0 ${subscription.currency}",
                                             isCompleted = now >= subStarted,
                                             showTodayMarker = false,
                                             spec = spec
@@ -417,7 +417,7 @@ fun SubscriptionDetailScreen(
                                         TimelineItem(
                                             date = formatter.format(Date(subStarted)),
                                             title = stringResource(R.string.sub_timeline_sub_started),
-                                            amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                            amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.amount)} ${subscription.currency}",
                                             isCompleted = now >= subStarted,
                                             showTodayMarker = isDuringSub,
                                             spec = spec
@@ -427,7 +427,7 @@ fun SubscriptionDetailScreen(
                                     TimelineItem(
                                         date = formatter.format(Date(renewalDate)),
                                         title = stringResource(R.string.sub_timeline_renewal),
-                                        amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                                        amount = if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.amount)} ${subscription.currency}",
                                         isCompleted = isPast,
                                         isLast = true,
                                         showTodayMarker = isApproachingRenewal,
@@ -776,7 +776,7 @@ fun SubscriptionDetailScreen(
                                         Text(
                                             text = stringResource(
                                                 R.string.sub_wallet_balance,
-                                                if (isPrivacyMode) "•••• ${acc.currency}" else "${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}"
+                                                if (isPrivacyMode) "•••• ${acc.currency}" else "${formatSubAmount(acc.current_balance)} ${acc.currency}"
                                             ),
                                             fontSize = spec.sp(12f, min = 10f),
                                             color = TextLight,

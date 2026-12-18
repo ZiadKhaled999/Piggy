@@ -64,12 +64,13 @@ fun StreakAchievementsScreen(
 ) {
     val context = LocalContext.current
     val reactiveStreakCount by viewModel.streakCount.collectAsStateWithLifecycle()
+    val streakUpdateTick by StreakManager.streakUpdates.collectAsStateWithLifecycle()
 
-    var streakPair by remember(reactiveStreakCount) { mutableStateOf(StreakManager.getStreakAndFrozenDates(context)) }
+    val streakPair = remember(reactiveStreakCount, streakUpdateTick) { StreakManager.getStreakAndFrozenDates(context) }
     val currentStreak = streakPair.first
     val frozenDates = streakPair.second
-    val longestStreak = remember(currentStreak) { StreakManager.getLongestStreak(context) }
-    val hasActionToday = remember(currentStreak) { StreakManager.hasActionToday(context) }
+    val longestStreak = remember(currentStreak, streakUpdateTick) { StreakManager.getLongestStreak(context) }
+    val hasActionToday = remember(currentStreak, streakUpdateTick) { StreakManager.hasActionToday(context) }
     var displayCalendar by remember { mutableStateOf(Calendar.getInstance()) }
 
     var showShareModal by remember { mutableStateOf(false) }

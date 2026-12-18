@@ -109,6 +109,15 @@ import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.TimeUnit
 
+internal fun formatSubAmount(amount: Double, locale: Locale = Locale.getDefault()): String {
+    val normalized = if (kotlin.math.abs(amount) < 0.005) 0.0 else amount
+    return if (kotlin.math.abs(normalized - kotlin.math.round(normalized)) < 0.005) {
+        String.format(locale, "%,.0f", normalized)
+    } else {
+        String.format(locale, "%,.2f", normalized)
+    }
+}
+
 enum class MainSubNavTab {
     UPCOMING,
     CALENDAR
@@ -846,7 +855,7 @@ private fun SubscriptionsUpcomingView(
                             )
                             Spacer(modifier = Modifier.height(spec.dp(6f, min = 4f)))
                             Text(
-                                text = if (isPrivacyMode) "•••• ${stringResource(R.string.egp_per_mo)}" else "${String.format(Locale.getDefault(), "%,.2f", uiState.totalMonthlyCost)} ${stringResource(R.string.egp_per_mo)}",
+                                text = if (isPrivacyMode) "•••• ${stringResource(R.string.egp_per_mo)}" else "${formatSubAmount(uiState.totalMonthlyCost)} ${stringResource(R.string.egp_per_mo)}",
                                 fontSize = spec.sp(28f, min = 19.5f),
                                 lineHeight = spec.sp(33f, min = 23.5f),
                                 fontWeight = FontWeight.Black,
@@ -914,7 +923,7 @@ private fun SubscriptionsUpcomingView(
                                     text = stringResource(
                                         R.string.sub_due_alert_banner,
                                         dueSub.name,
-                                        if (isPrivacyMode) "••••" else "${dueSub.amount} ${dueSub.currency}",
+                                        if (isPrivacyMode) "••••" else "${formatSubAmount(dueSub.amount)} ${dueSub.currency}",
                                         dueTimeText
                                     ),
                                     fontSize = spec.sp(12.5f, min = 10.5f),
@@ -1221,7 +1230,7 @@ private fun SubscriptionsCalendarView(
     val currentYear = baseCalendar.get(Calendar.YEAR)
     val currentMonth = baseCalendar.get(Calendar.MONTH)
     val monthName = remember(baseCalendar) {
-        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(baseCalendar.time)
+        SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(baseCalendar.time)
     }
 
     // Number of days in this month
@@ -1539,7 +1548,7 @@ private fun SubscriptionsCalendarView(
                 set(Calendar.MONTH, currentMonth)
                 set(Calendar.DAY_OF_MONTH, selectedDay)
             }
-            val dayTitleFmt = SimpleDateFormat("EEEE d, yyyy", Locale.getDefault()).format(selectedCalendar.time).uppercase()
+            val dayTitleFmt = SimpleDateFormat("EEE d MMM, yyyy", Locale.getDefault()).format(selectedCalendar.time).uppercase()
             val isSelectedToday = isViewingCurrentMonth && selectedDay == realNow.get(Calendar.DAY_OF_MONTH)
 
             Row(
@@ -1725,7 +1734,7 @@ private fun SubscriptionsCalendarView(
                                 modifier = Modifier.padding(start = 8.dp)
                             ) {
                                 Text(
-                                    text = if (isPrivacyMode) "•••• ${sub.currency}" else "${String.format(Locale.getDefault(), "%,.2f", sub.amount)} ${sub.currency}",
+                                    text = if (isPrivacyMode) "•••• ${sub.currency}" else "${formatSubAmount(sub.amount)} ${sub.currency}",
                                     fontSize = spec.sp(15f, min = 12f),
                                     fontWeight = FontWeight.Black,
                                     color = NavyDark,
@@ -1932,7 +1941,7 @@ private fun SubscriptionCardItem(
     onCardClick: () -> Unit,
     onOptionsClick: () -> Unit
 ) {
-    val formatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+    val formatter = remember { SimpleDateFormat("d MMM, yyyy", Locale.getDefault()) }
     val renewalStr = formatter.format(Date(subscription.nextRenewalDate))
 
     val now = System.currentTimeMillis()
@@ -2083,7 +2092,7 @@ private fun SubscriptionCardItem(
                 // Amount
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                        text = if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.amount)} ${subscription.currency}",
                         fontSize = spec.sp(16f, min = 12.5f),
                         fontWeight = FontWeight.Black,
                         color = NavyDark,
@@ -2147,7 +2156,7 @@ private fun SubscriptionCardItem(
                         Text(
                             text = stringResource(
                                 R.string.sub_lifetime_spent,
-                                if (isPrivacyMode) "•••• ${subscription.currency}" else "${String.format(Locale.getDefault(), "%,.0f", subscription.totalSpent)} ${subscription.currency}",
+                                if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.totalSpent)} ${subscription.currency}",
                                 subscription.totalPaidCount
                             ),
                             fontSize = spec.sp(11f, min = 9.5f),
@@ -2304,7 +2313,7 @@ private fun SubscriptionOptionsBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency} • ${subscription.billingCycle.lowercase().replaceFirstChar { it.uppercase() }}",
+                            text = "${formatSubAmount(subscription.amount)} ${subscription.currency} • ${subscription.billingCycle.lowercase().replaceFirstChar { it.uppercase() }}",
                             fontSize = spec.sp(12f, min = 10.5f),
                             color = TextLight,
                             maxLines = 1,
@@ -2735,8 +2744,8 @@ private fun AddSubscriptionSlideScreen(
     val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
 
     // Date Formatters
-    val dateFmt = remember { java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.US) }
-    val renewalFmt = remember { java.text.SimpleDateFormat("MMMM d, yyyy", java.util.Locale.US) }
+    val dateFmt = remember { java.text.SimpleDateFormat("d MMM, yyyy", java.util.Locale.getDefault()) }
+    val renewalFmt = remember { java.text.SimpleDateFormat("d MMM, yyyy", java.util.Locale.getDefault()) }
 
     val currentCurrencyOption = subAvailableCurrencies.find { it.code.equals(currency, ignoreCase = true) }
         ?: SubCurrencyOption(currency, currency, currency, currency, "https://flagcdn.com/w80/us.png")
@@ -4123,7 +4132,7 @@ private fun AddSubscriptionSlideScreen(
                                 items(accounts) { acc ->
                                     BottomSheetOptionCard(
                                         title = acc.name,
-                                        subtitle = "${String.format(java.util.Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}",
+                                        subtitle = "${formatSubAmount(acc.current_balance)} ${acc.currency}",
                                         isSelected = selectedAccountId == acc.id,
                                         spec = spec,
                                         leadingContent = {
@@ -4384,7 +4393,7 @@ private fun PayNowConfirmationBottomSheet(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${String.format(Locale.getDefault(), "%,.2f", subscription.amount)} ${subscription.currency}",
+                        text = "${formatSubAmount(subscription.amount)} ${subscription.currency}",
                         fontSize = spec.sp(24f, min = 19f),
                         fontWeight = FontWeight.Black,
                         color = PinkPrimary,
@@ -4434,7 +4443,7 @@ private fun PayNowConfirmationBottomSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "Current: ${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}",
+                                            text = "Current: ${formatSubAmount(acc.current_balance)} ${acc.currency}",
                                             fontSize = spec.sp(11.5f, min = 10f),
                                             color = TextLight,
                                             maxLines = 1,
@@ -4470,7 +4479,7 @@ private fun PayNowConfirmationBottomSheet(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 )
                                 Text(
-                                    text = "${String.format(Locale.getDefault(), "%,.2f", prospectiveBalance)} ${chosenAccount.currency}",
+                                    text = "${formatSubAmount(prospectiveBalance)} ${chosenAccount.currency}",
                                     fontSize = spec.sp(13f, min = 11f),
                                     fontWeight = FontWeight.Bold,
                                     color = if (isInsufficient) Color(0xFFDC2626) else Color(0xFF059669),

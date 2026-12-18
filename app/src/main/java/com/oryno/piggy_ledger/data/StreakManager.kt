@@ -2,6 +2,10 @@ package com.oryno.piggy_ledger.data
 
 import android.content.Context
 import com.oryno.piggy_ledger.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.InputStream
@@ -14,12 +18,20 @@ object StreakManager {
     private const val PREFS_NAME = "piggy_streak_prefs"
     private const val KEY_ACTION_DATES = "action_dates"
 
+    private val _streakUpdates = MutableStateFlow(0)
+    val streakUpdates: StateFlow<Int> = _streakUpdates.asStateFlow()
+
+    private fun notifyStreakChanged() {
+        _streakUpdates.update { it + 1 }
+    }
+
     fun recordAction(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val dates = prefs.getStringSet(KEY_ACTION_DATES, emptySet())?.toMutableSet() ?: mutableSetOf()
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         if (dates.add(todayStr)) {
             prefs.edit().putStringSet(KEY_ACTION_DATES, dates).apply()
+            notifyStreakChanged()
             syncStreakToDb(context)
         }
         // Trigger update for financial widgets
@@ -33,6 +45,7 @@ object StreakManager {
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         if (dates.remove(todayStr)) {
             prefs.edit().putStringSet(KEY_ACTION_DATES, dates).apply()
+            notifyStreakChanged()
             syncStreakToDb(context)
         }
         // Trigger update for financial widgets
@@ -174,6 +187,7 @@ object StreakManager {
     fun setActionDates(context: Context, dates: Set<String>) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putStringSet(KEY_ACTION_DATES, dates).apply()
+        notifyStreakChanged()
         syncStreakToDb(context)
         com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
@@ -182,6 +196,7 @@ object StreakManager {
     fun clear(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().clear().apply()
+        notifyStreakChanged()
         com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
     }
@@ -191,6 +206,7 @@ object StreakManager {
         val localDates = prefs.getStringSet(KEY_ACTION_DATES, emptySet()) ?: emptySet()
         val merged = localDates.toMutableSet().apply { addAll(remoteDates) }
         prefs.edit().putStringSet(KEY_ACTION_DATES, merged).apply()
+        notifyStreakChanged()
         com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
     }
@@ -198,6 +214,7 @@ object StreakManager {
     fun rebuildFromRoom(context: Context, activeDates: Set<String>) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putStringSet(KEY_ACTION_DATES, activeDates).apply()
+        notifyStreakChanged()
         com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
         android.util.Log.d("StreakManager", "rebuildFromRoom: ${activeDates.size} dates written to prefs")

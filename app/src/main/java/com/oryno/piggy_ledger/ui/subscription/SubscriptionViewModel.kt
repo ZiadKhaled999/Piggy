@@ -458,7 +458,7 @@ class SubscriptionViewModel(
             _flags.update {
                 it.copy(
                     isSubmitting = false,
-                    paymentSuccessMessage = "${subscription.name}: ${String.format(java.util.Locale.getDefault(), "%,.2f", expenseInSubCurrency)} ${subscription.currency}"
+                    paymentSuccessMessage = "${subscription.name}: ${com.oryno.piggy_ledger.ui.formatSubAmount(expenseInSubCurrency)} ${subscription.currency}"
                 )
             }
         }

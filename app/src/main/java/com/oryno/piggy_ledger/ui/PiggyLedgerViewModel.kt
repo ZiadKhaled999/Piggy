@@ -57,8 +57,18 @@ class PiggyLedgerViewModel(
     private val _streakCount = MutableStateFlow<Int>(0)
     val streakCount: StateFlow<Int> = _streakCount.asStateFlow()
 
+    private val streakPrefs by lazy {
+        context.applicationContext.getSharedPreferences("piggy_streak_prefs", Context.MODE_PRIVATE)
+    }
+
+    private val streakPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == "action_dates") {
+            refreshStreak()
+        }
+    }
+
     fun refreshStreak() {
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             _streakCount.value = StreakManager.getStreak(context)
         }
     }
@@ -74,6 +84,16 @@ class PiggyLedgerViewModel(
     init {
         refreshStreak()
         refreshSyncDiagnostics()
+        try {
+            streakPrefs.registerOnSharedPreferenceChangeListener(streakPrefsListener)
+        } catch (e: Exception) {
+            android.util.Log.w("PiggyLedgerVM", "Failed to register streak prefs listener", e)
+        }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            StreakManager.streakUpdates.collect {
+                _streakCount.value = StreakManager.getStreak(context)
+            }
+        }
         viewModelScope.launch {
             try {
                 var hasSyncedOnStart = false
@@ -1670,5 +1690,12 @@ class PiggyLedgerViewModel(
                 }
             )
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        try {
+            streakPrefs.unregisterOnSharedPreferenceChangeListener(streakPrefsListener)
+        } catch (_: Exception) {}
     }
 }

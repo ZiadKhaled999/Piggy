@@ -173,17 +173,9 @@ class MainActivity : AppCompatActivity() {
     AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
     enableEdgeToEdge()
 
-    // Keep native splash screen until initial destination is loaded
+    // Keep native splash screen until initial destination & ViewModelFactory are loaded
     splashScreen.setKeepOnScreenCondition {
         initialDestination == null
-    }
-    
-    // Schedule background notifications (best-effort: must never crash the launch)
-    try {
-        com.oryno.piggy_ledger.service.NotificationScheduler.scheduleAll(this)
-        com.oryno.piggy_ledger.service.SubscriptionNotificationScheduler.rescheduleAll(this)
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "NotificationScheduler failed, continuing launch", e)
     }
 
     // Request Notification permission for Android 13+ (API 33+) if not granted
@@ -197,44 +189,51 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Update widgets so they reflect language changes or app launches
+    // Refresh home-screen widgets asynchronously so they never block cold launch.
     // (best-effort: a widget/DB hiccup must never crash the launch).
-    try {
-        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(this)
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "Summary widget update failed", e)
+    val appCtx = applicationContext
+    lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(appCtx)
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Summary widget update failed", e)
+        }
+        try {
+            com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(appCtx)
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Goals widget update failed", e)
+        }
+        try {
+            com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(appCtx)
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Heatmap widget update failed", e)
+        }
+        try {
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(appCtx)
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Financial rings widget update failed", e)
+        }
     }
-    try {
-        com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(this)
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "Goals widget update failed", e)
-    }
-    try {
-        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(this)
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "Heatmap widget update failed", e)
-    }
-    try {
-        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(this)
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "Financial rings widget update failed", e)
-    }
-    
 
-    val database = PiggyLedgerDatabase.getInstance(applicationContext)
-    
-    val repository = PiggyLedgerRepository(database.piggyLedgerDao(), applicationContext)
-    val factory = ViewModelFactory(repository, userPreferences, applicationContext, database)
+    var viewModelFactory by mutableStateOf<ViewModelFactory?>(null)
 
     lifecycleScope.launch {
-        // FIX(first-install-crash): getInitialDestination() is already non-throwing,
-        // but the splash gate depends on this assignment — guarantee it resolves.
-        initialDestination = try {
-            userPreferences.getInitialDestination()
-        } catch (e: Exception) {
-            android.util.Log.e("MainActivity", "getInitialDestination failed, using LanguageSelection", e)
-            com.oryno.piggy_ledger.ui.Screen.LanguageSelection
+        val (loadedFactory, loadedDest) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val database = PiggyLedgerDatabase.getInstance(appCtx)
+            val repository = PiggyLedgerRepository(database.piggyLedgerDao(), appCtx)
+            val builtFactory = ViewModelFactory(repository, userPreferences, appCtx, database)
+            // FIX(first-install-crash): getInitialDestination() is already non-throwing,
+            // but the splash gate depends on this assignment — guarantee it resolves.
+            val dest = try {
+                userPreferences.getInitialDestination()
+            } catch (e: Exception) {
+                android.util.Log.e("MainActivity", "getInitialDestination failed, using LanguageSelection", e)
+                com.oryno.piggy_ledger.ui.Screen.LanguageSelection
+            }
+            builtFactory to dest
         }
+        viewModelFactory = loadedFactory
+        initialDestination = loadedDest
     }
 
     observeSecuritySettings()
@@ -250,23 +249,26 @@ class MainActivity : AppCompatActivity() {
         PiggyAnalytics.trackEvent("app_shortcut_launched", mapOf("shortcut_action" to (activeShortcutAction ?: ""), "source" to "cold_start"))
     }
 
-    // Play in-app updates: best-effort. Play Core throws on devices without Play
-    // (emulators, sideloads, some OEM ROMs) — never let that crash the launch.
-    try {
-        appUpdateManager.registerListener(installStateUpdatedListener)
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "AppUpdate listener registration failed", e)
-    }
-    try {
-        checkForAppUpdate()
-    } catch (e: Exception) {
-        android.util.Log.e("MainActivity", "AppUpdate check failed", e)
+    // Play in-app updates: best-effort, deferred past the first frame.
+    // Play Core throws on devices without Play (emulators, sideloads, some OEM ROMs).
+    window.decorView.post {
+        try {
+            appUpdateManager.registerListener(installStateUpdatedListener)
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "AppUpdate listener registration failed", e)
+        }
+        try {
+            checkForAppUpdate()
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "AppUpdate check failed", e)
+        }
     }
 
     setContent {
       PiggyLedgerTheme {
         val dest = initialDestination
-        if (dest != null) {
+        val factory = viewModelFactory
+        if (dest != null && factory != null) {
             val isPreAuth = dest != Screen.MainContainer
             val isLocked = !isPreAuth && !isAuthenticatedByBiometric
 

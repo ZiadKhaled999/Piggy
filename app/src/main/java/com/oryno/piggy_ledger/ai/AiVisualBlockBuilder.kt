@@ -947,7 +947,7 @@ object AiVisualBlockBuilder {
             val allSubs = dao.getAllSubscriptionsSync().filter { !it.is_deleted }
             val accountsMap = dao.getAllAccountsSync().filter { !it.is_deleted }.associateBy { it.id }
             val nowMs = System.currentTimeMillis()
-            val subDateFmt = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+            val subDateFmt = SimpleDateFormat("d MMM, yyyy", Locale.getDefault())
 
             val activeSubs = allSubs.filter { it.status.equals("ACTIVE", ignoreCase = true) && it.isActive }
             val pausedSubs = allSubs.filter { it.status.equals("PAUSED", ignoreCase = true) }
@@ -992,7 +992,7 @@ object AiVisualBlockBuilder {
                     id = sub.id,
                     name = sub.name,
                     logoUrl = sub.logoUrl,
-                    amountFormatted = "${String.format(Locale.getDefault(), "%,.2f", sub.amount)} ${sub.currency}",
+                    amountFormatted = "${com.oryno.piggy_ledger.ui.formatSubAmount(sub.amount)} ${sub.currency}",
                     monthlyEquivFormatted = formatCompact(monthlyEquiv, sub.currency),
                     billingCycle = sub.billingCycle,
                     category = sub.category,
@@ -1002,7 +1002,7 @@ object AiVisualBlockBuilder {
                     renewalDateLabel = subDateFmt.format(Date(sub.nextRenewalDate)),
                     linkedAccountName = linkedName,
                     totalPaidCount = sub.totalPaidCount,
-                    totalSpentFormatted = "${String.format(Locale.getDefault(), "%,.0f", sub.totalSpent)} ${sub.currency}",
+                    totalSpentFormatted = "${com.oryno.piggy_ledger.ui.formatSubAmount(sub.totalSpent)} ${sub.currency}",
                     autoDebit = sub.autoDebit
                 )
             }

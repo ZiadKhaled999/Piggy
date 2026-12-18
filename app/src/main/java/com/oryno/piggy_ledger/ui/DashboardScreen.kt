@@ -113,8 +113,8 @@ fun DashboardScreen(
     val isPremiumState by viewModel.isPremium.collectAsStateWithLifecycle()
     var customerInfo by remember { mutableStateOf<com.revenuecat.purchases.CustomerInfo?>(null) }
     
-    LaunchedEffect(isPremiumState, showProfileBottomSheet) {
-        if (showProfileBottomSheet || customerInfo == null) {
+    LaunchedEffect(showProfileBottomSheet) {
+        if (showProfileBottomSheet) {
             try {
                 if (com.revenuecat.purchases.Purchases.isConfigured) {
                     com.revenuecat.purchases.Purchases.sharedInstance.getCustomerInfo(

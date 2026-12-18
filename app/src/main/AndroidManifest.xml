@@ -82,8 +82,8 @@
             android:name=".MainActivityWow"
             android:enabled="true"
             android:exported="true"
-            android:icon="@drawable/wow"
-            android:roundIcon="@drawable/wow"
+            android:icon="@mipmap/ic_launcher_wow"
+            android:roundIcon="@mipmap/ic_launcher_wow"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -96,8 +96,8 @@
             android:name=".MainActivityHaa"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/haa"
-            android:roundIcon="@drawable/haa"
+            android:icon="@mipmap/ic_launcher_haa"
+            android:roundIcon="@mipmap/ic_launcher_haa"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -110,8 +110,8 @@
             android:name=".MainActivityWeird"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/weird"
-            android:roundIcon="@drawable/weird"
+            android:icon="@mipmap/ic_launcher_weird"
+            android:roundIcon="@mipmap/ic_launcher_weird"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -124,8 +124,8 @@
             android:name=".MainActivityClassic"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/classic"
-            android:roundIcon="@drawable/classic"
+            android:icon="@mipmap/ic_launcher_classic"
+            android:roundIcon="@mipmap/ic_launcher_classic"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -138,8 +138,8 @@
             android:name=".MainActivitySearch"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/search_logo"
-            android:roundIcon="@drawable/search_logo"
+            android:icon="@mipmap/ic_launcher_search"
+            android:roundIcon="@mipmap/ic_launcher_search"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -152,8 +152,8 @@
             android:name=".MainActivitySwim"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/swim_logo"
-            android:roundIcon="@drawable/swim_logo"
+            android:icon="@mipmap/ic_launcher_swim"
+            android:roundIcon="@mipmap/ic_launcher_swim"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>

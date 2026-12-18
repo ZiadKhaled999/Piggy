@@ -15,7 +15,8 @@ object FinancialRingsWidgetRenderer {
 
     private const val CARD_BG: Int = 0xFFFFFFFF.toInt()
     private const val CARD_BORDER: Int = 0xFFE2E8F0.toInt()
-    private const val TRACK_BG: Int = 0xFFF1F5F9.toInt()
+    private const val TRACK_BG: Int = 0xFFCBD5E1.toInt()
+    private const val TRACK_TIP_TEXT: Int = 0xFF334155.toInt()
     private const val COLOR_YELLOW_INCOME: Int = 0xFFEAB308.toInt()
     private const val COLOR_GREEN_SAVINGS: Int = 0xFF16A34A.toInt()
     private const val COLOR_RED_SPENDING: Int = 0xFFF43F5E.toInt()
@@ -31,6 +32,7 @@ object FinancialRingsWidgetRenderer {
         val accentColor: Int,
         val formattedAmount: String,
         val pct: Int,
+        val showPct: Boolean,
         val label: String
     )
 
@@ -179,6 +181,7 @@ object FinancialRingsWidgetRenderer {
                 accentColor = COLOR_YELLOW_INCOME,
                 formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetNumber(snapshot.incomeAmount),
                 pct = snapshot.incomePct,
+                showPct = kotlin.math.abs(snapshot.incomeAmount) > 0.0,
                 label = snapshot.incomeLabel
             ),
             MetricRowSpec(
@@ -186,6 +189,7 @@ object FinancialRingsWidgetRenderer {
                 accentColor = COLOR_GREEN_SAVINGS,
                 formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetNumber(snapshot.savingsAmount),
                 pct = snapshot.savingsPct,
+                showPct = kotlin.math.abs(snapshot.savingsAmount) > 0.0,
                 label = snapshot.savingsLabel
             ),
             MetricRowSpec(
@@ -193,6 +197,7 @@ object FinancialRingsWidgetRenderer {
                 accentColor = COLOR_RED_SPENDING,
                 formattedAmount = if (snapshot.isPrivacyMode) "••••" else WidgetUtils.formatWidgetNumber(snapshot.spendingAmount),
                 pct = snapshot.spendingPct,
+                showPct = kotlin.math.abs(snapshot.spendingAmount) > 0.0,
                 label = snapshot.spendingLabel
             )
         )
@@ -410,7 +415,7 @@ object FinancialRingsWidgetRenderer {
 
         val label = clampedPct.toString()
         val tipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = if (clampedPct > 0) DARK_TEXT else SECONDARY_TEXT
+            this.color = if (clampedPct > 0) DARK_TEXT else TRACK_TIP_TEXT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
             textSize = strokeW * if (label.length >= 3) 0.43f else 0.56f
@@ -530,10 +535,14 @@ object FinancialRingsWidgetRenderer {
             while (trialSize > minValueSize) {
                 valuePaint.textSize = trialSize
                 pctPaint.textSize = trialSize * 0.72f
-                val gapBetweenValueAndPct = trialSize * 0.30f
-                val totalW = valuePaint.measureText(row.formattedAmount) +
-                    gapBetweenValueAndPct +
-                    pctPaint.measureText(pctText)
+                val totalW = if (row.showPct) {
+                    val gapBetweenValueAndPct = trialSize * 0.30f
+                    valuePaint.measureText(row.formattedAmount) +
+                        gapBetweenValueAndPct +
+                        pctPaint.measureText(pctText)
+                } else {
+                    valuePaint.measureText(row.formattedAmount)
+                }
                 if (totalW <= textMaxWidth) break
                 trialSize *= 0.92f
             }
@@ -587,15 +596,17 @@ object FinancialRingsWidgetRenderer {
 
             canvas.drawText(row.formattedAmount, textAnchorX, valBaseline, valuePaint)
 
-            val amountWidth = valuePaint.measureText(row.formattedAmount)
-            val pctOffset = rowValSize * 0.30f
-            val pctX = if (isRtl) {
-                textAnchorX - amountWidth - pctOffset
-            } else {
-                textAnchorX + amountWidth + pctOffset
+            if (row.showPct) {
+                val amountWidth = valuePaint.measureText(row.formattedAmount)
+                val pctOffset = rowValSize * 0.30f
+                val pctX = if (isRtl) {
+                    textAnchorX - amountWidth - pctOffset
+                } else {
+                    textAnchorX + amountWidth + pctOffset
+                }
+                pctPaint.color = row.accentColor
+                canvas.drawText("${row.pct}%", pctX, valBaseline, pctPaint)
             }
-            pctPaint.color = row.accentColor
-            canvas.drawText("${row.pct}%", pctX, valBaseline, pctPaint)
 
             canvas.drawText(row.label, textAnchorX, lblBaseline, labelPaint)
         }

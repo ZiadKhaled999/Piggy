@@ -26,18 +26,20 @@ class PiggyLedgerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         
-        // Restore locally saved language choice immediately
-        try {
-            val savedLanguage = UserPreferences.getSavedAppLanguageSync(this)
-            if (!savedLanguage.isNullOrBlank()) {
+        // Restore locally saved language choice immediately (cached for SDK metadata below)
+        val savedLanguage: String? = try {
+            val lang = UserPreferences.getSavedAppLanguageSync(this)
+            if (!lang.isNullOrBlank()) {
                 val currentLocales = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-                if (!currentLocales.contains(savedLanguage)) {
-                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(savedLanguage))
+                if (!currentLocales.contains(lang)) {
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
                 }
-                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(savedLanguage))
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(lang))
             }
+            lang
         } catch (e: Exception) {
             Log.e("PiggyLedgerApp", "Failed to restore saved app locale", e)
+            null
         }
         
         // FIX(first-install-crash): the repo ships no google-services.json (CI injects
@@ -97,7 +99,7 @@ class PiggyLedgerApplication : Application() {
                         "app_version" to BuildConfig.VERSION_NAME,
                         "version_code" to BuildConfig.VERSION_CODE,
                         "build_type" to if (BuildConfig.DEBUG) "debug" else "release",
-                        "app_language" to (UserPreferences.getSavedAppLanguageSync(this) ?: java.util.Locale.getDefault().language),
+                        "app_language" to (savedLanguage ?: java.util.Locale.getDefault().language),
                         "locale" to java.util.Locale.getDefault().toString()
                     )
                 )
@@ -140,57 +142,61 @@ class PiggyLedgerApplication : Application() {
             Log.w("PiggyLedgerApp", "Clerk Publishable Key is missing.")
         }
 
-        // Initialize Notification Channels & Schedule Background Reminders
-        try {
-            com.oryno.piggy_ledger.ui.NotificationHelper(this)
-            com.oryno.piggy_ledger.service.NotificationScheduler.scheduleAll(this)
-            com.oryno.piggy_ledger.service.SubscriptionNotificationScheduler.rescheduleAll(this)
-        } catch (e: Exception) {
-            Log.e("PiggyLedgerApp", "Failed to initialize NotificationScheduler", e)
-        }
-        
-        // Cancel deprecated remote polling workers cleanly for upgrading installs and ensure FCM token is synced
-        try {
-            val wm = androidx.work.WorkManager.getInstance(this)
-            wm.cancelUniqueWork("CustomPushNotificationsSync")
-            wm.cancelUniqueWork("PiggyRemoteConfigSync")
-        } catch (e: Exception) {
-            Log.w("PiggyLedgerApp", "Failed canceling legacy polling workers", e)
-        }
-
         com.oryno.piggy_ledger.service.FcmTokenManager.startSessionObserver(this)
 
-        try {
-            com.oryno.piggy_ledger.service.SyncManager.initializeDiagnostics(this)
-        } catch (e: Exception) {
-            Log.e("PiggyLedgerApp", "Failed to initialize SyncManager diagnostics", e)
-        }
-
-        // FIX(sync): periodic cloud sync (6h, CONNECTED, UPDATE) so data converges
-        // even without edits; one-time triggers cover immediacy. Best-effort.
-        try {
-            com.oryno.piggy_ledger.service.SyncWorker.schedulePeriodic(this)
-        } catch (e: Exception) {
-            Log.e("PiggyLedgerApp", "Failed to schedule SyncWorker", e)
-        }
-
-        // FIX(sync): if previous sync attempts were capped, trigger full resync now
-        // (flag is cleared inside SyncManager/SyncWorker only once sync actually succeeds).
-        try {
-            if (com.oryno.piggy_ledger.service.SyncWorker.needsFullResync(this)) {
-                Log.i("PiggyLedgerApp", "Full resync flagged, triggering instant sync")
-                com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(this)
+        // Defer non-UI startup work off the main thread so cold launch renders the first frame faster.
+        val appContext = this
+        CoroutineScope(Dispatchers.IO).launch {
+            // Initialize Notification Channels & Schedule Background Reminders
+            try {
+                com.oryno.piggy_ledger.ui.NotificationHelper(appContext)
+                com.oryno.piggy_ledger.service.NotificationScheduler.scheduleAll(appContext)
+                com.oryno.piggy_ledger.service.SubscriptionNotificationScheduler.rescheduleAll(appContext)
+            } catch (e: Exception) {
+                Log.e("PiggyLedgerApp", "Failed to initialize NotificationScheduler", e)
             }
-        } catch (e: Exception) {
-            Log.e("PiggyLedgerApp", "Failed to check or trigger full resync", e)
-        }
 
-        // FIX(sync): register network callback to trigger instant sync as soon as
-        // connectivity returns or becomes validated, avoiding WorkManager scheduling delays.
-        try {
-            registerNetworkCallback()
-        } catch (e: Exception) {
-            Log.e("PiggyLedgerApp", "Failed to register network callback", e)
+            // Cancel deprecated remote polling workers cleanly for upgrading installs
+            try {
+                val wm = androidx.work.WorkManager.getInstance(appContext)
+                wm.cancelUniqueWork("CustomPushNotificationsSync")
+                wm.cancelUniqueWork("PiggyRemoteConfigSync")
+            } catch (e: Exception) {
+                Log.w("PiggyLedgerApp", "Failed canceling legacy polling workers", e)
+            }
+
+            try {
+                com.oryno.piggy_ledger.service.SyncManager.initializeDiagnostics(appContext)
+            } catch (e: Exception) {
+                Log.e("PiggyLedgerApp", "Failed to initialize SyncManager diagnostics", e)
+            }
+
+            // FIX(sync): periodic cloud sync (6h, CONNECTED, UPDATE) so data converges
+            // even without edits; one-time triggers cover immediacy. Best-effort.
+            try {
+                com.oryno.piggy_ledger.service.SyncWorker.schedulePeriodic(appContext)
+            } catch (e: Exception) {
+                Log.e("PiggyLedgerApp", "Failed to schedule SyncWorker", e)
+            }
+
+            // FIX(sync): if previous sync attempts were capped, trigger full resync now
+            // (flag is cleared inside SyncManager/SyncWorker only once sync actually succeeds).
+            try {
+                if (com.oryno.piggy_ledger.service.SyncWorker.needsFullResync(appContext)) {
+                    Log.i("PiggyLedgerApp", "Full resync flagged, triggering instant sync")
+                    com.oryno.piggy_ledger.service.SyncWorker.triggerInstantOnConnectivity(appContext)
+                }
+            } catch (e: Exception) {
+                Log.e("PiggyLedgerApp", "Failed to check or trigger full resync", e)
+            }
+
+            // FIX(sync): register network callback to trigger instant sync as soon as
+            // connectivity returns or becomes validated, avoiding WorkManager scheduling delays.
+            try {
+                registerNetworkCallback()
+            } catch (e: Exception) {
+                Log.e("PiggyLedgerApp", "Failed to register network callback", e)
+            }
         }
     }
 

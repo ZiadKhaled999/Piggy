@@ -686,7 +686,7 @@
     <string name="add_subscription">إضافة اشتراك</string>
     <string name="monthly_recurring_expense">المصروفات الشهرية المتكررة</string>
     <string name="active_count">%1$d نشط</string>
-    <string name="egp_per_mo">ج.م / شهرياً</string>
+    <string name="egp_per_mo">/ شهرياً</string>
     <string name="yearly_commitment">الالتزام السنوي: ~%1$s ج.م</string>
     <string name="popular_services_catalog">دليل الخدمات الشائعة</string>
     <string name="my_active_subscriptions">اشتراكاتي النشطة</string>

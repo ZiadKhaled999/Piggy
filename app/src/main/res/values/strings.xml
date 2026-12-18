@@ -719,7 +719,7 @@
     <string name="add_subscription">Add Subscription</string>
     <string name="monthly_recurring_expense">Monthly Recurring Expense</string>
     <string name="active_count">%1$d Active</string>
-    <string name="egp_per_mo">EGP / mo</string>
+    <string name="egp_per_mo">/ mo</string>
     <string name="yearly_commitment">Yearly commitment: ~%1$s EGP</string>
     <string name="popular_services_catalog">Popular Services Catalog</string>
     <string name="my_active_subscriptions">My Active Subscriptions</string>

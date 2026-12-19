@@ -555,7 +555,47 @@ class PiggyLedgerViewModel(
     }
 
     init {
-        checkRevenueCatPremiumStatus()
+        viewModelScope.launch {
+            ensureRevenueCatIdentitySynced()
+            checkRevenueCatPremiumStatus()
+        }
+    }
+
+    suspend fun ensureRevenueCatIdentitySynced() {
+        try {
+            if (!com.revenuecat.purchases.Purchases.isConfigured) return
+            val authenticated = userPreferences.isAuthenticated.first()
+            val savedUserId = userPreferences.authUserId.first().trim()
+            if (authenticated && savedUserId.isNotEmpty() &&
+                com.revenuecat.purchases.Purchases.sharedInstance.appUserID != savedUserId
+            ) {
+                kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                    com.revenuecat.purchases.Purchases.sharedInstance.logIn(
+                        savedUserId,
+                        object : com.revenuecat.purchases.interfaces.LogInCallback {
+                            override fun onReceived(
+                                customerInfo: com.revenuecat.purchases.CustomerInfo,
+                                created: Boolean
+                            ) {
+                                val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true ||
+                                    customerInfo.entitlements.all.values.any { it.isActive }
+                                viewModelScope.launch {
+                                    userPreferences.savePremiumStatus(isProActive)
+                                }
+                                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                            }
+
+                            override fun onError(error: com.revenuecat.purchases.PurchasesError) {
+                                android.util.Log.w("PiggyLedgerVM", "RevenueCat startup logIn warning: ${error.message}")
+                                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                            }
+                        }
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("PiggyLedgerVM", "RevenueCat identity sync skipped: ${e.message}")
+        }
     }
 
     fun checkRevenueCatPremiumStatus() {
@@ -1623,6 +1663,17 @@ class PiggyLedgerViewModel(
 
     private val _paywallTrigger = MutableStateFlow<PaywallTrigger?>(null)
     val paywallTrigger: StateFlow<PaywallTrigger?> = _paywallTrigger.asStateFlow()
+
+    private val _showSubscriptionCelebration = MutableStateFlow(false)
+    val showSubscriptionCelebration: StateFlow<Boolean> = _showSubscriptionCelebration.asStateFlow()
+
+    fun triggerSubscriptionCelebration() {
+        _showSubscriptionCelebration.value = true
+    }
+
+    fun consumeSubscriptionCelebration() {
+        _showSubscriptionCelebration.value = false
+    }
 
     fun openPaywall(
         startFeatureId: String,

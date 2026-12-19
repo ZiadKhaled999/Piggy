@@ -970,6 +970,7 @@ class AiChatRepository(
             ?: return@withContext Result.failure(Exception("Please sign in to your account to use Piggy AI."))
 
         var attemptedTokenRefresh = false
+        var lastAuthError: String? = null
         var lastException: Exception? = null
 
         // Try streaming first, then gracefully fall back to non-streamed if gateway/stream fails cleanly
@@ -1008,12 +1009,17 @@ class AiChatRepository(
                         val body = response.body
 
                         if (code == 401) {
+                            val errBody = body?.string().orEmpty()
+                            val (_, embeddedError) = extractAssistantContent(errBody)
+                            android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh): $errBody")
+                            lastAuthError = embeddedError
                             if (!attemptedTokenRefresh) {
                                 shouldRetryWithRefreshedToken = true
                                 return@use null to null
                             }
+                            val detail = embeddedError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                             return@use Result.failure<SovereignAiResponse>(
-                                Exception("Your session has expired. Please sign in again to continue.")
+                                Exception("Your session has expired$detail. Please sign in again to continue.")
                             ) to null
                         }
 
@@ -1029,7 +1035,7 @@ class AiChatRepository(
                             val (_, embeddedError) = extractAssistantContent(errBody)
                             val message = when (code) {
                                 429 -> "Piggy is receiving high demand right now. Please try again shortly."
-                                in 500..599 -> "Service is temporarily busy. Please try again shortly."
+                                in 500..599 -> "Server error (HTTP $code). The AI service is temporarily unavailable."
                                 else -> embeddedError ?: "Service is temporarily unavailable. Please try again."
                             }
                             return@use null to Exception(message)
@@ -1129,8 +1135,9 @@ class AiChatRepository(
                             bearerJwt = refreshed
                             continue
                         }
+                        val detail = lastAuthError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                         return@withContext Result.failure(
-                            Exception("Your session has expired. Please sign in again to continue.")
+                            Exception("Your session has expired$detail. Please sign in again to continue.")
                         )
                     }
 
@@ -1954,6 +1961,7 @@ class AiChatRepository(
             ?: return@withContext Result.failure(Exception("Please sign in to your account to use Piggy AI."))
 
         var attemptedTokenRefresh = false
+        var lastAuthError: String? = null
         var lastException: Exception? = null
 
         for (useStreaming in listOf(true, false)) {
@@ -1989,12 +1997,17 @@ class AiChatRepository(
                         val body = response.body
 
                         if (code == 401) {
+                            val errBody = body?.string().orEmpty()
+                            val (_, embeddedError) = extractAssistantContent(errBody)
+                            android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh): $errBody")
+                            lastAuthError = embeddedError
                             if (!attemptedTokenRefresh) {
                                 shouldRetryWithRefreshedToken = true
                                 return@use null to null
                             }
+                            val detail = embeddedError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                             return@use Result.failure<AgentRoundResult>(
-                                Exception("Your session has expired. Please sign in again to continue.")
+                                Exception("Your session has expired$detail. Please sign in again to continue.")
                             ) to null
                         }
 
@@ -2006,10 +2019,11 @@ class AiChatRepository(
 
                         if (!isSuccessful || body == null) {
                             val errBody = body?.string().orEmpty()
+                            android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP $code: $errBody")
                             val (_, embeddedError) = extractAssistantContent(errBody)
                             val message = when (code) {
                                 429 -> "Piggy is receiving high demand right now. Please try again shortly."
-                                in 500..599 -> "Service is temporarily busy. Please try again shortly."
+                                in 500..599 -> "Server error (HTTP $code). The AI service is temporarily unavailable."
                                 else -> embeddedError ?: "Service is temporarily unavailable. Please try again."
                             }
                             return@use null to Exception(message)
@@ -2205,8 +2219,9 @@ class AiChatRepository(
                             bearerJwt = refreshed
                             continue
                         }
+                        val detail = lastAuthError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                         return@withContext Result.failure(
-                            Exception("Your session has expired. Please sign in again to continue.")
+                            Exception("Your session has expired$detail. Please sign in again to continue.")
                         )
                     }
 

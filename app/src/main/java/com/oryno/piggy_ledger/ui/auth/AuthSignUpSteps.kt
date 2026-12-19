@@ -690,26 +690,18 @@ internal fun SignUpAvatarStep(
             onBack()
         },
         onPrimaryClick = {
-            PiggyAnalytics.trackAuthAction("signup", "avatar", "next_clicked", mapOf("has_avatar" to (state.suAvatarUri != null)))
-            onContinueToPhone()
+            if (state.suAvatarUri != null) {
+                PiggyAnalytics.trackAuthAction("signup", "avatar", "next_clicked", mapOf("has_avatar" to true))
+                onContinueToPhone()
+            }
         },
-        primaryEnabled = true,
+        primaryEnabled = state.suAvatarUri != null,
         isLoading = state.isLoading,
         errorMessage = state.errorMessage,
         headerIconAsset = "camera.json",
         headerIconPlayTrigger = avatarIconTrigger,
         onHeaderIconClick = { avatarIconTrigger++ },
-        secondaryActionText = stringResource(R.string.auth_avatar_skip),
-        onSecondaryActionClick = {
-            PiggyAnalytics.trackAuthAction("signup", "avatar", "skipped")
-            state.suAvatarUri = null
-            state.suAvatarScale = 1f
-            state.suAvatarOffset = Offset.Zero
-            state.suAvatarViewportPx = 0
-            onContinueToPhone()
-        },
-        primaryButtonTestTag = "auth_avatar_next_button",
-        secondaryButtonTestTag = "auth_avatar_skip_button"
+        primaryButtonTestTag = "auth_avatar_next_button"
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -923,21 +915,16 @@ internal fun SignUpBirthDateStep(
             onBack()
         },
         onPrimaryClick = {
-            PiggyAnalytics.trackAuthAction("signup", "birthdate", "finished_with_birthdate")
-            focusManager.clearFocus()
-            onSubmitProfile(true)
+            if (state.suBirthDate.isNotBlank()) {
+                PiggyAnalytics.trackAuthAction("signup", "birthdate", "finished_with_birthdate")
+                focusManager.clearFocus()
+                onSubmitProfile(true)
+            }
         },
-        primaryEnabled = true,
+        primaryEnabled = state.suBirthDate.isNotBlank(),
         isLoading = state.isLoading,
         errorMessage = state.errorMessage,
-        secondaryActionText = stringResource(R.string.auth_avatar_skip),
-        onSecondaryActionClick = {
-            PiggyAnalytics.trackAuthAction("signup", "birthdate", "skipped")
-            focusManager.clearFocus()
-            onSubmitProfile(false)
-        },
-        primaryButtonTestTag = "auth_signup_age_finish_button",
-        secondaryButtonTestTag = "auth_signup_age_skip_button"
+        primaryButtonTestTag = "auth_signup_age_finish_button"
     ) {
         Row(
             modifier = Modifier

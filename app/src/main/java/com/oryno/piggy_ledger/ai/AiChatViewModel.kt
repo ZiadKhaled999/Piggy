@@ -404,12 +404,15 @@ class AiChatViewModel(
                 val recentHistory = currentHistory.takeLast(24)
                 recentHistory.forEach { msg ->
                     val cleanedText = if (msg.role == "assistant") {
-                        val rawAssistantText = try {
-                            val parsed = json.decodeFromString<SovereignAiResponse>(msg.content)
-                            parsed.archetypeRationale.ifBlank { msg.content }
+                        val parsed = try {
+                            json.decodeFromString<SovereignAiResponse>(msg.content)
                         } catch (e: Exception) {
-                            msg.content
+                            null
                         }
+                        if (parsed?.currentArchetype == "CONNECTION_ERROR") {
+                            return@forEach
+                        }
+                        val rawAssistantText = parsed?.archetypeRationale?.ifBlank { "" } ?: msg.content
                         AiSanitizer.sanitizeThinking(rawAssistantText)
                     } else {
                         msg.content
@@ -700,6 +703,10 @@ class AiChatViewModel(
                     )
                 } else {
                     val rawError = failedResultError.message.orEmpty()
+                    val isAuthError = rawError.contains("sign in", ignoreCase = true) ||
+                        rawError.contains("session has expired", ignoreCase = true) ||
+                        rawError.contains("access denied", ignoreCase = true)
+
                     val isQuotaOrBusy = rawError.contains("resource_exhausted", ignoreCase = true) ||
                         rawError.contains("quota", ignoreCase = true) ||
                         rawError.contains("429", ignoreCase = true) ||
@@ -707,11 +714,27 @@ class AiChatViewModel(
                         rawError.contains("demand", ignoreCase = true) ||
                         rawError.contains("rate limit", ignoreCase = true)
 
-                    val isServiceError = rawError.contains("unavailable", ignoreCase = true) ||
+                    val isServiceError = rawError.contains("server error", ignoreCase = true) ||
+                        rawError.contains("unavailable", ignoreCase = true) ||
                         rawError.contains("content", ignoreCase = true) ||
                         rawError.contains("hiccup", ignoreCase = true)
 
                     val (headerTitle, cleanUserError, actionLabel) = when {
+                        isAuthError -> {
+                            if (isArabic) {
+                                Triple(
+                                    "سجّل دخول الأول",
+                                    "لازم تسجل دخول بحسابك عشان تستخدم بيجي AI.",
+                                    "جرب تاني"
+                                )
+                            } else {
+                                Triple(
+                                    "Sign In Required",
+                                    rawError.ifBlank { "Please sign in to your account to use Piggy AI." },
+                                    "Retry"
+                                )
+                            }
+                        }
                         isQuotaOrBusy -> {
                             if (isArabic) {
                                 Triple(
@@ -737,7 +760,7 @@ class AiChatViewModel(
                             } else {
                                 Triple(
                                     "Temporarily Unavailable",
-                                    "Piggy AI encountered a brief service issue. Please tap Retry to try again.",
+                                    rawError.ifBlank { "Piggy AI encountered a brief service issue. Please tap Retry to try again." },
                                     "Retry"
                                 )
                             }
@@ -760,6 +783,7 @@ class AiChatViewModel(
                     }
 
                     val errorCategory = when {
+                        isAuthError -> "auth_error"
                         isQuotaOrBusy -> "rate_limit"
                         isServiceError -> "service_unavailable"
                         else -> "network_or_api_error"

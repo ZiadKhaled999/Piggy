@@ -115,7 +115,8 @@ class PiggyLedgerApplication : Application() {
         try {
             val revenuecatKey = BuildConfig.REVENUECAT_API_KEY
             if (revenuecatKey.isNotBlank() && !revenuecatKey.contains("placeholder", ignoreCase = true)) {
-                com.revenuecat.purchases.Purchases.logLevel = com.revenuecat.purchases.LogLevel.INFO
+                com.revenuecat.purchases.Purchases.logLevel =
+                    if (BuildConfig.DEBUG) com.revenuecat.purchases.LogLevel.DEBUG else com.revenuecat.purchases.LogLevel.INFO
                 com.revenuecat.purchases.Purchases.configure(
                     com.revenuecat.purchases.PurchasesConfiguration.Builder(this, revenuecatKey).build()
                 )

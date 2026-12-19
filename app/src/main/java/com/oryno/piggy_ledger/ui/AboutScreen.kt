@@ -629,17 +629,6 @@ fun AboutScreen(
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.about_up_to_date_desc, BuildConfig.VERSION_NAME),
-                        color = Color(0xFF475569),
-                        fontSize = responsive.sp(14.5f, min = 11.5f, max = 14.5f),
-                        lineHeight = responsive.sp(21f, min = 15f, max = 21f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-
                     Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 10.dp else 16.dp))
                 }
             }

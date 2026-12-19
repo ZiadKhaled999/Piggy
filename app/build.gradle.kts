@@ -197,7 +197,7 @@ googleServices {
 dependencies {
   // implementation("com.vanniktech:android-image-cropper:4.6.0")
   implementation(libs.revenuecat.purchases)
-  // implementation(libs.revenuecat.purchases.ui)
+  implementation(libs.revenuecat.purchases.ui)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)

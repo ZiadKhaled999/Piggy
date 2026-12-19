@@ -1,5 +1,6 @@
 package com.oryno.piggy_ledger.ui
 
+import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -7,7 +8,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.oryno.piggy_ledger.ui.auth.AuthFlowState
+import com.oryno.piggy_ledger.ui.auth.AuthOtpVerificationStep
 import com.oryno.piggy_ledger.ui.auth.SignInEmailStep
 import com.oryno.piggy_ledger.ui.auth.SignUpAvatarStep
 import com.oryno.piggy_ledger.ui.auth.SignUpBirthDateStep
@@ -179,7 +182,7 @@ class AuthMultiStepFlowTest {
     }
 
     @Test
-    fun signUpAvatarStep_nextAndSkipAdvanceToPhoneStep() {
+    fun signUpAvatarStep_requiresAvatarAndHasNoSkipButton() {
         val state = AuthFlowState()
         var continuedCount = 0
         composeRule.setContent {
@@ -193,9 +196,15 @@ class AuthMultiStepFlowTest {
         }
 
         composeRule.onNodeWithTag("auth_avatar_picker_circle").assertIsDisplayed()
+        composeRule.onNodeWithTag("auth_avatar_skip_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("auth_avatar_next_button").assertIsNotEnabled()
+
+        state.suAvatarUri = Uri.parse("file:///tmp/avatar.jpg")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("auth_avatar_next_button").assertIsEnabled()
         composeRule.onNodeWithTag("auth_avatar_next_button").performClick()
-        composeRule.onNodeWithTag("auth_avatar_skip_button").performClick()
-        assertEquals(2, continuedCount)
+        assertEquals(1, continuedCount)
     }
 
     @Test
@@ -234,7 +243,7 @@ class AuthMultiStepFlowTest {
 
     @Test
     @Config(qualifiers = "w320dp-h580dp")
-    fun signUpBirthDateStep_rendersWheelPickerAndSubmitsOrSkipsOnCompactScreen() {
+    fun signUpBirthDateStep_rendersWheelPickerAndSubmitsWithoutSkipOnCompactScreen() {
         val state = AuthFlowState()
         val submittedFlags = mutableListOf<Boolean>()
         composeRule.setContent {
@@ -255,12 +264,74 @@ class AuthMultiStepFlowTest {
         composeRule.onNodeWithTag("auth_wheel_day").assertIsDisplayed()
         composeRule.onNodeWithTag("auth_wheel_month").assertIsDisplayed()
         composeRule.onNodeWithTag("auth_wheel_year").assertIsDisplayed()
+        composeRule.onNodeWithTag("auth_signup_age_skip_button").assertDoesNotExist()
         composeRule.onNodeWithTag("auth_signup_age_finish_button").assertIsEnabled()
 
         composeRule.onNodeWithTag("auth_birthdate_wheel").performClick()
         composeRule.onNodeWithTag("auth_signup_age_finish_button").performClick()
-        composeRule.onNodeWithTag("auth_signup_age_skip_button").performClick()
 
-        assertEquals(listOf(true, false), submittedFlags)
+        assertEquals(listOf(true), submittedFlags)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h580dp")
+    fun otpStep_resendAndOpenGmailButtonsDoNotOverlapAndMeetMinHeightOnCompactScreen() {
+        val state = AuthFlowState().apply { siEmail = "alex@example.com" }
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                AuthOtpVerificationStep(
+                    state = state,
+                    totalSteps = 2,
+                    currentStep = 2,
+                    isSignUpMode = false,
+                    onBack = {},
+                    onSignUpVerified = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("auth_otp_actions_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("auth_otp_resend_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("auth_otp_open_gmail_button").assertIsDisplayed()
+
+        val resendBounds = composeRule.onNodeWithTag("auth_otp_resend_button").fetchSemanticsNode().boundsInRoot
+        val gmailBounds = composeRule.onNodeWithTag("auth_otp_open_gmail_button").fetchSemanticsNode().boundsInRoot
+        val overlaps = resendBounds.left < gmailBounds.right &&
+            resendBounds.right > gmailBounds.left &&
+            resendBounds.top < gmailBounds.bottom &&
+            resendBounds.bottom > gmailBounds.top
+        assertFalse("OTP action buttons must not overlap", overlaps)
+
+        with(composeRule.density) {
+            assertTrue(resendBounds.height.toDp() >= 48.dp)
+            assertTrue(gmailBounds.height.toDp() >= 48.dp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h580dp")
+    fun birthdayWheelPickerSheet_rendersTimeoutStyleControlsAndConfirmsIsoDate() {
+        var confirmedDate = ""
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                BirthdayWheelPickerSheet(
+                    initialDate = "1998-05-14",
+                    onDismiss = {},
+                    onConfirm = { confirmedDate = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("birthday_wheel_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("birthday_wheel_cancel_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("birthday_wheel_save_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("birthday_wheel_day").assertIsDisplayed()
+        composeRule.onNodeWithTag("birthday_wheel_month").assertIsDisplayed()
+        composeRule.onNodeWithTag("birthday_wheel_year").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("birthday_wheel_save_button").performClick()
+        assertEquals("1998-05-14", confirmedDate)
     }
 }

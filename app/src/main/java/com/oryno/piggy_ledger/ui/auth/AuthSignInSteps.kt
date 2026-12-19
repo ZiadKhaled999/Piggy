@@ -8,10 +8,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,13 +45,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -333,211 +341,287 @@ internal fun AuthOtpVerificationStep(
         onHeaderIconClick = { otpIconTrigger++ },
         primaryButtonTestTag = "auth_otp_verify_button"
     ) {
-        BasicTextField(
-            value = state.suOtp,
-            onValueChange = { next ->
-                if (next.length <= 6 && next.all { char -> char.isDigit() }) {
-                    state.suOtp = next
-                    state.errorMessage = null
-                }
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    if (state.suOtp.length == 6 && !state.isLoading) {
-                        submitOtp()
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isVeryNarrowOtp = maxWidth < 310.dp
+            val otpSpacing = if (isVeryNarrowOtp) 6.dp else 10.dp
+            val otpFontSize = if (isVeryNarrowOtp) 20.sp else 23.sp
+            BasicTextField(
+                value = state.suOtp,
+                onValueChange = { next ->
+                    if (next.length <= 6 && next.all { char -> char.isDigit() }) {
+                        state.suOtp = next
+                        state.errorMessage = null
                     }
-                }
-            ),
-            interactionSource = otpInteractionSource,
-            cursorBrush = SolidColor(PinkPrimary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .piggyReplayMask()
-                .piggyAutocaptureIgnore()
-                .testTag("auth_otp_input"),
-            decorationBox = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(6) { index ->
-                        val char = if (index < state.suOtp.length) state.suOtp[index].toString() else ""
-                        val isFocused = index == state.suOtp.length
-                        val isFilled = index < state.suOtp.length
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(0.86f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    when {
-                                        isFocused -> PinkPrimaryContainer.copy(alpha = 0.35f)
-                                        isFilled -> Color(0xFFF8FAFC)
-                                        else -> Color(0xFFF8FAFC)
-                                    }
-                                )
-                                .border(
-                                    width = if (isFocused) 2.dp else 1.dp,
-                                    color = when {
-                                        isFocused -> PinkPrimary
-                                        isFilled -> PinkPrimary.copy(alpha = 0.45f)
-                                        else -> Color(0xFFE2E8F0)
-                                    },
-                                    shape = RoundedCornerShape(14.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = char,
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NavyDark
-                            )
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (state.suOtp.length == 6 && !state.isLoading) {
+                            submitOtp()
                         }
                     }
-                }
-            }
-        )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("auth_otp_actions_row"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = {
-                    if (resendTimer == 0 && !state.isLoading) {
-                        PiggyAnalytics.trackAuthAction(flowName, "otp", "resend_clicked")
-                        state.isLoading = true
-                        scope.launch {
-                            if (isSignUpMode && state.activeSignUp != null) {
-                                state.activeSignUp?.sendEmailCode()
-                                    ?.onSuccess {
-                                        state.isLoading = false
-                                        resendTimer = 30
-                                        state.errorMessage = null
-                                        PiggyAnalytics.trackAuthAction("signup", "otp", "resend_success")
-                                    }?.onFailure {
-                                        state.isLoading = false
-                                        PiggyAnalytics.trackAuthError("signup", "otp", "resend_failed")
-                                        state.errorMessage = context.getString(
-                                            R.string.auth_otp_error_resend,
-                                            getClerkAuthErrorMessage(context, it)
-                                        )
-                                    }
-                            } else if (state.activeSignIn != null) {
-                                val targetEmail = targetDisplayEmail.ifBlank {
-                                    state.activeSignIn?.identifier ?: ""
-                                }
-                                state.activeSignIn?.sendCode {
-                                    email = targetEmail
-                                }?.onSuccess {
-                                    state.isLoading = false
-                                    resendTimer = 30
-                                    state.errorMessage = null
-                                    PiggyAnalytics.trackAuthAction("signin", "otp", "resend_success")
-                                }?.onFailure {
-                                    state.isLoading = false
-                                    PiggyAnalytics.trackAuthError("signin", "otp", "resend_failed")
-                                    state.errorMessage = context.getString(
-                                        R.string.auth_otp_error_resend,
-                                        getClerkAuthErrorMessage(context, it)
+                ),
+                interactionSource = otpInteractionSource,
+                cursorBrush = SolidColor(PinkPrimary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore()
+                    .testTag("auth_otp_input"),
+                decorationBox = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(otpSpacing),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(6) { index ->
+                            val char = if (index < state.suOtp.length) state.suOtp[index].toString() else ""
+                            val isFocused = index == state.suOtp.length
+                            val isFilled = index < state.suOtp.length
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(0.86f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        when {
+                                            isFocused -> PinkPrimaryContainer.copy(alpha = 0.35f)
+                                            isFilled -> Color(0xFFF8FAFC)
+                                            else -> Color(0xFFF8FAFC)
+                                        }
                                     )
-                                }
-                            } else {
-                                state.isLoading = false
+                                    .border(
+                                        width = if (isFocused) 2.dp else 1.dp,
+                                        color = when {
+                                            isFocused -> PinkPrimary
+                                            isFilled -> PinkPrimary.copy(alpha = 0.45f)
+                                            else -> Color(0xFFE2E8F0)
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = char,
+                                    fontSize = otpFontSize,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NavyDark
+                                )
                             }
                         }
                     }
-                },
-                enabled = resendTimer == 0 && !state.isLoading,
-                shape = RoundedCornerShape(100.dp),
-                color = Color(0xFFF8FAFC),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (resendTimer == 0) {
-                        PinkPrimary.copy(alpha = 0.35f)
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        val resendText = if (resendTimer > 0) {
+            stringResource(R.string.auth_otp_resend_timer, resendTimer)
+        } else {
+            stringResource(R.string.auth_otp_resend)
+        }
+        val longestResendText = stringResource(R.string.auth_otp_resend_timer, 30)
+        val readyResendText = stringResource(R.string.auth_otp_resend)
+        val gmailText = stringResource(R.string.auth_otp_open_gmail)
+
+        val onResendClick: () -> Unit = {
+            if (resendTimer == 0 && !state.isLoading) {
+                PiggyAnalytics.trackAuthAction(flowName, "otp", "resend_clicked")
+                state.isLoading = true
+                scope.launch {
+                    if (isSignUpMode && state.activeSignUp != null) {
+                        state.activeSignUp?.sendEmailCode()
+                            ?.onSuccess {
+                                state.isLoading = false
+                                resendTimer = 30
+                                state.errorMessage = null
+                                PiggyAnalytics.trackAuthAction("signup", "otp", "resend_success")
+                            }?.onFailure {
+                                state.isLoading = false
+                                PiggyAnalytics.trackAuthError("signup", "otp", "resend_failed")
+                                state.errorMessage = context.getString(
+                                    R.string.auth_otp_error_resend,
+                                    getClerkAuthErrorMessage(context, it)
+                                )
+                            }
+                    } else if (state.activeSignIn != null) {
+                        val targetEmail = targetDisplayEmail.ifBlank {
+                            state.activeSignIn?.identifier ?: ""
+                        }
+                        state.activeSignIn?.sendCode {
+                            email = targetEmail
+                        }?.onSuccess {
+                            state.isLoading = false
+                            resendTimer = 30
+                            state.errorMessage = null
+                            PiggyAnalytics.trackAuthAction("signin", "otp", "resend_success")
+                        }?.onFailure {
+                            state.isLoading = false
+                            PiggyAnalytics.trackAuthError("signin", "otp", "resend_failed")
+                            state.errorMessage = context.getString(
+                                R.string.auth_otp_error_resend,
+                                getClerkAuthErrorMessage(context, it)
+                            )
+                        }
                     } else {
-                        Color(0xFFE2E8F0)
+                        state.isLoading = false
                     }
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("auth_otp_resend_button")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (resendTimer > 0) Icons.Default.HourglassEmpty else Icons.Default.Refresh,
-                        contentDescription = null,
-                        tint = if (resendTimer > 0) TextLight else PinkPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (resendTimer > 0) {
-                            stringResource(R.string.auth_otp_resend_timer, resendTimer)
+                }
+            }
+        }
+
+        val onOpenGmailClick: () -> Unit = {
+            PiggyAnalytics.trackAuthAction(flowName, "otp", "open_email_app_clicked")
+            openEmailClientApp(context)
+        }
+
+        val textMeasurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("auth_otp_actions_row")
+        ) {
+            val buttonFontSize = if (maxWidth < 310.dp) 12.5.sp else 13.5.sp
+            val measureStyle = TextStyle(
+                fontSize = buttonFontSize,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            val resendLongestWidthDp = with(density) {
+                maxOf(
+                    textMeasurer.measure(text = longestResendText, style = measureStyle, maxLines = 1, softWrap = false).size.width,
+                    textMeasurer.measure(text = readyResendText, style = measureStyle, maxLines = 1, softWrap = false).size.width
+                ).toDp()
+            }
+            val gmailTextWidthDp = with(density) {
+                textMeasurer.measure(text = gmailText, style = measureStyle, maxLines = 1, softWrap = false).size.width.toDp()
+            }
+
+            // Icon (16-18dp) + gap (6-7dp) + horizontal pill padding (24dp) + safety buffer (8dp)
+            val resendMinPillWidth = resendLongestWidthDp + 54.dp
+            val gmailMinPillWidth = gmailTextWidthDp + 57.dp
+            val rowGap = 10.dp
+            val canFitSideBySide = (resendMinPillWidth + gmailMinPillWidth + rowGap) <= maxWidth
+            val canUseEqualSplit = maxOf(resendMinPillWidth, gmailMinPillWidth) <= (maxWidth - rowGap) / 2f
+
+            @Composable
+            fun ResendButton(modifier: Modifier) {
+                Surface(
+                    onClick = onResendClick,
+                    enabled = resendTimer == 0 && !state.isLoading,
+                    shape = RoundedCornerShape(100.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (resendTimer == 0) {
+                            PinkPrimary.copy(alpha = 0.35f)
                         } else {
-                            stringResource(R.string.auth_otp_resend)
-                        },
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (resendTimer > 0) TextLight else PinkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                            Color(0xFFE2E8F0)
+                        }
+                    ),
+                    modifier = modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("auth_otp_resend_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (resendTimer > 0) Icons.Default.HourglassEmpty else Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = if (resendTimer > 0) TextLight else PinkPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = resendText,
+                            fontSize = buttonFontSize,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (resendTimer > 0) TextLight else PinkPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
-            Surface(
-                onClick = {
-                    PiggyAnalytics.trackAuthAction(flowName, "otp", "open_email_app_clicked")
-                    openEmailClientApp(context)
-                },
-                shape = RoundedCornerShape(100.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("auth_otp_open_gmail_button")
-            ) {
+            @Composable
+            fun OpenGmailButton(modifier: Modifier) {
+                Surface(
+                    onClick = onOpenGmailClick,
+                    shape = RoundedCornerShape(100.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("auth_otp_open_gmail_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_gmail_logo),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = gmailText,
+                            fontSize = buttonFontSize,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NavyDark,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (canFitSideBySide) {
+                val resendWeight = if (canUseEqualSplit) 1f else resendMinPillWidth.value.coerceAtLeast(1f)
+                val gmailWeight = if (canUseEqualSplit) 1f else gmailMinPillWidth.value.coerceAtLeast(1f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(rowGap),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_gmail_logo),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    ResendButton(
+                        modifier = Modifier
+                            .weight(resendWeight)
+                            .fillMaxHeight()
                     )
-                    Spacer(modifier = Modifier.width(7.dp))
-                    Text(
-                        text = stringResource(R.string.auth_otp_open_gmail),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NavyDark,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    OpenGmailButton(
+                        modifier = Modifier
+                            .weight(gmailWeight)
+                            .fillMaxHeight()
                     )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ResendButton(modifier = Modifier.fillMaxWidth())
+                    OpenGmailButton(modifier = Modifier.fillMaxWidth())
                 }
             }
         }

@@ -65,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
@@ -650,8 +649,8 @@ internal fun AuthInlineBirthDateWheel(
     val years = remember(minYear, currentYear) { (minYear..currentYear).toList() }
     val months = remember { (1..12).toList() }
     val locale = remember { Locale.getDefault() }
-    val fullMonthNames = remember(locale) {
-        val symbols = DateFormatSymbols.getInstance(locale).months
+    val shortMonthNames = remember(locale) {
+        val symbols = DateFormatSymbols.getInstance(locale).shortMonths
         (0 until 12).map { idx ->
             symbols.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: (idx + 1).toString()
         }
@@ -674,12 +673,9 @@ internal fun AuthInlineBirthDateWheel(
         onBirthDateChanged(iso, display)
     }
 
-    val surfaceBg = MaterialTheme.colorScheme.background
-
-    Box(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(220.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -687,80 +683,63 @@ internal fun AuthInlineBirthDateWheel(
                 }
             }
             .testTag("auth_birthdate_wheel"),
-        contentAlignment = Alignment.Center
+        shape = RoundedCornerShape(24.dp),
+        color = Color.White
     ) {
-        // Soft centered pill highlight across Day | Month | Year (in Piggy Ledger theme colors)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .background(PinkPrimary.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                .border(1.dp, PinkPrimary.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(220.dp)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
         ) {
-            DateWheelColumn(
-                items = days,
-                selectedItem = selectedDay.coerceIn(1, maxDaysInMonth),
-                onItemSelected = { selectedDay = it },
-                labelProvider = { d -> "$d." },
+            Box(
                 modifier = Modifier
-                    .weight(0.75f)
-                    .testTag("auth_wheel_day"),
-                selectedTextColor = NavyDark
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(Color(0xFFF3F4F6), RoundedCornerShape(14.dp))
             )
 
-            DateWheelColumn(
-                items = months,
-                selectedItem = selectedMonth,
-                onItemSelected = { selectedMonth = it },
-                labelProvider = { m -> fullMonthNames[m - 1] },
+            Row(
                 modifier = Modifier
-                    .weight(1.45f)
-                    .testTag("auth_wheel_month"),
-                selectedTextColor = NavyDark
-            )
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DateWheelColumn(
+                    items = days,
+                    selectedItem = selectedDay.coerceIn(1, maxDaysInMonth),
+                    onItemSelected = { selectedDay = it },
+                    labelProvider = { d -> String.format(Locale.US, "%02d", d) },
+                    modifier = Modifier
+                        .weight(0.9f)
+                        .testTag("auth_wheel_day"),
+                    selectedTextColor = Color(0xFF0F172A)
+                )
 
-            DateWheelColumn(
-                items = years,
-                selectedItem = selectedYear,
-                onItemSelected = { selectedYear = it },
-                labelProvider = { it.toString() },
-                modifier = Modifier
-                    .weight(0.95f)
-                    .testTag("auth_wheel_year"),
-                selectedTextColor = NavyDark
-            )
+                DateWheelColumn(
+                    items = months,
+                    selectedItem = selectedMonth,
+                    onItemSelected = { selectedMonth = it },
+                    labelProvider = { m -> shortMonthNames[m - 1] },
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .testTag("auth_wheel_month"),
+                    selectedTextColor = Color(0xFF0F172A)
+                )
+
+                DateWheelColumn(
+                    items = years,
+                    selectedItem = selectedYear,
+                    onItemSelected = { selectedYear = it },
+                    labelProvider = { it.toString() },
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .testTag("auth_wheel_year"),
+                    selectedTextColor = Color(0xFF0F172A)
+                )
+            }
         }
-
-        // Top & bottom subtle fade overlays to match the fading scroll edge in Screenshot 1
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(surfaceBg, surfaceBg.copy(alpha = 0.65f), Color.Transparent)
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, surfaceBg.copy(alpha = 0.65f), surfaceBg)
-                    )
-                )
-        )
     }
 }

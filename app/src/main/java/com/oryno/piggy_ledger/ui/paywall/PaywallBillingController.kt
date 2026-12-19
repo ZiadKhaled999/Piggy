@@ -181,6 +181,7 @@ class PaywallBillingController(
                                 PiggyAnalytics.updatePersonProperties(mapOf("is_pro" to true))
                                 PiggyAnalytics.registerSuperProperties(mapOf("is_pro" to true))
                                 viewModel.setPremiumStatus(true)
+                                viewModel.triggerSubscriptionCelebration()
                                 ToastUtil.show(
                                     context,
                                     context.getString(R.string.billing_welcome_pro),

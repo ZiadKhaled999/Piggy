@@ -166,10 +166,7 @@ fun PiggyLedgerApp(
                 }
                 cleaned in setOf("paywall", "pro", "upgrade") -> {
                     navController.popBackStack(Screen.MainContainer, inclusive = false)
-                    viewModel.openPaywall(
-                        startFeatureId = PaywallFeatureIds.PIGGY_AI,
-                        reason = PaywallReason.EXPLORE
-                    )
+                    navController.navigate(Screen.Settings(SettingsMode.PRO.name)) { launchSingleTop = true }
                 }
                 else -> {
                     navController.navigate(Screen.Notifications) { launchSingleTop = true }
@@ -215,7 +212,7 @@ fun PiggyLedgerApp(
     }
 
     val activePaywallTrigger by viewModel.paywallTrigger.collectAsState()
-    var showAppSubscriptionCelebration by remember { mutableStateOf(false) }
+    val showAppSubscriptionCelebration by viewModel.showSubscriptionCelebration.collectAsState()
 
     PiggyLedgerTheme {
         Surface(
@@ -607,14 +604,14 @@ fun PiggyLedgerApp(
                     onDismiss = { viewModel.dismissPaywall() },
                     onNewSubscriptionUnlocked = {
                         viewModel.dismissPaywall()
-                        showAppSubscriptionCelebration = true
+                        viewModel.triggerSubscriptionCelebration()
                     }
                 )
             }
 
             if (showAppSubscriptionCelebration) {
                 SubscriptionCelebrationOverlay(
-                    onFinished = { showAppSubscriptionCelebration = false }
+                    onFinished = { viewModel.consumeSubscriptionCelebration() }
                 )
             }
             }
@@ -919,14 +916,7 @@ fun MainContainer(
                             onNavigateToAccounts = { bottomNavController.navigate(Screen.Accounts) },
                             onNavigateToAnalytics = { bottomNavController.navigate(Screen.Analytics) },
                             onNavigateToSettingsPro = {
-                                if (viewModel.isPremium.value) {
-                                    appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
-                                } else {
-                                    viewModel.openPaywall(
-                                        startFeatureId = PaywallFeatureIds.PIGGY_AI,
-                                        reason = PaywallReason.EXPLORE
-                                    )
-                                }
+                                appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
                             },
                             onNavigateToStreak = { appNavController.navigate(Screen.StreakAchievements) },
                             onNotificationsClick = { appNavController.navigate(Screen.Notifications) },

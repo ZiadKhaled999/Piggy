@@ -45,7 +45,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 private object VaultTheme {
-    val bg = Color(0xFF0E1113)
+    val bg = Color.White
     val stroke = Color(0xFF0E1113)
     val pinkMain = Color(0xFFFF5CA8)
     val pinkLight = Color(0xFFFF8CC2)

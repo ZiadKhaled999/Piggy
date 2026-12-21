@@ -35,7 +35,7 @@ object TransactionIngestor {
     ) = withContext(Dispatchers.IO) {
         ingestMutex.withLock {
             if (isPromotional(rawBody, senderLabel)) {
-                Log.d("TransactionIngestor", "Ignoring promotional content from $senderLabel")
+                Log.d("TransactionIngestor", "Ignoring promotional content")
                 return@withContext
             }
 
@@ -47,8 +47,8 @@ object TransactionIngestor {
 
             Log.d(
                 "TransactionIngestor",
-                "Ingesting $source — Sender: $senderLabel ($notificationPackage), Merchant: $merchant, " +
-                    "Amount: $amount, Income: $isIncome, Action: $actionType"
+                "Ingesting $source — pkg=$notificationPackage, parsed=${amount != 0.0}, " +
+                    "income=$isIncome, action=$actionType"
             )
 
             val dao = PiggyLedgerDatabase.getInstance(context).piggyLedgerDao()
@@ -56,7 +56,7 @@ object TransactionIngestor {
             if (amount == 0.0) {
                 // For app notifications, ignore non-transactional alerts (e.g. login/statement/update notices)
                 if (source == SOURCE_NOTIFICATION && !hasTransactionIntent(rawBody)) {
-                    Log.d("TransactionIngestor", "Ignoring non-transactional notification from $senderLabel")
+                    Log.d("TransactionIngestor", "Ignoring non-transactional notification")
                     return@withContext
                 }
                 val activeUserId = resolveActiveUserId()
@@ -205,7 +205,7 @@ object TransactionIngestor {
                 com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
                 SyncWorker.scheduleOneTime(context)
             } else {
-                Log.d("TransactionIngestor", "No account match for $senderLabel → pending")
+                Log.d("TransactionIngestor", "No account match → pending")
                 dao.insertPendingTransaction(
                     PendingTransaction(
                         userId = activeUserId,
@@ -225,6 +225,7 @@ object TransactionIngestor {
     }
 
     internal fun hasTransactionIntent(body: String): Boolean {
+        if (BankNotificationListenerService.isOneTimeCode(body)) return false
         val lower = SmsParser.convertArabicDigitsAndSymbols(body).lowercase()
         val intentKeywords = listOf(
             "egp", "usd", "eur", "gbp", "sar", "aed", "kwd", "qar", "ngn", "inr",

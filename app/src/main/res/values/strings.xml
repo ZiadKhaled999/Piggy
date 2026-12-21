@@ -100,6 +100,9 @@
     <string name="choose_another_file">Choose Another File</string>
     <string name="import_success_msg">Backup data successfully merged into your ledger!</string>
     <string name="import_failed_msg">Failed to parse backup file: %1$s</string>
+    <string name="sync_rejected_title">%1$d item(s) could not sync</string>
+    <string name="sync_rejected_subtitle">Edit or delete these local items so they can retry syncing.</string>
+    <string name="backup_legacy_lossy_warning">Legacy Excel import: %1$d ambiguous/unmatched items skipped; formatted timestamps may lack sub-second precision.</string>
     <string name="start_first_goal">Start your first goal today!</string>
     <string name="open_savings">Open Savings</string>
     <string name="target">Target:</string>
@@ -816,6 +819,7 @@
     <string name="sub_cycle_per_month">/ per month</string>
     <string name="sub_cycle_per_year">/ per year</string>
     <string name="sub_cycle_per_week">/ per week</string>
+    <string name="sub_cycle_per_quarter">/ per quarter</string>
     <string name="sub_plan_format">%1$s plan • %2$s</string>
     <string name="sub_remind_lead_title">Notify Me Before Renewal</string>
     <string name="sub_remind_1_day">1 day before</string>
@@ -829,6 +833,7 @@
     <string name="sub_monthly_renewal">Monthly renewal</string>
     <string name="sub_yearly_renewal">Yearly renewal</string>
     <string name="sub_weekly_renewal">Weekly renewal</string>
+    <string name="sub_quarterly_renewal">Quarterly renewal</string>
     <string name="cat_business">Business</string>
     <string name="allow_notif_hint">Please enable notifications to receive renewal alerts</string>
     <string name="sub_reminders_section">Reminders</string>
@@ -1795,8 +1800,14 @@
     <string name="sub_none">None</string>
     <string name="sub_trial_free">Free</string>
     <string name="sub_period_1_week">1 Week</string>
+    <string name="sub_period_2_weeks">2 Weeks</string>
     <string name="sub_period_1_month">1 Month</string>
     <string name="sub_period_3_months">3 Months</string>
+    <string name="sub_trial_custom_days_label">Custom duration (days)</string>
+    <string name="sub_trial_custom_days_hint">e.g. 14</string>
+    <string name="sub_trial_days_format">%1$d days</string>
+    <string name="sub_apply">Apply</string>
+    <string name="sub_invalid_trial_days">Enter 1–3650 days</string>
     <string name="sub_start_date">Start Date</string>
     <string name="sub_end_date">End Date</string>
     <string name="sub_has_trial">Has Trial</string>
@@ -2387,4 +2398,8 @@
     <string name="auth_signup_phone_subtitle">Add your number to keep your profile synced and easy to recover.</string>
     <string name="auth_signup_age_title">Enter your age</string>
     <string name="auth_signup_age_subtitle">We\'ll use this to personalize your experience.</string>
+    <string name="biometric_not_enrolled_error">No screen lock or biometric is set up on this device. Set one up in Settings to unlock safely, or turn off App Lock.</string>
+    <string name="biometric_unavailable_error">Biometric authentication is currently unavailable. Please try again or manage your lock settings.</string>
+    <string name="biometric_open_security_settings">Set Up Screen Lock</string>
+    <string name="biometric_disable_lock_recovery">Disable App Lock</string>
 </resources>

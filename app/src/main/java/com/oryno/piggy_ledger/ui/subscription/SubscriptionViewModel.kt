@@ -135,6 +135,7 @@ class SubscriptionViewModel(
             val converted = CurrencyConverter.convert(sub.amount, sub.currency, appCurrency)
             when (sub.billingCycle.uppercase()) {
                 "YEARLY" -> converted / 12.0
+                "QUARTERLY" -> converted / 3.0
                 "WEEKLY" -> converted * 4.33
                 else -> converted
             }
@@ -205,7 +206,9 @@ class SubscriptionViewModel(
             _flags.update { it.copy(isSubmitting = true) }
             val logoUrl = if (domain.isNotBlank()) buildLogoDevUrl(domain) else null
 
-            val baseTime = startDateMs ?: System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            val baseTime = startDateMs ?: now
+            val isFutureStart = startDateMs != null && DeadlineAndReminderUtils.calendarDaysBetween(now, baseTime) > 0
             val trialEnd = if (hasFreeTrial && trialDays > 0) {
                 baseTime + (trialDays.toLong() * 24L * 60L * 60L * 1000L)
             } else {
@@ -214,6 +217,7 @@ class SubscriptionViewModel(
             val nextRenewal = when {
                 hasFreeTrial && trialDays > 0 -> trialEnd
                 endDateMs != null -> endDateMs
+                isFutureStart -> baseTime
                 else -> calculateNextCycleTimestamp(baseTime, billingCycle)
             }
 
@@ -296,12 +300,15 @@ class SubscriptionViewModel(
                 0L
             }
 
+            val now = System.currentTimeMillis()
+            val isFutureStart = startDateMs != null && DeadlineAndReminderUtils.calendarDaysBetween(now, baseTime) > 0
             val shouldApplyTrialRenewal = effectiveHasTrial &&
                 effectiveTrialDays > 0 &&
                 (!existing.hasFreeTrial || startDateMs != null || (trialDays != null && trialDays != existing.trialDays))
             val nextRenewal = when {
                 endDateMs != null -> endDateMs
                 shouldApplyTrialRenewal -> effectiveTrialEndsAt
+                startDateMs != null && isFutureStart -> baseTime
                 startDateMs != null -> calculateNextCycleTimestamp(baseTime, billingCycle)
                 else -> existing.nextRenewalDate
             }
@@ -389,61 +396,74 @@ class SubscriptionViewModel(
         overrideAccountId: String? = null,
         context: Context? = null
     ) {
+        if (_flags.value.isSubmitting) return
+
         val targetAccountId = if (!overrideAccountId.isNullOrBlank()) overrideAccountId else subscription.accountId
         if (targetAccountId.isBlank()) {
             _flags.update { it.copy(errorMessage = "Please link a wallet to pay this subscription") }
             return
         }
 
+        _flags.update { it.copy(isSubmitting = true, errorMessage = null, paymentSuccessMessage = null) }
+
         viewModelScope.launch {
-            _flags.update { it.copy(isSubmitting = true) }
-            val account = dao.getAccountByIdSync(targetAccountId)
-            if (account == null) {
-                _flags.update { it.copy(errorMessage = "Selected wallet not found", isSubmitting = false) }
-                return@launch
-            }
-
-            val now = System.currentTimeMillis()
-            val expenseInSubCurrency = subscription.amount
-            val expenseInAccountCurrency = CurrencyConverter.convert(
-                amount = expenseInSubCurrency,
-                fromCurrency = subscription.currency,
-                toCurrency = account.currency
-            )
-
-            // 1. Advance subscription renewal date and execute atomic debit + transaction
-            val cycleBase = if (subscription.nextRenewalDate > now) subscription.nextRenewalDate else now
-            val nextRenewal = calculateNextCycleTimestamp(cycleBase, subscription.billingCycle)
-            val paid = dao.executeSubscriptionPayment(
-                subscriptionId = subscription.id,
-                targetAccountId = targetAccountId,
-                cycleRenewalTs = subscription.nextRenewalDate,
-                amountInAccountCurrency = expenseInAccountCurrency,
-                amountInSubCurrency = expenseInSubCurrency,
-                nextRenewalDate = nextRenewal,
-                now = now
-            )
-
-            val updatedSub = dao.getSubscriptionByIdSync(subscription.id) ?: subscription.copy(
-                accountId = targetAccountId,
-                nextRenewalDate = nextRenewal,
-                hasFreeTrial = false,
-                updatedAt = now
-            )
-
-            // 2. Reschedule notification for next renewal cycle and update widgets + sync
-            val ctx = context ?: appContext
-            ctx?.let { activeCtx ->
-                SubscriptionNotificationScheduler.cancel(activeCtx, updatedSub.id)
-                if (updatedSub.reminderEnabled && updatedSub.isActive && updatedSub.status.equals("ACTIVE", ignoreCase = true)) {
-                    SubscriptionNotificationScheduler.schedule(activeCtx, updatedSub)
+            try {
+                val account = dao.getAccountByIdSync(targetAccountId)
+                if (account == null) {
+                    _flags.update { it.copy(errorMessage = "Selected wallet not found", isSubmitting = false) }
+                    return@launch
                 }
-                SummaryWidgetProvider.triggerUpdate(activeCtx)
-                HeatmapWidgetProvider.triggerUpdate(activeCtx)
-                com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(activeCtx)
-                SyncWorker.scheduleOneTime(activeCtx)
-            }
-            if (paid) {
+
+                val now = System.currentTimeMillis()
+                val expenseInSubCurrency = subscription.amount
+                val expenseInAccountCurrency = CurrencyConverter.convert(
+                    amount = expenseInSubCurrency,
+                    fromCurrency = subscription.currency,
+                    toCurrency = account.currency
+                )
+
+                // 1. Advance subscription renewal date and execute atomic debit + transaction
+                val cycleBase = if (subscription.nextRenewalDate > now) subscription.nextRenewalDate else now
+                val nextRenewal = calculateNextCycleTimestamp(cycleBase, subscription.billingCycle)
+                val paid = dao.executeSubscriptionPayment(
+                    subscriptionId = subscription.id,
+                    targetAccountId = targetAccountId,
+                    cycleRenewalTs = subscription.nextRenewalDate,
+                    amountInAccountCurrency = expenseInAccountCurrency,
+                    amountInSubCurrency = expenseInSubCurrency,
+                    nextRenewalDate = nextRenewal,
+                    now = now
+                )
+
+                if (!paid) {
+                    _flags.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = "Payment could not be recorded for this cycle"
+                        )
+                    }
+                    return@launch
+                }
+
+                val updatedSub = dao.getSubscriptionByIdSync(subscription.id) ?: subscription.copy(
+                    accountId = targetAccountId,
+                    nextRenewalDate = nextRenewal,
+                    hasFreeTrial = false,
+                    updatedAt = now
+                )
+
+                // 2. Reschedule notification for next renewal cycle and update widgets + sync
+                val ctx = context ?: appContext
+                ctx?.let { activeCtx ->
+                    SubscriptionNotificationScheduler.cancel(activeCtx, updatedSub.id)
+                    if (updatedSub.reminderEnabled && updatedSub.isActive && updatedSub.status.equals("ACTIVE", ignoreCase = true)) {
+                        SubscriptionNotificationScheduler.schedule(activeCtx, updatedSub)
+                    }
+                    SummaryWidgetProvider.triggerUpdate(activeCtx)
+                    HeatmapWidgetProvider.triggerUpdate(activeCtx)
+                    com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(activeCtx)
+                    SyncWorker.scheduleOneTime(activeCtx)
+                }
                 PostHog.capture(
                     event = "subscription_paid",
                     properties = mapOf(
@@ -453,13 +473,20 @@ class SubscriptionViewModel(
                         "account_name" to account.name
                     )
                 )
-            }
 
-            _flags.update {
-                it.copy(
-                    isSubmitting = false,
-                    paymentSuccessMessage = "${subscription.name}: ${com.oryno.piggy_ledger.ui.formatSubAmount(expenseInSubCurrency)} ${subscription.currency}"
-                )
+                _flags.update {
+                    it.copy(
+                        isSubmitting = false,
+                        paymentSuccessMessage = "${subscription.name}: ${com.oryno.piggy_ledger.ui.formatSubAmount(expenseInSubCurrency)} ${subscription.currency}"
+                    )
+                }
+            } catch (e: Exception) {
+                _flags.update {
+                    it.copy(
+                        isSubmitting = false,
+                        errorMessage = e.message ?: "Payment failed"
+                    )
+                }
             }
         }
     }
@@ -580,12 +607,6 @@ class SubscriptionViewModel(
     }
 
     private fun calculateNextCycleTimestamp(baseTime: Long, billingCycle: String): Long {
-        val cal = Calendar.getInstance().apply { timeInMillis = baseTime }
-        when (billingCycle.uppercase()) {
-            "YEARLY" -> cal.add(Calendar.YEAR, 1)
-            "WEEKLY" -> cal.add(Calendar.DAY_OF_YEAR, 7)
-            else -> cal.add(Calendar.MONTH, 1)
-        }
-        return cal.timeInMillis
+        return SubscriptionAutoDebitHelper.calculateNextCycleTimestamp(baseTime, billingCycle)
     }
 }

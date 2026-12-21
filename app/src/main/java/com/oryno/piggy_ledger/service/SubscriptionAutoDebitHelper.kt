@@ -16,14 +16,71 @@ object SubscriptionAutoDebitHelper {
     private val debitMutex = Mutex()
     private const val MAX_CATCHUP_CYCLES = 24
 
-    fun calculateNextCycleTimestamp(baseTime: Long, billingCycle: String): Long {
+    fun calculateNextCycleTimestamp(baseTime: Long, billingCycle: String, steps: Int = 1): Long {
         val cal = Calendar.getInstance().apply { timeInMillis = baseTime }
         when (billingCycle.uppercase()) {
-            "YEARLY" -> cal.add(Calendar.YEAR, 1)
-            "WEEKLY" -> cal.add(Calendar.DAY_OF_YEAR, 7)
-            else -> cal.add(Calendar.MONTH, 1)
+            "YEARLY" -> cal.add(Calendar.YEAR, steps)
+            "QUARTERLY" -> cal.add(Calendar.MONTH, 3 * steps)
+            "WEEKLY" -> cal.add(Calendar.DAY_OF_YEAR, 7 * steps)
+            else -> cal.add(Calendar.MONTH, steps)
         }
         return cal.timeInMillis
+    }
+
+    /**
+     * Maps each active subscription to the day(s) of [year]/[month] on which it occurs,
+     * respecting year, month, and billingCycle rather than only matching DAY_OF_MONTH.
+     */
+    fun getSubscriptionsForCalendarMonth(
+        subscriptions: List<com.oryno.piggy_ledger.data.SubscriptionEntity>,
+        year: Int,
+        month: Int
+    ): Map<Int, List<com.oryno.piggy_ledger.data.SubscriptionEntity>> {
+        val monthStart = Calendar.getInstance().apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val monthEnd = Calendar.getInstance().apply {
+            timeInMillis = monthStart
+            set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+
+        val result = mutableMapOf<Int, MutableList<com.oryno.piggy_ledger.data.SubscriptionEntity>>()
+        val maxProjectionSteps = 520
+
+        subscriptions.forEach { sub ->
+            if (sub.is_deleted || !sub.isActive) return@forEach
+            val anchor = sub.nextRenewalDate
+            if (anchor > monthEnd) return@forEach
+
+            var step = 0
+            while (step <= maxProjectionSteps) {
+                val occMs = calculateNextCycleTimestamp(anchor, sub.billingCycle, steps = step)
+                if (occMs > monthEnd) break
+                if (occMs >= monthStart) {
+                    val occCal = Calendar.getInstance().apply { timeInMillis = occMs }
+                    if (occCal.get(Calendar.YEAR) == year && occCal.get(Calendar.MONTH) == month) {
+                        val day = occCal.get(Calendar.DAY_OF_MONTH)
+                        val list = result.getOrPut(day) { mutableListOf() }
+                        if (list.none { it.id == sub.id }) {
+                            list.add(sub)
+                        }
+                    }
+                }
+                step++
+            }
+        }
+        return result
     }
 
     suspend fun processDueAutoDebits(context: Context, dao: PiggyLedgerDao): Int = debitMutex.withLock {

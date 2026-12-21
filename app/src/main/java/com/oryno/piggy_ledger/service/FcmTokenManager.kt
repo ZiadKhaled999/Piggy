@@ -138,7 +138,7 @@ object FcmTokenManager {
                     .distinctUntilChanged()
                     .collect { (userId, sessionId) ->
                         if (userId.isNotEmpty() && sessionId.isNotEmpty()) {
-                            Log.i(TAG, "Clerk session ready ($userId); syncing FCM token & inbox")
+                            Log.i(TAG, "Clerk session ready; syncing FCM token & inbox")
                             var registered = syncTokenWithBackendIfSignedIn(
                                 context = appContext,
                                 force = !hasRegisteredInCurrentProcess
@@ -416,11 +416,12 @@ object FcmTokenManager {
                     lastError = null,
                     lastRegisteredAtMillis = now
                 )
-                Log.i(TAG, "Registered FCM token with backend (user=$userId, email=$email, tier=$tier, lang=$language, country=$countryCode)")
+                Log.i(TAG, "Registered FCM token with backend (tier=$tier, lang=$language, country=$countryCode)")
                 true
             } else {
                 val errMsg = when (result) {
                     is ApiSyncResult.HttpError -> result.message
+                    is ApiSyncResult.ParseError -> result.message
                     is ApiSyncResult.NetworkError -> result.message
                     is ApiSyncResult.Success -> "Backend returned ok=false"
                 }
@@ -463,7 +464,8 @@ object FcmTokenManager {
             if (ok) {
                 Log.d(TAG, "Unregistered FCM token before sign-out")
             } else {
-                Log.w(TAG, "Failed to unregister FCM token before sign-out: $result")
+                val errType = result::class.simpleName ?: "Unknown"
+                Log.w(TAG, "Failed to unregister FCM token before sign-out ($errType)")
             }
             ok
         }

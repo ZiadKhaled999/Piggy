@@ -86,49 +86,14 @@ class SyncWorker(
         return null
     }
 
-    private fun handleSyncFailure(outcome: SyncExecutionResult): Result {
-        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
-            Log.w(TAG, "sync failed $MAX_RETRY_ATTEMPTS times, capping retries and flagging full resync")
-            prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
-            return Result.failure()
-        }
+    internal fun handleSyncFailure(outcome: SyncExecutionResult): Result =
+        resolveOutcomeFailure(prefs, outcome, runAttemptCount)
 
-        return if (outcome.isTransientFailure) {
-            Log.w(TAG, "Transient failure (${outcome.status}, attempt $runAttemptCount), retrying with backoff")
-            Result.retry()
-        } else {
-            Log.w(TAG, "Non-transient failure (${outcome.status}, attempt $runAttemptCount), failing fast")
-            if (outcome.status == SyncRunStatus.PERMANENT_ERROR) {
-                prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
-            }
-            Result.failure()
-        }
-    }
+    internal fun handleExceptionFailure(e: Exception): Result =
+        resolveExceptionFailure(prefs, e, runAttemptCount)
 
-    private fun handleExceptionFailure(e: Exception): Result {
-        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
-            prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
-            return Result.failure()
-        }
-        return if (isTransientException(e)) Result.retry() else {
-            prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
-            Result.failure()
-        }
-    }
-
-    private fun isTransientException(e: Exception): Boolean {
-        val message = e.message?.lowercase() ?: ""
-        return e is java.io.IOException
-            || e is java.net.SocketTimeoutException
-            || e is java.net.UnknownHostException
-            || message.contains("500")
-            || message.contains("502")
-            || message.contains("503")
-            || message.contains("504")
-            || message.contains("404")
-            || message.contains("timeout")
-            || message.contains("connection")
-    }
+    private fun isTransientException(e: Exception): Boolean =
+        Companion.isTransientException(e)
 
     companion object {
         private const val TAG = "SyncWorker"
@@ -137,6 +102,74 @@ class SyncWorker(
         private const val MAX_RETRY_ATTEMPTS = 8
         const val UNIQUE_ONE_TIME = "piggy-sync"
         const val UNIQUE_PERIODIC = "SyncPeriodic"
+
+        internal fun isParseException(t: Throwable): Boolean {
+            return generateSequence(t) { it.cause }.any { cause ->
+                cause is kotlinx.serialization.SerializationException ||
+                    cause is io.ktor.serialization.ContentConvertException
+            }
+        }
+
+        internal fun isTransientException(e: Exception): Boolean {
+            val message = e.message?.lowercase() ?: ""
+            return e is java.io.IOException
+                || e is java.net.SocketTimeoutException
+                || e is java.net.UnknownHostException
+                || message.contains("500")
+                || message.contains("502")
+                || message.contains("503")
+                || message.contains("504")
+                || message.contains("404")
+                || message.contains("timeout")
+                || message.contains("connection")
+        }
+
+        internal fun resolveOutcomeFailure(
+            prefs: SharedPreferences,
+            outcome: SyncExecutionResult,
+            attemptCount: Int
+        ): Result {
+            if (outcome.status == SyncRunStatus.PARSE_ERROR) {
+                Log.e(TAG, "Parse error during sync (${outcome.errorMessage}); failing without resync or retry")
+                return Result.failure()
+            }
+
+            if (attemptCount >= MAX_RETRY_ATTEMPTS) {
+                Log.w(TAG, "sync failed $MAX_RETRY_ATTEMPTS times, capping retries and flagging full resync")
+                prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
+                return Result.failure()
+            }
+
+            return if (outcome.isTransientFailure) {
+                Log.w(TAG, "Transient failure (${outcome.status}, attempt $attemptCount), retrying with backoff")
+                Result.retry()
+            } else {
+                Log.w(TAG, "Non-transient failure (${outcome.status}, attempt $attemptCount), failing fast")
+                if (outcome.status == SyncRunStatus.PERMANENT_ERROR) {
+                    prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
+                }
+                Result.failure()
+            }
+        }
+
+        internal fun resolveExceptionFailure(
+            prefs: SharedPreferences,
+            e: Exception,
+            attemptCount: Int
+        ): Result {
+            if (isParseException(e)) {
+                Log.e(TAG, "Parse exception during sync; failing without resync or retry", e)
+                return Result.failure()
+            }
+            if (attemptCount >= MAX_RETRY_ATTEMPTS) {
+                prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
+                return Result.failure()
+            }
+            return if (isTransientException(e)) Result.retry() else {
+                prefs.edit().putBoolean(KEY_NEEDS_FULL_RESYNC, true).apply()
+                Result.failure()
+            }
+        }
 
         private val immediateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var pendingCoalescedJob: Job? = null

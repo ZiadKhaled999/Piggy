@@ -676,8 +676,16 @@
     <string name="sub_remind_1_week">قبلها بأسبوع</string>
     <string name="sub_trial_free">مجاني</string>
     <string name="sub_period_1_week">أسبوع واحد</string>
+    <string name="sub_period_2_weeks">أسبوعين</string>
     <string name="sub_period_1_month">شهر واحد</string>
     <string name="sub_period_3_months">3 شهور</string>
+    <string name="sub_trial_custom_days_label">المدة المخصصة (بالأيام)</string>
+    <string name="sub_trial_custom_days_hint">مثال: 14</string>
+    <string name="sub_trial_days_format">%1$d يوم</string>
+    <string name="sub_apply">تطبيق</string>
+    <string name="sub_invalid_trial_days">اكتب من 1 لـ 3650 يوم</string>
+    <string name="sub_cycle_per_quarter">/ كل 3 شهور</string>
+    <string name="sub_quarterly_renewal">تجديد كل 3 شهور</string>
     <string name="egp_per_mo">/ شهر</string>
     <string name="search_subscriptions_hint">دور على اشتراكاتك...</string>
     <string name="search_results">نتايج البحث</string>
@@ -1257,4 +1265,8 @@
     <string name="photo_editor_load_error">معرفناش نحمل الصورة</string>
     <string name="photo_editor_save">حفظ</string>
     <string name="photo_editor_cancel">إلغاء</string>
+    <string name="biometric_not_enrolled_error">مفيش قفل شاشة أو بصمة شغالة على الجهاز ده. ظبط قفل من الإعدادات عشان تفتح بأمان، أو اقفل قفل التطبيق.</string>
+    <string name="biometric_unavailable_error">البصمة مش متاحة دلوقتي. جرب تاني أو راجع إعدادات القفل.</string>
+    <string name="biometric_open_security_settings">إعداد قفل الشاشة</string>
+    <string name="biometric_disable_lock_recovery">إيقاف قفل التطبيق</string>
 </resources>

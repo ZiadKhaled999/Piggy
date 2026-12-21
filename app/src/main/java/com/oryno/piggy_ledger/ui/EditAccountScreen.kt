@@ -311,11 +311,14 @@ fun EditAccountScreen(
                                 } else {
                                     startingBalance.toDoubleOrNull() ?: 0.0
                                 }
-                                val currentBalanceVal = if (type == AccountType.CARD) {
-                                    (available ?: 0.0) - (limit ?: 0.0)
-                                } else {
-                                    currentBalance.toDoubleOrNull() ?: initialBalance
-                                }
+                                val currentBalanceVal = computeEditedAccountBalance(
+                                    original = account,
+                                    newType = type,
+                                    newLimit = limit,
+                                    newAvailable = available,
+                                    parsedCurrentBalance = currentBalance.toDoubleOrNull(),
+                                    fallbackInitialBalance = initialBalance
+                                )
 
                                 viewModel.updateAccount(
                                     account.copy(
@@ -1108,5 +1111,26 @@ fun EditAccountScreen(
             },
             onDismiss = { showAppPickerSheet = false }
         )
+    }
+}
+
+internal fun computeEditedAccountBalance(
+    original: com.oryno.piggy_ledger.data.Account,
+    newType: AccountType,
+    newLimit: Double?,
+    newAvailable: Double?,
+    parsedCurrentBalance: Double?,
+    fallbackInitialBalance: Double
+): Double {
+    if (newType != AccountType.CARD) {
+        return parsedCurrentBalance ?: fallbackInitialBalance
+    }
+    val typeChangedToCard = original.type != AccountType.CARD
+    val limitChanged = original.credit_limit != newLimit
+    val availableChanged = original.available_credit != newAvailable
+    return if (typeChangedToCard || limitChanged || availableChanged) {
+        (newAvailable ?: 0.0) - (newLimit ?: 0.0)
+    } else {
+        original.current_balance
     }
 }

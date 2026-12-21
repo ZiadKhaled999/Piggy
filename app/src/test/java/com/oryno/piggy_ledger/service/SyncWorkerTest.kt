@@ -65,4 +65,33 @@ class SyncWorkerTest {
     fun schedulePeriodicUsesUniqueNameConstant() {
         assertEquals("SyncPeriodic", SyncWorker.UNIQUE_PERIODIC)
     }
+
+    @Test
+    fun parseErrorOutcome_failsWithoutRetryOrFullResync_evenAtMaxAttempts() {
+        val prefs = context.getSharedPreferences("sync_state", Context.MODE_PRIVATE)
+        val outcome = SyncExecutionResult(
+            ok = false,
+            status = com.oryno.piggy_ledger.data.SyncRunStatus.PARSE_ERROR,
+            isTransientFailure = false,
+            errorMessage = "Malformed JSON"
+        )
+
+        val resultFirst = SyncWorker.resolveOutcomeFailure(prefs, outcome, attemptCount = 0)
+        assertEquals(androidx.work.ListenableWorker.Result.failure(), resultFirst)
+        assertFalse(SyncWorker.needsFullResync(context))
+
+        val resultAtCap = SyncWorker.resolveOutcomeFailure(prefs, outcome, attemptCount = 10)
+        assertEquals(androidx.work.ListenableWorker.Result.failure(), resultAtCap)
+        assertFalse(SyncWorker.needsFullResync(context))
+    }
+
+    @Test
+    fun parseException_failsWithoutRetryOrFullResync() {
+        val prefs = context.getSharedPreferences("sync_state", Context.MODE_PRIVATE)
+        val wrapped = IllegalStateException(kotlinx.serialization.SerializationException("bad json"))
+
+        val result = SyncWorker.resolveExceptionFailure(prefs, wrapped, attemptCount = 10)
+        assertEquals(androidx.work.ListenableWorker.Result.failure(), result)
+        assertFalse(SyncWorker.needsFullResync(context))
+    }
 }

@@ -383,6 +383,10 @@ object NotificationRemoteManager {
                     Log.w(TAG, "History fetch HTTP error: ${result.code} ${result.message}")
                     false
                 }
+                is ApiSyncResult.ParseError -> {
+                    Log.w(TAG, "History fetch parse error: ${result.message}")
+                    false
+                }
                 is ApiSyncResult.NetworkError -> {
                     Log.w(TAG, "History fetch network error: ${result.message}")
                     false

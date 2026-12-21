@@ -287,6 +287,7 @@ fun SettingsScreen(
         
         when (settingsMode) {
             SettingsMode.MAIN -> {
+                val syncRejections by viewModel.syncRejections.collectAsStateWithLifecycle()
                 android.util.Log.d("SettingsScreen", "Showing SettingsMainContent")
                 Text(
                     stringResource(R.string.settings),
@@ -300,6 +301,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
                 
                 SettingsMainContent(
+                    syncRejections = syncRejections,
                     onModeChange = { targetMode ->
                         navigateTo(targetMode)
                     },
@@ -323,12 +325,49 @@ fun SettingsScreen(
 
 @Composable
 fun SettingsMainContent(
+    syncRejections: List<com.oryno.piggy_ledger.data.SyncRejectionEntity> = emptyList(),
     onModeChange: (SettingsMode) -> Unit,
     onNavigateToPendingTransactions: () -> Unit,
     onSignOutClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (syncRejections.isNotEmpty()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sync_rejections_banner"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+                border = BorderStroke(1.dp, Color(0xFFFCA5A5))
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = stringResource(R.string.sync_rejected_title, syncRejections.size),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = Color(0xFF991B1B)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.sync_rejected_subtitle),
+                        fontSize = 12.sp,
+                        color = Color(0xFF7F1D1D)
+                    )
+                    syncRejections.take(3).forEach { rej ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "• ${rej.tableName}: ${rej.reason}",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF991B1B),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
         SettingsItem(
             title = stringResource(R.string.pending_transactions),
             iconRes = R.drawable.img_pending_empty,
@@ -1111,9 +1150,11 @@ fun PiggyLedgerProView(
     LaunchedEffect(Unit) {
         try {
             if (com.revenuecat.purchases.Purchases.isConfigured) {
+                val sessionEpoch = com.oryno.piggy_ledger.data.UserPreferences.authSessionEpoch.get()
                 com.revenuecat.purchases.Purchases.sharedInstance.getCustomerInfo(
                     object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
                         override fun onReceived(info: com.revenuecat.purchases.CustomerInfo) {
+                            if (com.oryno.piggy_ledger.data.UserPreferences.isWriteBlockedForSession(sessionEpoch)) return
                             customerInfo = info
                             val active = info.entitlements.all.values.any { it.isActive } ||
                                 info.entitlements["Piggy Ledger Pro"]?.isActive == true ||

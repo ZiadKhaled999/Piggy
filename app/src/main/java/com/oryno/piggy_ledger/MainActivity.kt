@@ -119,6 +119,9 @@ class MainActivity : AppCompatActivity() {
 
   private var isAuthenticatedByBiometric by mutableStateOf(false)
   private var isBiometricCheckComplete by mutableStateOf(false)
+  private var biometricStatusMessage by mutableStateOf<String?>(null)
+  private var showBiometricRecovery by mutableStateOf(false)
+  private var canOpenSecuritySettings by mutableStateOf(false)
   private var initialDestination by mutableStateOf<Screen?>(null)
   private var activeShortcutAction by mutableStateOf<String?>(null)
   private var activeOpenNotificationId by mutableStateOf<String?>(null)
@@ -295,7 +298,28 @@ class MainActivity : AppCompatActivity() {
                 )
             } else {
                 BiometricLockScreen(
-                    onUnlockClick = { checkBiometricLock(userPreferences) }
+                    onUnlockClick = { checkBiometricLock(userPreferences) },
+                    statusMessage = biometricStatusMessage,
+                    showEnrollRecovery = canOpenSecuritySettings,
+                    onOpenSecuritySettings = {
+                        try {
+                            startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+                        } catch (e: Exception) {
+                            android.util.Log.e("MainActivity", "Failed to open security settings", e)
+                        }
+                    },
+                    onDisableAppLock = if (showBiometricRecovery) {
+                        {
+                            lifecycleScope.launch {
+                                userPreferences.saveBiometricLockEnabled(false)
+                                biometricStatusMessage = null
+                                showBiometricRecovery = false
+                                canOpenSecuritySettings = false
+                                isAuthenticatedByBiometric = true
+                                isBiometricCheckComplete = true
+                            }
+                        }
+                    } else null
                 )
             }
         }
@@ -328,13 +352,66 @@ class MainActivity : AppCompatActivity() {
     }
   }
 
+  private fun applyBiometricUnavailableState(statusCode: Int) {
+      val notEnrolled = statusCode == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+      canOpenSecuritySettings = notEnrolled
+      showBiometricRecovery = true
+      biometricStatusMessage = getString(
+          if (notEnrolled) R.string.biometric_not_enrolled_error
+          else R.string.biometric_unavailable_error
+      )
+      isAuthenticatedByBiometric = false
+      isBiometricCheckComplete = true
+      isPromptShowing = false
+  }
+
+  private fun clearBiometricRecoveryState() {
+      biometricStatusMessage = null
+      showBiometricRecovery = false
+      canOpenSecuritySettings = false
+  }
+
+  private fun launchBiometricPrompt(userPreferences: UserPreferences) {
+      isPromptShowing = true
+      clearBiometricRecoveryState()
+      PiggyAnalytics.trackBiometricEvent("prompt_shown")
+      com.oryno.piggy_ledger.ui.BiometricHelper.authenticateToUnhide(
+          context = this@MainActivity,
+          onSuccess = {
+              PiggyAnalytics.trackBiometricEvent("unlock_success")
+              clearBiometricRecoveryState()
+              isAuthenticatedByBiometric = true
+              isBiometricCheckComplete = true
+              lifecycleScope.launch {
+                  try {
+                      userPreferences.saveLastExitTime(System.currentTimeMillis())
+                      kotlinx.coroutines.delay(500)
+                  } catch (_: Exception) {}
+                  isPromptShowing = false
+              }
+          },
+          onError = { err ->
+              PiggyAnalytics.trackBiometricEvent("unlock_failed")
+              isAuthenticatedByBiometric = false
+              isBiometricCheckComplete = true
+              biometricStatusMessage = err.takeIf { it.isNotBlank() }
+              isPromptShowing = false
+          },
+          onNotEnrolled = {
+              applyBiometricUnavailableState(BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED)
+          }
+      )
+  }
+
   private fun checkBiometricLock(userPreferences: UserPreferences) {
-      if (isPromptShowing) return
+      if (isPromptShowing || isLockCheckInProgress) return
+      isLockCheckInProgress = true
       lifecycleScope.launch {
           try {
               val isAuth = userPreferences.isAuthenticated.first()
               val isEnabled = userPreferences.isBiometricLockEnabled.first()
               if (!isAuth || !isEnabled) {
+                  clearBiometricRecoveryState()
                   isAuthenticatedByBiometric = true
                   isBiometricCheckComplete = true
                   return@launch
@@ -343,40 +420,21 @@ class MainActivity : AppCompatActivity() {
               val biometricManager = BiometricManager.from(this@MainActivity)
               val canAuthenticate = biometricManager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
               if (canAuthenticate == BiometricManager.BIOMETRIC_SUCCESS) {
-                  isPromptShowing = true
-                  PiggyAnalytics.trackBiometricEvent("prompt_shown")
-                  com.oryno.piggy_ledger.ui.BiometricHelper.authenticateToUnhide(
-                      context = this@MainActivity,
-                      onSuccess = {
-                          PiggyAnalytics.trackBiometricEvent("unlock_success")
-                          isAuthenticatedByBiometric = true
-                          isBiometricCheckComplete = true
-                          lifecycleScope.launch {
-                              try {
-                                  userPreferences.saveLastExitTime(System.currentTimeMillis())
-                                  kotlinx.coroutines.delay(500)
-                              } catch (_: Exception) {}
-                              isPromptShowing = false
-                          }
-                      },
-                      onError = {
-                          PiggyAnalytics.trackBiometricEvent("unlock_failed")
-                          isAuthenticatedByBiometric = false
-                          isBiometricCheckComplete = true
-                          isPromptShowing = false
-                      }
-                  )
+                  launchBiometricPrompt(userPreferences)
               } else {
-                  // Hardware unavailable or nothing enrolled on emulator/device
                   PiggyAnalytics.trackBiometricEvent("hardware_unavailable", mapOf("status_code" to canAuthenticate))
-                  isAuthenticatedByBiometric = true
-                  isBiometricCheckComplete = true
+                  applyBiometricUnavailableState(canAuthenticate)
               }
           } catch (e: Exception) {
               android.util.Log.e("MainActivity", "checkBiometricLock failed", e)
-              isAuthenticatedByBiometric = true
+              showBiometricRecovery = true
+              canOpenSecuritySettings = false
+              biometricStatusMessage = getString(R.string.biometric_unavailable_error)
+              isAuthenticatedByBiometric = false
               isBiometricCheckComplete = true
               isPromptShowing = false
+          } finally {
+              isLockCheckInProgress = false
           }
       }
   }
@@ -620,41 +678,56 @@ override fun onResume() {
   }
 
   private var isPromptShowing = false
+  private var isLockCheckInProgress = false
 
   private fun checkLockStatus() {
-      if (isPromptShowing) return
+      if (isPromptShowing || isLockCheckInProgress) return
+      isLockCheckInProgress = true
       lifecycleScope.launch {
-          val isAuth = userPreferences.isAuthenticated.first()
-          val isEnabled = userPreferences.isBiometricLockEnabled.first()
+          try {
+              val isAuth = userPreferences.isAuthenticated.first()
+              val isEnabled = userPreferences.isBiometricLockEnabled.first()
 
-          if (!isAuth || !isEnabled) {
-              isAuthenticatedByBiometric = true
-              isBiometricCheckComplete = true
-              return@launch
-          }
+              if (!isAuth || !isEnabled) {
+                  clearBiometricRecoveryState()
+                  isAuthenticatedByBiometric = true
+                  isBiometricCheckComplete = true
+                  return@launch
+              }
 
-          val biometricManager = BiometricManager.from(this@MainActivity)
-          val canAuthenticate = biometricManager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
-          if (canAuthenticate != BiometricManager.BIOMETRIC_SUCCESS) {
-              // Hardware unavailable or no biometric credentials enrolled on emulator/device
-              isAuthenticatedByBiometric = true
-              isBiometricCheckComplete = true
-              return@launch
-          }
+              val biometricManager = BiometricManager.from(this@MainActivity)
+              val canAuthenticate = biometricManager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+              if (canAuthenticate != BiometricManager.BIOMETRIC_SUCCESS) {
+                  PiggyAnalytics.trackBiometricEvent("hardware_unavailable", mapOf("status_code" to canAuthenticate))
+                  applyBiometricUnavailableState(canAuthenticate)
+                  return@launch
+              }
 
-          val lastExit = userPreferences.lastExitTime.first()
-          val timeoutSeconds = userPreferences.lockTimeoutSeconds.first()
+              val lastExit = userPreferences.lastExitTime.first()
+              val timeoutSeconds = userPreferences.lockTimeoutSeconds.first()
 
-          val currentTime = System.currentTimeMillis()
-          val elapsedSeconds = (currentTime - lastExit) / 1000
+              val currentTime = System.currentTimeMillis()
+              val elapsedSeconds = (currentTime - lastExit) / 1000
 
-          if (lastExit == 0L || elapsedSeconds >= timeoutSeconds) {
+              if (lastExit == 0L || elapsedSeconds >= timeoutSeconds) {
+                  isAuthenticatedByBiometric = false
+                  isBiometricCheckComplete = true
+                  launchBiometricPrompt(userPreferences)
+              } else {
+                  clearBiometricRecoveryState()
+                  isAuthenticatedByBiometric = true
+                  isBiometricCheckComplete = true
+              }
+          } catch (e: Exception) {
+              android.util.Log.e("MainActivity", "checkLockStatus failed", e)
+              showBiometricRecovery = true
+              canOpenSecuritySettings = false
+              biometricStatusMessage = getString(R.string.biometric_unavailable_error)
               isAuthenticatedByBiometric = false
               isBiometricCheckComplete = true
-              checkBiometricLock(userPreferences)
-          } else {
-              isAuthenticatedByBiometric = true
-              isBiometricCheckComplete = true
+              isPromptShowing = false
+          } finally {
+              isLockCheckInProgress = false
           }
       }
   }

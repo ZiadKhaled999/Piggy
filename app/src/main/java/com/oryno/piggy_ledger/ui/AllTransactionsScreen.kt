@@ -462,7 +462,7 @@ fun AllTransactionsScreen(
             ) {
                 if (totalSpent > 0 || totalIncome == 0.0) {
                     Text(
-                        text = if (isPrivacyMode) "••••" else "-${getCurrencySymbol(appCurrency)} ${String.format(Locale.getDefault(), "%,.0f", totalSpent)}",
+                        text = if (isPrivacyMode) "••••" else "-${getCurrencySymbol(displayCurrency)} ${String.format(Locale.getDefault(), "%,.0f", totalSpent)}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NavyDark
@@ -470,7 +470,7 @@ fun AllTransactionsScreen(
                 }
                 if (totalIncome > 0) {
                     Text(
-                        text = if (isPrivacyMode) "••••" else "+${getCurrencySymbol(appCurrency)} ${String.format(Locale.getDefault(), "%,.0f", totalIncome)}",
+                        text = if (isPrivacyMode) "••••" else "+${getCurrencySymbol(displayCurrency)} ${String.format(Locale.getDefault(), "%,.0f", totalIncome)}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF10B981)

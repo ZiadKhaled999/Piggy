@@ -23,7 +23,10 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -43,7 +46,11 @@ import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 @Composable
 fun BiometricLockScreen(
     onUnlockClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    statusMessage: String? = null,
+    showEnrollRecovery: Boolean = false,
+    onOpenSecuritySettings: (() -> Unit)? = null,
+    onDisableAppLock: (() -> Unit)? = null
 ) {
     LaunchedEffect(Unit) {
         com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackScreen("biometric_lock")
@@ -88,7 +95,19 @@ fun BiometricLockScreen(
                 color = Color(0xFF64748B),
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(32.dp))
+            if (!statusMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = statusMessage,
+                    fontSize = 13.sp,
+                    color = Color(0xFFB91C1C),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .testTag("biometric_status_message")
+                )
+            }
+            Spacer(modifier = Modifier.height(28.dp))
             Button(
                 onClick = {
                     com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackBiometricEvent("unlock_button_clicked")
@@ -113,6 +132,40 @@ fun BiometricLockScreen(
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
+            }
+            if (showEnrollRecovery && onOpenSecuritySettings != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenSecuritySettings,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, PinkPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .widthIn(max = 400.dp)
+                        .height(52.dp)
+                        .testTag("biometric_open_settings_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.biometric_open_security_settings),
+                        color = PinkPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            if (onDisableAppLock != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = onDisableAppLock,
+                    modifier = Modifier.testTag("biometric_disable_lock_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.biometric_disable_lock_recovery),
+                        color = Color(0xFF64748B),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }

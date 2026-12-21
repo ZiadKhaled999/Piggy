@@ -31,14 +31,18 @@ class SmsNotificationListenerService : NotificationListenerService() {
         // Only process notifications from known SMS apps
         if (!messagingApps.contains(packageName)) return
 
-        val extras = sbn.notification.extras
+        val notification = sbn.notification ?: return
+        if (!shouldProcessNotificationFlags(notification.flags)) return
+
+        val extras = notification.extras ?: return
         val sender = extras.getString(Notification.EXTRA_TITLE) ?: return
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return
 
-        // Sometimes the text might be empty or we are getting a summary notification
         if (text.isBlank()) return
-
-        Log.d("SmsNotifListener", "Intercepted SMS notification from: $sender, Body: $text")
+        if (BankNotificationListenerService.isOneTimeCode(text)) {
+            Log.d("SmsNotifListener", "Ignoring OTP SMS notification")
+            return
+        }
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -66,64 +70,76 @@ class SmsNotificationListenerService : NotificationListenerService() {
                     Log.e("SmsNotifListener", "Error parsing custom keywords", e)
                 }
 
-                // Default providers copied from SmsReceiver
-                val defaultProviders = listOf(
-                    "VF-Cash", "OrangeCash", "e&Cash", "WEPay",
-                    "NBE", "NationalBankOfEgypt", "NBEg", "BanqueMisr", "BM",
-                    "CIB", "CIBEgypt", "BanqueDuCaire", "BDC", "QNB", "QNBAlahli",
-                    "AlexBank", "HSBC", "HSBCEgypt", "Faisal", "FaisalBank",
-                    "AAIB", "ADIB", "ADIBEgypt", "CreditAgricole", "CAE",
-                    "EmiratesNBD", "ENBD", "HDB", "HousingDevelopmentBank",
-                    "EGBank", "EGB", "SAIB", "SAIBBank", "AlBaraka", "ABG",
-                    "Attijariwafa", "AWB", "ArabBank", "ADCB", "ADCBEgypt",
-                    "EBank", "EDBE", "UnitedBank", "UB", "SuezCanal", "SCB",
-                    "Mashreq", "MashreqBank", "Citibank", "Citi",
-                    "FAB", "FABEgypt", "BankAudi", "ABK", "ABKEgypt",
-                    "NBK", "NBKEgypt", "BankABC", "ABCBank", "aiBank", "AIBank",
-                    "MIDBANK", "MDB", "AgriculturalBank", "EAB", "PBDAC",
-                    "IDB", "IDBEgypt", "AIB", "ArabIntBank", "BlomBank", "Blom",
-                    "StandardChartered", "StanChart", "NasserBank", "REEB", "RealEstateBank",
-                    "Piraeus", "PiraeusBank", "CBE", "InstaPay", "SmartWallet", "Telda", "Nexta"
-                )
+                val allTrustedTokens = (
+                    BankProviderRegistry.getAllKnownSmsTokens() +
+                    defaultProviders +
+                    dynamicIdentifiers +
+                    customKeywordsList
+                ).flatMap { normalizeToken(it) }.distinct()
 
-                val allTrustedTokens = (defaultProviders + dynamicIdentifiers + customKeywordsList).flatMap { normalize(it) }.distinct()
-
-                val cleanSender = sender.replace(" ", "").replace("-", "").replace("_", "")
-
-                val isTrusted = allTrustedTokens.any { token ->
-                    cleanSender.contains(token, ignoreCase = true) ||
-                    sender.contains(token, ignoreCase = true)
-                }
+                val isTrusted = isTrustedSender(sender, allTrustedTokens)
 
                 if (isTrusted) {
-                    Log.d("SmsNotifListener", "Sender $sender is verified as trusted. Processing SMS...")
+                    Log.d("SmsNotifListener", "Processing SMS notification from trusted sender")
                     SmsProcessor.process(applicationContext, sender, text)
-                } else if (text.contains("EGP", ignoreCase = true) || text.contains("LE", ignoreCase = true) ||
-                    text.contains("جنيه") || text.contains("جم") || text.contains("تحويل") ||
-                    text.contains("خصم") || text.contains("سحب") || text.contains("ايداع") ||
-                    text.contains("إيداع") || text.contains("شراء") || text.contains("purchase", ignoreCase = true) ||
-                    text.contains("paid", ignoreCase = true) || text.contains("debited", ignoreCase = true) ||
-                    text.contains("credited", ignoreCase = true) || text.contains("transfer", ignoreCase = true)) {
-                    Log.d("SmsNotifListener", "Sender $sender not in static whitelist, but contains financial keywords. Processing...")
+                } else if (TransactionIngestor.hasTransactionIntent(text)) {
+                    Log.d("SmsNotifListener", "Processing SMS notification matching financial intent")
                     SmsProcessor.process(applicationContext, sender, text)
                 } else {
-                    Log.d("SmsNotifListener", "SMS from $sender ignored (no financial keywords)")
+                    Log.d("SmsNotifListener", "Ignoring non-financial SMS notification")
                 }
             } catch (e: Exception) {
                 Log.e("SmsNotifListener", "Error processing incoming SMS notification", e)
             }
         }
     }
-    
-    private fun normalize(token: String): List<String> {
-        val clean = token.trim()
-        val noSpaces = clean.replace(" ", "").replace("-", "").replace("_", "")
-        val words = clean.split(" ", "-", "_").filter { it.length >= 2 }
-        return listOf(clean, noSpaces) + words
-    }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         super.onNotificationRemoved(sbn)
-        // Not used
+    }
+
+    companion object {
+        private val defaultProviders = listOf(
+            "VF-Cash", "OrangeCash", "e&Cash", "WEPay",
+            "NBE", "NationalBankOfEgypt", "NBEg", "BanqueMisr", "BM",
+            "CIB", "CIBEgypt", "BanqueDuCaire", "BDC", "QNB", "QNBAlahli",
+            "AlexBank", "HSBC", "HSBCEgypt", "Faisal", "FaisalBank",
+            "AAIB", "ADIB", "ADIBEgypt", "CreditAgricole", "CAE",
+            "EmiratesNBD", "ENBD", "HDB", "HousingDevelopmentBank",
+            "EGBank", "EGB", "SAIB", "SAIBBank", "AlBaraka", "ABG",
+            "Attijariwafa", "AWB", "ArabBank", "ADCB", "ADCBEgypt",
+            "EBank", "EDBE", "UnitedBank", "UB", "SuezCanal", "SCB",
+            "Mashreq", "MashreqBank", "Citibank", "Citi",
+            "FAB", "FABEgypt", "BankAudi", "ABK", "ABKEgypt",
+            "NBK", "NBKEgypt", "BankABC", "ABCBank", "aiBank", "AIBank",
+            "MIDBANK", "MDB", "AgriculturalBank", "EAB", "PBDAC",
+            "IDB", "IDBEgypt", "AIB", "ArabIntBank", "BlomBank", "Blom",
+            "StandardChartered", "StanChart", "NasserBank", "REEB", "RealEstateBank",
+            "Piraeus", "PiraeusBank", "CBE", "InstaPay", "SmartWallet", "Telda", "Nexta"
+        )
+
+        internal fun shouldProcessNotificationFlags(flags: Int): Boolean {
+            if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+            if (flags and Notification.FLAG_ONGOING_EVENT != 0) return false
+            if (flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return false
+            return true
+        }
+
+        internal fun normalizeToken(token: String): List<String> {
+            val clean = token.trim()
+            val noSpaces = clean.replace(" ", "").replace("-", "").replace("_", "")
+            val words = clean.split(" ", "-", "_").filter { it.length >= 2 }
+            return (listOf(clean, noSpaces) + words).filter { it.length >= 2 }
+        }
+
+        internal fun isTrustedSender(sender: String, trustedTokens: Collection<String>): Boolean {
+            val cleanSender = sender.replace(" ", "").replace("-", "").replace("_", "")
+            return trustedTokens.any { token ->
+                token.length >= 2 && (
+                    cleanSender.contains(token, ignoreCase = true) ||
+                    sender.contains(token, ignoreCase = true)
+                )
+            }
+        }
     }
 }

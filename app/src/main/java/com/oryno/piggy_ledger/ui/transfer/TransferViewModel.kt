@@ -142,6 +142,8 @@ class TransferViewModel(
     }
 
     fun executeTransfer(onSuccess: () -> Unit) {
+        if (_uiState.value.isSubmitting) return
+
         val derived = uiState.value
         val raw = _uiState.value
         val accounts = derived.accounts.ifEmpty { raw.accounts }
@@ -166,27 +168,36 @@ class TransferViewModel(
             return
         }
 
+        _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
-            val result = createTransferUseCase(
-                fromAccountId = fromId,
-                toAccountId = toId,
-                amount = amount,
-                description = raw.description
-            )
+            try {
+                val result = createTransferUseCase(
+                    fromAccountId = fromId,
+                    toAccountId = toId,
+                    amount = amount,
+                    description = raw.description
+                )
 
-            result.onSuccess {
-                repository.notifyExternalWriteAndSync()
-                _uiState.update {
-                    it.copy(
-                        isSubmitting = false,
-                        amountText = "",
-                        description = "",
-                        successMessage = "Transfer completed successfully!"
-                    )
+                result.onSuccess {
+                    repository.notifyExternalWriteAndSync()
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            amountText = "",
+                            description = "",
+                            successMessage = "Transfer completed successfully!"
+                        )
+                    }
+                    onSuccess()
+                }.onFailure { ex ->
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = ex.message ?: "Transfer failed. Please check account balances."
+                        )
+                    }
                 }
-                onSuccess()
-            }.onFailure { ex ->
+            } catch (ex: Exception) {
                 _uiState.update {
                     it.copy(
                         isSubmitting = false,

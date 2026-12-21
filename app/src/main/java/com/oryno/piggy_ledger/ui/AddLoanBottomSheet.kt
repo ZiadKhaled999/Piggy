@@ -132,16 +132,16 @@ fun AddLoanBottomSheet(
     // Step Tracking (1: Amount/Type, 2: Contact, 3: Memo/Deadline/Account, 4: Review/Confirm)
     var currentStep by remember { mutableIntStateOf(1) }
     var isSuccess by remember { mutableStateOf(false) }
+    var hasCommitted by remember { mutableStateOf(false) }
 
     val amount = amountStr.toDoubleOrNull() ?: 0.0
     val currencySymbol = getCurrencySymbol(appCurrency)
     val activeColor = if (isLent) PinkAccent else BlackAccent
     val activeBgColor = if (isLent) PinkAccent.copy(alpha = 0.06f) else BlackAccent.copy(alpha = 0.06f)
 
-    // Auto-dismiss and trigger onConfirm after success screen
-    LaunchedEffect(isSuccess) {
-        if (isSuccess) {
-            delay(1700)
+    fun commitOnceAndDismiss(dismissAfter: Boolean = true) {
+        if (!hasCommitted) {
+            hasCommitted = true
             onConfirm(
                 isLent,
                 amount,
@@ -154,7 +154,17 @@ fun AddLoanBottomSheet(
                 deadlineDate,
                 selectedAccountId
             )
+        }
+        if (dismissAfter) {
             onDismiss()
+        }
+    }
+
+    // Auto-dismiss and trigger onConfirm after success screen
+    LaunchedEffect(isSuccess) {
+        if (isSuccess) {
+            delay(1700)
+            commitOnceAndDismiss(dismissAfter = true)
         }
     }
 
@@ -170,57 +180,57 @@ fun AddLoanBottomSheet(
     val contactPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
         if (uri != null && hasContactPermission) {
             try {
-                val cursor = context.contentResolver.query(uri, null, null, null, null)
-                if (cursor != null && cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
-                    if (nameIndex != -1) {
-                        contactName = cursor.getString(nameIndex) ?: ""
-                    }
-                    val idIndex = cursor.getColumnIndex(ContactsContract.Contacts._ID)
-                    val hasPhoneIndex = cursor.getColumnIndex(ContactsContract.Contacts.HAS_PHONE_NUMBER)
-                    val photoUriIndex = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_URI)
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                        if (nameIndex != -1) {
+                            contactName = cursor.getString(nameIndex) ?: ""
+                        }
+                        val idIndex = cursor.getColumnIndex(ContactsContract.Contacts._ID)
+                        val hasPhoneIndex = cursor.getColumnIndex(ContactsContract.Contacts.HAS_PHONE_NUMBER)
+                        val photoUriIndex = cursor.getColumnIndex(ContactsContract.Contacts.PHOTO_URI)
 
-                    if (photoUriIndex != -1) {
-                        contactPhotoUri = cursor.getString(photoUriIndex)
-                    }
+                        if (photoUriIndex != -1) {
+                            contactPhotoUri = cursor.getString(photoUriIndex)
+                        }
 
-                    if (idIndex != -1 && hasPhoneIndex != -1) {
-                        val id = cursor.getString(idIndex)
-                        val hasPhone = cursor.getInt(hasPhoneIndex) > 0
+                        if (idIndex != -1 && hasPhoneIndex != -1) {
+                            val id = cursor.getString(idIndex)
+                            val hasPhone = cursor.getInt(hasPhoneIndex) > 0
 
-                        if (hasPhone) {
-                            val pCur = context.contentResolver.query(
-                                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            if (hasPhone) {
+                                context.contentResolver.query(
+                                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                                    null,
+                                    ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?",
+                                    arrayOf(id),
+                                    null
+                                )?.use { pCur ->
+                                    if (pCur.moveToFirst()) {
+                                        val phoneIndex = pCur.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                                        if (phoneIndex != -1) {
+                                            phoneNumber = pCur.getString(phoneIndex) ?: ""
+                                        }
+                                    }
+                                }
+                            }
+
+                            context.contentResolver.query(
+                                ContactsContract.CommonDataKinds.Email.CONTENT_URI,
                                 null,
-                                ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?",
+                                ContactsContract.CommonDataKinds.Email.CONTACT_ID + " = ?",
                                 arrayOf(id),
                                 null
-                            )
-                            if (pCur != null && pCur.moveToFirst()) {
-                                val phoneIndex = pCur.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                                if (phoneIndex != -1) {
-                                    phoneNumber = pCur.getString(phoneIndex) ?: ""
+                            )?.use { emailCur ->
+                                if (emailCur.moveToFirst()) {
+                                    val emailIndex = emailCur.getColumnIndex(ContactsContract.CommonDataKinds.Email.DATA)
+                                    if (emailIndex != -1) {
+                                        emailAddress = emailCur.getString(emailIndex) ?: ""
+                                    }
                                 }
-                                pCur.close()
                             }
-                        }
-
-                        val emailCur = context.contentResolver.query(
-                            ContactsContract.CommonDataKinds.Email.CONTENT_URI,
-                            null,
-                            ContactsContract.CommonDataKinds.Email.CONTACT_ID + " = ?",
-                            arrayOf(id),
-                            null
-                        )
-                        if (emailCur != null && emailCur.moveToFirst()) {
-                            val emailIndex = emailCur.getColumnIndex(ContactsContract.CommonDataKinds.Email.DATA)
-                            if (emailIndex != -1) {
-                                emailAddress = emailCur.getString(emailIndex) ?: ""
-                            }
-                            emailCur.close()
                         }
                     }
-                    cursor.close()
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -231,20 +241,10 @@ fun AddLoanBottomSheet(
     ModalBottomSheet(
         onDismissRequest = {
             if (isSuccess) {
-                onConfirm(
-                    isLent,
-                    amount,
-                    contactName.trim(),
-                    phoneNumber.ifBlank { null },
-                    emailAddress.ifBlank { null },
-                    contactPhotoUri,
-                    socialDetails.ifBlank { null },
-                    note,
-                    deadlineDate,
-                    selectedAccountId
-                )
+                commitOnceAndDismiss(dismissAfter = true)
+            } else {
+                onDismiss()
             }
-            onDismiss()
         },
         sheetState = sheetState,
         containerColor = if (isSuccess) Color(0xFF10B981) else Color.White,
@@ -269,19 +269,7 @@ fun AddLoanBottomSheet(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
-                            onConfirm(
-                                isLent,
-                                amount,
-                                contactName.trim(),
-                                phoneNumber.ifBlank { null },
-                                emailAddress.ifBlank { null },
-                                contactPhotoUri,
-                                socialDetails.ifBlank { null },
-                                note,
-                                deadlineDate,
-                                selectedAccountId
-                            )
-                            onDismiss()
+                            commitOnceAndDismiss(dismissAfter = true)
                         }
                         .padding(horizontal = 24.dp, vertical = 40.dp),
                     contentAlignment = Alignment.Center

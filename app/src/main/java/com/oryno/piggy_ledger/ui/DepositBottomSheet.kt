@@ -83,27 +83,36 @@ fun DepositBottomSheet(
     var amountStr by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var isSuccess by remember { mutableStateOf(false) }
+    var hasCommitted by remember { mutableStateOf(false) }
     var confirmedAmount by remember { mutableDoubleStateOf(0.0) }
     var isNoteFocused by remember { mutableStateOf(false) }
     val noteFocusRequester = remember { FocusRequester() }
 
     val currentAmount = amountStr.toDoubleOrNull() ?: 0.0
 
+    fun commitOnceAndDismiss() {
+        if (!hasCommitted) {
+            hasCommitted = true
+            onConfirm(confirmedAmount, note)
+        }
+        onDismiss()
+    }
+
     // Auto-dismiss and commit after success screen
     LaunchedEffect(isSuccess) {
         if (isSuccess) {
             delay(1700)
-            onConfirm(confirmedAmount, note)
-            onDismiss()
+            commitOnceAndDismiss()
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = {
             if (isSuccess) {
-                onConfirm(confirmedAmount, note)
+                commitOnceAndDismiss()
+            } else {
+                onDismiss()
             }
-            onDismiss()
         },
         sheetState = sheetState,
         containerColor = if (isSuccess) Color(0xFF10B981) else MaterialTheme.colorScheme.surface,
@@ -128,8 +137,7 @@ fun DepositBottomSheet(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
-                            onConfirm(confirmedAmount, note)
-                            onDismiss()
+                            commitOnceAndDismiss()
                         }
                         .padding(horizontal = 24.dp, vertical = 40.dp),
                     contentAlignment = Alignment.Center
@@ -418,6 +426,12 @@ private fun SwipeRightToConfirmBar(
         val dragOffset = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
 
+        LaunchedEffect(isEnabled) {
+            if (!isEnabled) {
+                dragOffset.snapTo(0f)
+            }
+        }
+
         val progress = if (maxDragPx > 0f) (dragOffset.value / maxDragPx).coerceIn(0f, 1f) else 0f
 
         Box(
@@ -464,8 +478,10 @@ private fun SwipeRightToConfirmBar(
                     .clip(CircleShape)
                     .background(if (progress > 0.8f) Color(0xFF10B981) else Color.White)
                     .pointerInput(maxDragPx, isEnabled) {
+                        if (!isEnabled) return@pointerInput
                         detectHorizontalDragGestures(
                             onDragEnd = {
+                                if (!isEnabled) return@detectHorizontalDragGestures
                                 scope.launch {
                                     if (maxDragPx > 0f && dragOffset.value >= maxDragPx * 0.65f) {
                                         // Successfully completed swipe
@@ -487,6 +503,7 @@ private fun SwipeRightToConfirmBar(
                                 }
                             },
                             onHorizontalDrag = { change, dragAmount ->
+                                if (!isEnabled) return@detectHorizontalDragGestures
                                 change.consume()
                                 scope.launch {
                                     val newOffset = (dragOffset.value + dragAmount).coerceIn(0f, maxDragPx)

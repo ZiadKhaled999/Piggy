@@ -21,7 +21,10 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.serialization.ContentConvertException
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.IOException
 
@@ -31,6 +34,10 @@ sealed class ApiSyncResult<out T> {
         val code: Int,
         val message: String,
         val isTransient: Boolean
+    ) : ApiSyncResult<Nothing>()
+    data class ParseError(
+        val message: String,
+        val exception: Throwable? = null
     ) : ApiSyncResult<Nothing>()
     data class NetworkError(
         val message: String,
@@ -144,12 +151,28 @@ object ApiClient {
                     isTransient = isTransient
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SerializationException) {
+            if (BuildConfig.DEBUG) Log.e("ApiClient", "$label serialization failed", e)
+            ApiSyncResult.ParseError(e.message ?: "Response parse error", e)
+        } catch (e: ContentConvertException) {
+            if (BuildConfig.DEBUG) Log.e("ApiClient", "$label content conversion failed", e)
+            ApiSyncResult.ParseError(e.message ?: "Response parse error", e)
         } catch (e: IOException) {
             if (BuildConfig.DEBUG) Log.w("ApiClient", "$label IO failed: ${e.message}")
             ApiSyncResult.NetworkError(e.message ?: "Network error", e)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e("ApiClient", "$label unexpected failure", e)
-            ApiSyncResult.NetworkError(e.message ?: "Unexpected sync client error", e)
+            val isParse = generateSequence(e as Throwable?) { it.cause }.any {
+                it is SerializationException || it is ContentConvertException
+            }
+            if (isParse) {
+                if (BuildConfig.DEBUG) Log.e("ApiClient", "$label parse failure", e)
+                ApiSyncResult.ParseError(e.message ?: "Response parse error", e)
+            } else {
+                if (BuildConfig.DEBUG) Log.e("ApiClient", "$label unexpected failure", e)
+                ApiSyncResult.NetworkError(e.message ?: "Unexpected sync client error", e)
+            }
         }
     }
 }

@@ -611,14 +611,15 @@ fun WealthCommoditiesScreen(
             asset = assetToSell!!,
             bankAccounts = uiState.bankAccounts,
             currentValuation = uiState.assetValuations[assetToSell!!.id] ?: assetToSell!!.purchasePrice,
-            onDismiss = { assetToSell = null },
+            isSubmitting = uiState.isSubmitting,
+            onDismiss = { if (!uiState.isSubmitting) assetToSell = null },
             onConfirmSell = { grams, saleAmount, destAccountId ->
                 viewModel.sellAsset(
                     assetId = assetToSell!!.id,
                     gramsSold = grams,
                     actualSaleAmount = saleAmount,
                     destinationAccountId = destAccountId,
-                    onSuccess = { 
+                    onSuccess = {
                         assetToSell = null
                         scope.launch {
                             snackbarHostState.showSnackbar(context.getString(R.string.asset_liquidated_success))
@@ -635,7 +636,8 @@ fun WealthCommoditiesScreen(
             type = showAddModalType!!,
             bankAccounts = uiState.bankAccounts,
             liveRates = uiState.liveRates,
-            onDismiss = { showAddModalType = null },
+            isSubmitting = uiState.isSubmitting,
+            onDismiss = { if (!uiState.isSubmitting) showAddModalType = null },
             onAddGold = { name, grams, karat, priceOverride, purchaseDateMs, fundingAccountId ->
                 viewModel.addGoldAsset(
                     name = name,
@@ -1745,6 +1747,7 @@ private fun MultiStepAssetWizardBottomSheet(
     type: AssetType,
     bankAccounts: List<Account>,
     liveRates: com.oryno.piggy_ledger.data.LiveMarketRatesEntity,
+    isSubmitting: Boolean = false,
     onDismiss: () -> Unit,
     onAddGold: (name: String, grams: Double, karat: Int, priceOverride: Double?, purchaseDateMs: Long, fundingAccountId: String?) -> Unit,
     onAddSilver: (name: String, grams: Double, purity: String, priceOverride: Double?, purchaseDateMs: Long, fundingAccountId: String?) -> Unit,
@@ -2004,11 +2007,14 @@ private fun MultiStepAssetWizardBottomSheet(
                                 }
                             }
 
+                            val parsedOverride = priceOverrideText.trim().toDoubleOrNull()
+                            val isOverrideValid = priceOverrideText.isBlank() || (parsedOverride != null && parsedOverride > 0.0)
                             OutlinedTextField(
                                 value = priceOverrideText,
                                 onValueChange = { priceOverrideText = it },
                                 label = { Text(stringResource(R.string.actual_price_paid)) },
                                 placeholder = { Text(stringResource(R.string.leave_blank_live_rate, String.format(Locale.getDefault(), "%.0f", estimatedPrice))) },
+                                isError = !isOverrideValid,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp)
@@ -2027,6 +2033,7 @@ private fun MultiStepAssetWizardBottomSheet(
                                 }
                                 Button(
                                     onClick = { currentSlide = 3 },
+                                    enabled = isOverrideValid,
                                     modifier = Modifier.weight(1.5f).height(50.dp),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
@@ -2128,17 +2135,29 @@ private fun MultiStepAssetWizardBottomSheet(
                                 ) {
                                     Text(stringResource(R.string.back_btn))
                                 }
+                                val canConfirmAcquisition = !isSubmitting &&
+                                    (type != AssetType.CERTIFICATE || !selectedFundingAccountId.isNullOrBlank()) &&
+                                    (gramsText.toDoubleOrNull() ?: 0.0) > 0.0
                                 Button(
                                     onClick = {
-                                        val grams = gramsText.toDoubleOrNull() ?: 0.0
-                                        val priceOverride = priceOverrideText.toDoubleOrNull()
+                                        val grams = gramsText.toDoubleOrNull() ?: return@Button
+                                        if (grams <= 0.0) return@Button
+                                        val priceOverride = if (priceOverrideText.isBlank()) {
+                                            null
+                                        } else {
+                                            priceOverrideText.trim().toDoubleOrNull()?.takeIf { it > 0.0 } ?: return@Button
+                                        }
                                         when (type) {
                                             AssetType.GOLD -> onAddGold(name, grams, karat, priceOverride, purchaseDateMs, selectedFundingAccountId)
                                             AssetType.SILVER -> onAddSilver(name, grams, purity, priceOverride, purchaseDateMs, selectedFundingAccountId)
-                                            AssetType.CERTIFICATE -> onAddCertificate(name.ifBlank { bankCertDefault }, grams, interestText.toDoubleOrNull() ?: 23.5, purchaseDateMs, selectedFundingAccountId)
+                                            AssetType.CERTIFICATE -> {
+                                                val fundingId = selectedFundingAccountId ?: return@Button
+                                                onAddCertificate(name.ifBlank { bankCertDefault }, grams, interestText.toDoubleOrNull() ?: 23.5, purchaseDateMs, fundingId)
+                                            }
                                         }
                                     },
-                                    modifier = Modifier.weight(1.8f).height(50.dp),
+                                    enabled = canConfirmAcquisition,
+                                    modifier = Modifier.weight(1.8f).height(50.dp).testTag("confirm_acquisition_button"),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
                                 ) {
@@ -2161,12 +2180,20 @@ private fun SellAssetBottomSheet(
     asset: AssetEntity,
     bankAccounts: List<Account>,
     currentValuation: Double,
+    isSubmitting: Boolean = false,
     onDismiss: () -> Unit,
     onConfirmSell: (grams: Double, saleAmount: Double, destinationAccountId: String) -> Unit
 ) {
     var gramsText by remember { mutableStateOf(asset.weightGrams.toString()) }
     var saleAmountText by remember { mutableStateOf(currentValuation.toString()) }
     var selectedAccountId by remember { mutableStateOf(bankAccounts.firstOrNull()?.id ?: "") }
+
+    val parsedGrams = if (asset.type == AssetType.CERTIFICATE) 1.0 else gramsText.trim().toDoubleOrNull()
+    val parsedSaleAmount = saleAmountText.trim().toDoubleOrNull()
+    val isGramsValid = asset.type == AssetType.CERTIFICATE ||
+        (parsedGrams != null && parsedGrams > 0.0 && parsedGrams <= asset.weightGrams + 0.0001)
+    val isSaleAmountValid = parsedSaleAmount != null && parsedSaleAmount > 0.0
+    val canConfirmSell = !isSubmitting && isGramsValid && isSaleAmountValid && selectedAccountId.isNotBlank()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2196,6 +2223,7 @@ private fun SellAssetBottomSheet(
                     value = gramsText,
                     onValueChange = { gramsText = it },
                     label = { Text(stringResource(R.string.amount_to_sell_grams)) },
+                    isError = !isGramsValid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
@@ -2206,6 +2234,7 @@ private fun SellAssetBottomSheet(
                 value = saleAmountText,
                 onValueChange = { saleAmountText = it },
                 label = { Text(stringResource(R.string.expected_cash_proceeds)) },
+                isError = !isSaleAmountValid,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
@@ -2217,7 +2246,7 @@ private fun SellAssetBottomSheet(
                 fontWeight = FontWeight.Bold,
                 color = NavyDark
             )
-            
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 bankAccounts.forEach { acc ->
                     Surface(
@@ -2247,13 +2276,14 @@ private fun SellAssetBottomSheet(
 
             Button(
                 onClick = {
-                    val grams = gramsText.toDoubleOrNull() ?: asset.weightGrams
-                    val saleAmount = saleAmountText.toDoubleOrNull() ?: currentValuation
-                    if (saleAmount > 0 && selectedAccountId.isNotBlank()) {
+                    val grams = parsedGrams ?: return@Button
+                    val saleAmount = parsedSaleAmount ?: return@Button
+                    if (isGramsValid && isSaleAmountValid && selectedAccountId.isNotBlank()) {
                         onConfirmSell(grams, saleAmount, selectedAccountId)
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                enabled = canConfirmSell,
+                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("liquidate_asset_confirm_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
             ) {

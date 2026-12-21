@@ -1,14 +1,19 @@
 package com.oryno.piggy_ledger.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import java.io.File
 
-@Database(entities = [Goal::class, Transaction::class, Loan::class, LoanPayment::class, Account::class, AccountTransaction::class, PendingTransaction::class, AiChatMessage::class, AiConversation::class, UserPreferencesEntity::class, StreakDateEntity::class, OnboardingAnswer::class, JournalEntryEntity::class, PostingEntity::class, SubscriptionEntity::class, AssetEntity::class, LiveMarketRatesEntity::class, PortfolioHistoryEntity::class], version = 28, exportSchema = true)
+@Database(entities = [Goal::class, Transaction::class, Loan::class, LoanPayment::class, Account::class, AccountTransaction::class, PendingTransaction::class, AiChatMessage::class, AiConversation::class, UserPreferencesEntity::class, StreakDateEntity::class, OnboardingAnswer::class, JournalEntryEntity::class, PostingEntity::class, SubscriptionEntity::class, AssetEntity::class, LiveMarketRatesEntity::class, PortfolioHistoryEntity::class, SyncRejectionEntity::class], version = 29, exportSchema = true)
 abstract class PiggyLedgerDatabase : RoomDatabase() {
 
     companion object {
@@ -27,10 +32,10 @@ abstract class PiggyLedgerDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE postings ADD COLUMN userId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("""
-                    UPDATE postings SET userId = (
+                    UPDATE postings SET userId = COALESCE((
                         SELECT userId FROM journal_entries
                         WHERE journal_entries.id = postings.journalEntryId
-                    )
+                    ), '')
                 """)
             }
         }
@@ -47,6 +52,21 @@ abstract class PiggyLedgerDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE account_transactions ADD COLUMN reference TEXT DEFAULT NULL")
                 db.execSQL("ALTER TABLE account_transactions ADD COLUMN duplicateGroupId TEXT DEFAULT NULL")
                 db.execSQL("ALTER TABLE account_transactions ADD COLUMN needsReview INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `sync_rejections` (
+                        `tableName` TEXT NOT NULL,
+                        `rowId` TEXT NOT NULL,
+                        `rejectedUpdatedAt` INTEGER NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `rejectedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tableName`, `rowId`)
+                    )
+                """.trimIndent())
             }
         }
 
@@ -386,15 +406,140 @@ abstract class PiggyLedgerDatabase : RoomDatabase() {
         private const val DB_NAME = "piggy_ledger_db"
         private const val TAG = "PiggyLedgerDB"
 
-        private fun buildInstance(appContext: Context): PiggyLedgerDatabase {
+        internal fun buildInstance(
+            appContext: Context,
+            dbName: String = DB_NAME,
+            allowMainThreadQueries: Boolean = false
+        ): PiggyLedgerDatabase {
             return Room.databaseBuilder(
                 appContext,
                 PiggyLedgerDatabase::class.java,
-                DB_NAME
+                dbName
             )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28)
-            // Do NOT re-add fallbackToDestructiveMigration — local writes are unrecoverable. A migration crash is better than silent data loss.
-            .build()
+                .openHelperFactory(QuarantineAwareOpenHelperFactory())
+                .apply { if (allowMainThreadQueries) allowMainThreadQueries() }
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29)
+                // Do NOT re-add fallbackToDestructiveMigration — local writes are unrecoverable. A migration crash is better than silent data loss.
+                .build()
+        }
+
+        private class QuarantineAwareOpenHelperFactory(
+            private val delegate: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory()
+        ) : SupportSQLiteOpenHelper.Factory {
+            override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
+                val originalCallback = configuration.callback
+                val wrappedCallback = object : SupportSQLiteOpenHelper.Callback(originalCallback.version) {
+                    override fun onConfigure(db: SupportSQLiteDatabase) {
+                        originalCallback.onConfigure(db)
+                    }
+
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        originalCallback.onCreate(db)
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        originalCallback.onUpgrade(db, oldVersion, newVersion)
+                    }
+
+                    override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        originalCallback.onDowngrade(db, oldVersion, newVersion)
+                    }
+
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        originalCallback.onOpen(db)
+                    }
+
+                    override fun onCorruption(db: SupportSQLiteDatabase) {
+                        // Do NOT call super.onCorruption(db), which deletes the file in-place.
+                        // Propagating SQLiteDatabaseCorruptException lets openOrRecoverDatabase()
+                        // move the corrupt file and its sidecars aside before recreating.
+                        try {
+                            db.close()
+                        } catch (_: Exception) {
+                        }
+                        throw SQLiteDatabaseCorruptException("Database corruption detected for ${db.path}")
+                    }
+                }
+                val wrappedConfig = SupportSQLiteOpenHelper.Configuration.builder(configuration.context)
+                    .name(configuration.name)
+                    .callback(wrappedCallback)
+                    .noBackupDirectory(configuration.useNoBackupDirectory)
+                    .allowDataLossOnRecovery(configuration.allowDataLossOnRecovery)
+                    .build()
+                return delegate.create(wrappedConfig)
+            }
+        }
+
+        internal fun isCorruptionException(throwable: Throwable): Boolean {
+            return generateSequence(throwable) { it.cause }.any { cause ->
+                cause is SQLiteDatabaseCorruptException ||
+                    (cause is SQLiteException && (
+                        cause.message?.contains("file is not a database", ignoreCase = true) == true ||
+                            cause.message?.contains("malformed", ignoreCase = true) == true
+                        ))
+            }
+        }
+
+        internal fun quarantineCorruptDatabaseFiles(
+            appContext: Context,
+            dbName: String = DB_NAME,
+            timestampMs: Long = System.currentTimeMillis()
+        ): File? {
+            val dbFile = appContext.getDatabasePath(dbName)
+            val parentDir = dbFile.parentFile ?: return null
+            val sidecarNames = listOf(dbName, "$dbName-wal", "$dbName-shm", "$dbName-journal")
+            val existingFiles = sidecarNames.map { File(parentDir, it) }.filter { it.exists() }
+            if (existingFiles.isEmpty()) return null
+
+            var attempt = 0
+            var suffix = "corrupt.$timestampMs"
+            while (sidecarNames.any { File(parentDir, "$it.$suffix").exists() }) {
+                attempt++
+                suffix = "corrupt.${timestampMs}_$attempt"
+            }
+
+            var movedMain: File? = null
+            for (file in existingFiles) {
+                val backupFile = File(parentDir, "${file.name}.$suffix")
+                val moved = if (file.renameTo(backupFile)) {
+                    true
+                } else {
+                    try {
+                        file.copyTo(backupFile, overwrite = false)
+                        file.delete()
+                        true
+                    } catch (copyErr: Exception) {
+                        Log.e(TAG, "Failed to move corrupt database file ${file.name}", copyErr)
+                        false
+                    }
+                }
+                if (moved && file.name == dbName) {
+                    movedMain = backupFile
+                }
+            }
+            return movedMain
+        }
+
+        internal fun openOrRecoverDatabase(
+            appContext: Context,
+            dbName: String = DB_NAME,
+            factory: () -> PiggyLedgerDatabase = { buildInstance(appContext, dbName) }
+        ): PiggyLedgerDatabase {
+            val built = factory()
+            return try {
+                built.openHelper.writableDatabase
+                built
+            } catch (e: Exception) {
+                try { built.close() } catch (_: Exception) {}
+                if (!isCorruptionException(e)) {
+                    throw e
+                }
+                val movedTo = quarantineCorruptDatabaseFiles(appContext, dbName)
+                Log.e(TAG, "Database file corrupted; moved aside to ${movedTo?.name} and recreating DB", e)
+                val recovered = factory()
+                recovered.openHelper.writableDatabase
+                recovered
+            }
         }
 
         fun getInstance(context: Context): PiggyLedgerDatabase {
@@ -404,21 +549,7 @@ abstract class PiggyLedgerDatabase : RoomDatabase() {
                     cached
                 } else {
                     val appContext = context.applicationContext
-                    val built = buildInstance(appContext)
-                    // FIX(first-install-crash): Room opens the SQLite file lazily,
-                    // so a corrupt/restored file used to explode at a random later
-                    // caller on the main thread -> crash loop until wipe. Force the
-                    // open here where we can recover (delete + recreate once).
-                    val verified = try {
-                        built.openHelper.readableDatabase
-                        built
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Database file unusable, recreating empty DB", e)
-                        try { built.close() } catch (_: Exception) {}
-                        try { appContext.deleteDatabase(DB_NAME) } catch (_: Exception) {}
-                        try { appContext.getDatabasePath(DB_NAME).delete() } catch (_: Exception) {}
-                        buildInstance(appContext)
-                    }
+                    val verified = openOrRecoverDatabase(appContext, DB_NAME)
                     INSTANCE = verified
                     verified
                 }

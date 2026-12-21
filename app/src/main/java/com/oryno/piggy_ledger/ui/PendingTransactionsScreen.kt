@@ -218,26 +218,6 @@ fun PendingTransactionsScreen(
     }
 }
 
-internal fun inferCurrencyFromPendingBody(rawBody: String, fallbackCurrency: String): String {
-    val body = rawBody.uppercase()
-    return when {
-        Regex("""\bEGP\b|\bLE\b|L\.E\.|ج\.م|جنيه""").containsMatchIn(rawBody) -> "EGP"
-        Regex("""\bUSD\b|\$""").containsMatchIn(rawBody) -> "USD"
-        Regex("""\bEUR\b|€""").containsMatchIn(rawBody) -> "EUR"
-        Regex("""\bGBP\b|£""").containsMatchIn(rawBody) -> "GBP"
-        Regex("""\bSAR\b|ريال""").containsMatchIn(rawBody) -> "SAR"
-        Regex("""\bAED\b|درهم""").containsMatchIn(rawBody) -> "AED"
-        Regex("""\bKWD\b""").containsMatchIn(body) -> "KWD"
-        Regex("""\bQAR\b""").containsMatchIn(body) -> "QAR"
-        Regex("""\bNGN\b|₦""").containsMatchIn(rawBody) -> "NGN"
-        Regex("""\bINR\b|₹""").containsMatchIn(rawBody) -> "INR"
-        Regex("""\bTRY\b|₺""").containsMatchIn(rawBody) -> "TRY"
-        Regex("""\bCAD\b""").containsMatchIn(body) -> "CAD"
-        Regex("""\bAUD\b""").containsMatchIn(body) -> "AUD"
-        else -> fallbackCurrency.ifBlank { "EGP" }
-    }
-}
-
 @Composable
 fun DuplicateGroupCard(
     group: List<PendingTransaction>,

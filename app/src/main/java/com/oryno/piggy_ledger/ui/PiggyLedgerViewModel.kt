@@ -81,6 +81,9 @@ class PiggyLedgerViewModel(
     val syncDiagnostics: StateFlow<com.oryno.piggy_ledger.data.SyncDiagnosticsSnapshot> =
         com.oryno.piggy_ledger.service.SyncManager.diagnosticsFlow
 
+    val syncRejections: StateFlow<List<com.oryno.piggy_ledger.data.SyncRejectionEntity>> =
+        repository.allSyncRejections.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         refreshStreak()
         refreshSyncDiagnostics()
@@ -354,27 +357,42 @@ class PiggyLedgerViewModel(
         }
     }
 
-    fun exportData(onResult: (String) -> Unit) {
+    fun exportData(
+        options: com.oryno.piggy_ledger.data.BackupExportOptions = com.oryno.piggy_ledger.data.BackupExportOptions(),
+        onResult: (String) -> Unit
+    ) {
         viewModelScope.launch {
             val streakDates = com.oryno.piggy_ledger.data.StreakManager.getActionDates(context)
-            val backup = repository.getFullBackup(streakDates)
+            val backup = com.oryno.piggy_ledger.data.applyJsonExportFilters(
+                repository.getFullBackup(streakDates),
+                options
+            )
             val jsonString = json.encodeToString(backup)
             PiggyAnalytics.trackEvent(
                 "data_exported",
                 mapOf(
                     "total_goals" to backup.goals.size,
                     "total_loans" to backup.loans.size,
-                    "total_transactions" to backup.transactions.size
+                    "total_transactions" to backup.transactions.size,
+                    "include_goals" to options.includeGoals,
+                    "include_balances" to options.includeBalances,
+                    "include_pending" to options.includePending
                 )
             )
             onResult(jsonString)
         }
     }
 
-    fun exportCSVData(onResult: (String) -> Unit) {
+    fun exportCSVData(
+        options: com.oryno.piggy_ledger.data.BackupExportOptions = com.oryno.piggy_ledger.data.BackupExportOptions(),
+        onResult: (String) -> Unit
+    ) {
         viewModelScope.launch {
             val streakDates = com.oryno.piggy_ledger.data.StreakManager.getActionDates(context)
-            val backup = repository.getFullDatabaseBackup(streakDates)
+            val backup = com.oryno.piggy_ledger.data.applyExportFilters(
+                repository.getFullDatabaseBackup(streakDates),
+                options
+            )
             val csvString = com.oryno.piggy_ledger.data.BackupHelper.generateFullCsv(
                 goals = backup.goals,
                 transactions = backup.transactions,
@@ -393,17 +411,26 @@ class PiggyLedgerViewModel(
                     "total_transactions" to backup.transactions.size,
                     "total_accounts" to backup.accounts.size,
                     "total_account_transactions" to backup.accountTransactions.size,
-                    "total_pending_transactions" to backup.pendingTransactions.size
+                    "total_pending_transactions" to backup.pendingTransactions.size,
+                    "include_goals" to options.includeGoals,
+                    "include_balances" to options.includeBalances,
+                    "include_pending" to options.includePending
                 )
             )
             onResult(csvString)
         }
     }
 
-    fun exportExcelData(onResult: (String) -> Unit) {
+    fun exportExcelData(
+        options: com.oryno.piggy_ledger.data.BackupExportOptions = com.oryno.piggy_ledger.data.BackupExportOptions(),
+        onResult: (String) -> Unit
+    ) {
         viewModelScope.launch {
             val streakDates = com.oryno.piggy_ledger.data.StreakManager.getActionDates(context)
-            val backup = repository.getFullDatabaseBackup(streakDates)
+            val backup = com.oryno.piggy_ledger.data.applyExportFilters(
+                repository.getFullDatabaseBackup(streakDates),
+                options
+            )
             val excelString = com.oryno.piggy_ledger.data.BackupHelper.generateBeautifulExcel(
                 goals = backup.goals,
                 transactions = backup.transactions,
@@ -422,7 +449,10 @@ class PiggyLedgerViewModel(
                     "total_transactions" to backup.transactions.size,
                     "total_accounts" to backup.accounts.size,
                     "total_account_transactions" to backup.accountTransactions.size,
-                    "total_pending_transactions" to backup.pendingTransactions.size
+                    "total_pending_transactions" to backup.pendingTransactions.size,
+                    "include_goals" to options.includeGoals,
+                    "include_balances" to options.includeBalances,
+                    "include_pending" to options.includePending
                 )
             )
             onResult(excelString)
@@ -564,6 +594,7 @@ class PiggyLedgerViewModel(
     suspend fun ensureRevenueCatIdentitySynced() {
         try {
             if (!com.revenuecat.purchases.Purchases.isConfigured) return
+            val sessionEpoch = UserPreferences.authSessionEpoch.get()
             val authenticated = userPreferences.isAuthenticated.first()
             val savedUserId = userPreferences.authUserId.first().trim()
             if (authenticated && savedUserId.isNotEmpty() &&
@@ -580,7 +611,9 @@ class PiggyLedgerViewModel(
                                 val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true ||
                                     customerInfo.entitlements.all.values.any { it.isActive }
                                 viewModelScope.launch {
-                                    userPreferences.savePremiumStatus(isProActive)
+                                    if (!UserPreferences.isWriteBlockedForSession(sessionEpoch)) {
+                                        userPreferences.savePremiumStatus(isProActive)
+                                    }
                                 }
                                 if (cont.isActive) cont.resumeWith(Result.success(Unit))
                             }
@@ -601,12 +634,15 @@ class PiggyLedgerViewModel(
     fun checkRevenueCatPremiumStatus() {
         try {
             if (com.revenuecat.purchases.Purchases.isConfigured) {
+                val sessionEpoch = UserPreferences.authSessionEpoch.get()
                 com.revenuecat.purchases.Purchases.sharedInstance.getCustomerInfo(
                     object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
                         override fun onReceived(customerInfo: com.revenuecat.purchases.CustomerInfo) {
                             val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true || customerInfo.entitlements.all.values.any { it.isActive }
                             viewModelScope.launch {
-                                userPreferences.savePremiumStatus(isProActive)
+                                if (!UserPreferences.isWriteBlockedForSession(sessionEpoch)) {
+                                    userPreferences.savePremiumStatus(isProActive)
+                                }
                             }
                         }
                         override fun onError(error: com.revenuecat.purchases.PurchasesError) {
@@ -622,6 +658,7 @@ class PiggyLedgerViewModel(
 
     fun setAuthUser(email: String, name: String, photoUrl: String, clerkUserId: String = "", phone: String = "", birthDate: String = "") {
         viewModelScope.launch {
+            val sessionEpoch = UserPreferences.bumpAuthSessionEpoch()
             userPreferences.saveAuthentication(true, email, name, photoUrl, phone, birthDate, userId = clerkUserId)
             val distinctId = email.ifBlank { clerkUserId }
             val personProps = mutableMapOf<String, Any>(
@@ -654,8 +691,10 @@ class PiggyLedgerViewModel(
                                     customerInfo: com.revenuecat.purchases.CustomerInfo,
                                     created: Boolean
                                 ) {
-                                    val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true || customerInfo.entitlements.all.values.any { it.isActive }
-                                    setPremiumStatus(isProActive)
+                                    if (!UserPreferences.isWriteBlockedForSession(sessionEpoch)) {
+                                        val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true || customerInfo.entitlements.all.values.any { it.isActive }
+                                        setPremiumStatus(isProActive)
+                                    }
                                 }
                                 override fun onError(error: com.revenuecat.purchases.PurchasesError) {
                                     android.util.Log.w("PiggyLedgerVM", "RevenueCat logIn warning: ${error.message}")
@@ -743,31 +782,42 @@ class PiggyLedgerViewModel(
                     android.util.Log.w("PiggyLedgerViewModel", "FCM unregister before logout failed", e)
                 }
 
-                wipeLocalData()
+                UserPreferences.beginLogout()
+                try {
+                    wipeLocalData()
 
-                try {
-                    com.clerk.api.Clerk.auth.signOut()
-                } catch (e: Exception) {
-                    android.util.Log.e("PiggyLedgerViewModel", "Clerk sign out failed", e)
-                }
-                
-                try {
-                    if (com.revenuecat.purchases.Purchases.isConfigured) {
-                        com.revenuecat.purchases.Purchases.sharedInstance.logOut(
-                            object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
-                                override fun onReceived(customerInfo: com.revenuecat.purchases.CustomerInfo) {
-                                    setPremiumStatus(false)
-                                }
-                                override fun onError(error: com.revenuecat.purchases.PurchasesError) {
-                                    android.util.Log.e("PiggyLedgerViewModel", "RevenueCat logOut error: ${error.message}")
+                    try {
+                        com.clerk.api.Clerk.auth.signOut()
+                    } catch (e: Exception) {
+                        android.util.Log.e("PiggyLedgerViewModel", "Clerk sign out failed", e)
+                    }
+
+                    try {
+                        if (com.revenuecat.purchases.Purchases.isConfigured) {
+                            kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                                kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                                    com.revenuecat.purchases.Purchases.sharedInstance.logOut(
+                                        object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
+                                            override fun onReceived(customerInfo: com.revenuecat.purchases.CustomerInfo) {
+                                                // clearForLogout already cleared local premium flags; never write back to Room/cloud during logout.
+                                                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                                            }
+                                            override fun onError(error: com.revenuecat.purchases.PurchasesError) {
+                                                android.util.Log.e("PiggyLedgerViewModel", "RevenueCat logOut error: ${error.message}")
+                                                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                                            }
+                                        }
+                                    )
                                 }
                             }
-                        )
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("PiggyLedgerViewModel", "RevenueCat logOut failed", e)
                     }
-                } catch (e: Exception) {
-                    android.util.Log.e("PiggyLedgerViewModel", "RevenueCat logOut failed", e)
+                    userPreferences.saveAuthentication(false, "", "", "", syncToDb = false)
+                } finally {
+                    UserPreferences.endLogout()
                 }
-                userPreferences.saveAuthentication(false, "", "", "")
                 PiggyAnalytics.trackEvent("user_sign_out", mapOf("forced_offline" to forceDeleteIfOffline))
                 PiggyAnalytics.resetSession()
                 com.oryno.piggy_ledger.ui.NotificationHelper(context).showAuthNotification(false)
@@ -780,20 +830,21 @@ class PiggyLedgerViewModel(
         }
     }
 
-    private suspend fun wipeLocalData() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        // FIX(sync): cancel queued/periodic sync workers BEFORE wiping. A stray
-        // pull running after clearAllTables() while still authed would
-        // repopulate the just-wiped rows from cloud.
-        try {
-            com.oryno.piggy_ledger.service.SyncWorker.cancelAll(context.applicationContext)
-        } catch (e: Exception) {
-            android.util.Log.e("PiggyLedgerViewModel", "Cancel sync workers failed", e)
-        }
-        try {
-            PiggyLedgerDatabase.getInstance(context.applicationContext).clearAllTables()
-        } catch (e: Exception) {
-            android.util.Log.e("PiggyLedgerViewModel", "Clear database tables failed", e)
-        }
+    private suspend fun wipeLocalData() = com.oryno.piggy_ledger.service.SyncManager.withSyncLock {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // FIX(sync): cancel queued/periodic sync workers BEFORE wiping. A stray
+            // pull running after clearAllTables() while still authed would
+            // repopulate the just-wiped rows from cloud.
+            try {
+                com.oryno.piggy_ledger.service.SyncWorker.cancelAll(context.applicationContext)
+            } catch (e: Exception) {
+                android.util.Log.e("PiggyLedgerViewModel", "Cancel sync workers failed", e)
+            }
+            try {
+                PiggyLedgerDatabase.getInstance(context.applicationContext).clearAllTables()
+            } catch (e: Exception) {
+                android.util.Log.e("PiggyLedgerViewModel", "Clear database tables failed", e)
+            }
 
         try {
             _pendingDismissedAlertKeys.value = emptySet()
@@ -829,6 +880,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
         } catch (e: Exception) {
             // Widget update fail silent
+        }
         }
     }
 
@@ -1614,18 +1666,27 @@ class PiggyLedgerViewModel(
         viewModelScope, SharingStarted.Eagerly, emptyList()
     )
 
+    private val inFlightPendingResolutions = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     fun resolvePendingTransaction(pendingId: String, accountId: String) {
+        if (!inFlightPendingResolutions.add(pendingId)) return
         viewModelScope.launch {
-            repository.resolvePendingTransaction(pendingId, accountId)
-            PiggyAnalytics.trackEvent(
-                "pending_transaction_resolved",
-                mapOf("pending_id" to pendingId, "account_id" to accountId)
-            )
-            recordStreakAction()
-            com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+            try {
+                val resolved = repository.resolvePendingTransaction(pendingId, accountId)
+                if (resolved) {
+                    PiggyAnalytics.trackEvent(
+                        "pending_transaction_resolved",
+                        mapOf("pending_id" to pendingId, "account_id" to accountId)
+                    )
+                    recordStreakAction()
+                    com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+                    com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
+                    com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+                    com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+                }
+            } finally {
+                inFlightPendingResolutions.remove(pendingId)
+            }
         }
     }
 
@@ -1718,6 +1779,8 @@ class PiggyLedgerViewModel(
             viewModelScope.launch {
                 userPreferences.savePrivacyModeEnabled(true)
                 com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+                com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+                com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             }
         } else {
             BiometricHelper.authenticateToUnhide(
@@ -1729,6 +1792,8 @@ class PiggyLedgerViewModel(
                     viewModelScope.launch {
                         userPreferences.savePrivacyModeEnabled(false)
                         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+                        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+                        com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
                     }
                 },
                 onError = { err ->

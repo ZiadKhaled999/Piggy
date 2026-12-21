@@ -69,7 +69,7 @@ class SmsReceiver : BroadcastReceiver() {
         val clean = token.trim()
         val noSpaces = clean.replace(" ", "").replace("-", "").replace("_", "")
         val words = clean.split(" ", "-", "_").filter { it.length >= 2 }
-        return listOf(clean, noSpaces) + words
+        return (listOf(clean, noSpaces) + words).filter { it.length >= 2 }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -80,8 +80,10 @@ class SmsReceiver : BroadcastReceiver() {
             val sender = messages[0]?.originatingAddress ?: return
             val body = messages.mapNotNull { it?.messageBody }.joinToString("")
             if (body.isBlank()) return
-
-            Log.d("SmsReceiver", "Received SMS from: $sender, Body: $body")
+            if (BankNotificationListenerService.isOneTimeCode(body)) {
+                Log.d("SmsReceiver", "Ignoring OTP SMS")
+                return
+            }
 
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
@@ -128,13 +130,13 @@ class SmsReceiver : BroadcastReceiver() {
                     }
 
                     if (isTrusted) {
-                        Log.d("SmsReceiver", "Sender $sender is verified as trusted. Processing SMS...")
+                        Log.d("SmsReceiver", "Processing SMS from trusted sender")
                         SmsProcessor.process(context, sender, body)
                     } else if (TransactionIngestor.hasTransactionIntent(body)) {
-                        Log.d("SmsReceiver", "Sender $sender not in static whitelist, but contains financial keywords. Processing...")
+                        Log.d("SmsReceiver", "Processing SMS matching financial intent")
                         SmsProcessor.process(context, sender, body)
                     } else {
-                        Log.d("SmsReceiver", "SMS from $sender ignored (no financial keywords)")
+                        Log.d("SmsReceiver", "Ignoring non-financial SMS")
                     }
                 } catch (e: Exception) {
                     Log.e("SmsReceiver", "Error processing incoming SMS in receiver", e)

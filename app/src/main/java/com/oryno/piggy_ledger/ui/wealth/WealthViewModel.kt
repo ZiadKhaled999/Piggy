@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 data class WealthUiState(
     val liveRates: LiveMarketRatesEntity = LiveMarketRatesEntity(),
     val isLoadingPrices: Boolean = false,
+    val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val selectedCountry: SupportedMarketCountry = MarketCountries.DefaultCountry,
     val marketCurrency: String = MarketCountries.DefaultCountry.currency,
@@ -164,33 +165,54 @@ class WealthViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
+        if (_uiState.value.isSubmitting) return
+        if (grams <= 0.0 || (purchasePriceOverride != null && purchasePriceOverride <= 0.0)) {
+            val msg = "Weight and purchase price must be greater than zero."
+            _uiState.update { it.copy(errorMessage = msg) }
+            onError(msg)
+            return
+        }
+
+        _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
         viewModelScope.launch {
-            val purityStr = "${karat}k"
-            val rates = uiState.value.liveRates
-            val rateForKarat = when (karat) {
-                24 -> rates.gold24k
-                18 -> rates.gold18k
-                else -> rates.gold21k
+            try {
+                val current = uiState.value
+                val purityStr = "${karat}k"
+                val rates = current.liveRates
+                val rateForKarat = when (karat) {
+                    24 -> rates.gold24k
+                    18 -> rates.gold18k
+                    else -> rates.gold21k
+                }
+                val calculatedPrice = grams * rateForKarat
+                val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
+
+                val asset = AssetEntity(
+                    userId = resolveActiveUserId(),
+                    type = AssetType.GOLD,
+                    name = name.ifBlank { "Gold ($grams g, ${karat}K)" },
+                    weightGrams = grams,
+                    purity = purityStr,
+                    purchasePrice = finalPurchasePrice,
+                    startDate = purchaseDateMs,
+                    createdAt = purchaseDateMs
+                )
+
+                val result = acquireAssetUseCase(asset, fundingAccountId, current.marketCurrency)
+                result.onSuccess {
+                    _uiState.update { it.copy(isSubmitting = false) }
+                    triggerSync()
+                    onSuccess()
+                }.onFailure { ex ->
+                    val msg = ex.message ?: "Failed to acquire asset"
+                    _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                    onError(msg)
+                }
+            } catch (ex: Exception) {
+                val msg = ex.message ?: "Failed to acquire asset"
+                _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                onError(msg)
             }
-            val calculatedPrice = grams * rateForKarat
-            val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
-
-            val asset = AssetEntity(
-                userId = resolveActiveUserId(),
-                type = AssetType.GOLD,
-                name = name.ifBlank { "Gold ($grams g, ${karat}K)" },
-                weightGrams = grams,
-                purity = purityStr,
-                purchasePrice = finalPurchasePrice,
-                startDate = purchaseDateMs,
-                createdAt = purchaseDateMs
-            )
-
-            val result = acquireAssetUseCase(asset, fundingAccountId)
-            result.onSuccess {
-                triggerSync()
-                onSuccess()
-            }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
         }
     }
 
@@ -204,32 +226,53 @@ class WealthViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
+        if (_uiState.value.isSubmitting) return
+        if (grams <= 0.0 || (purchasePriceOverride != null && purchasePriceOverride <= 0.0)) {
+            val msg = "Weight and purchase price must be greater than zero."
+            _uiState.update { it.copy(errorMessage = msg) }
+            onError(msg)
+            return
+        }
+
+        _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
         viewModelScope.launch {
-            val rates = uiState.value.liveRates
-            val rateForPurity = when (purity) {
-                "925" -> rates.silver925
-                "900" -> rates.silver900
-                else -> rates.silver999
+            try {
+                val current = uiState.value
+                val rates = current.liveRates
+                val rateForPurity = when (purity) {
+                    "925" -> rates.silver925
+                    "900" -> rates.silver900
+                    else -> rates.silver999
+                }
+                val calculatedPrice = grams * rateForPurity
+                val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
+
+                val asset = AssetEntity(
+                    userId = resolveActiveUserId(),
+                    type = AssetType.SILVER,
+                    name = name.ifBlank { "Silver ($grams g)" },
+                    weightGrams = grams,
+                    purity = purity,
+                    purchasePrice = finalPurchasePrice,
+                    startDate = purchaseDateMs,
+                    createdAt = purchaseDateMs
+                )
+
+                val result = acquireAssetUseCase(asset, fundingAccountId, current.marketCurrency)
+                result.onSuccess {
+                    _uiState.update { it.copy(isSubmitting = false) }
+                    triggerSync()
+                    onSuccess()
+                }.onFailure { ex ->
+                    val msg = ex.message ?: "Failed to acquire asset"
+                    _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                    onError(msg)
+                }
+            } catch (ex: Exception) {
+                val msg = ex.message ?: "Failed to acquire asset"
+                _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                onError(msg)
             }
-            val calculatedPrice = grams * rateForPurity
-            val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
-
-            val asset = AssetEntity(
-                userId = resolveActiveUserId(),
-                type = AssetType.SILVER,
-                name = name.ifBlank { "Silver ($grams g)" },
-                weightGrams = grams,
-                purity = purity,
-                purchasePrice = finalPurchasePrice,
-                startDate = purchaseDateMs,
-                createdAt = purchaseDateMs
-            )
-
-            val result = acquireAssetUseCase(asset, fundingAccountId)
-            result.onSuccess {
-                triggerSync()
-                onSuccess()
-            }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
         }
     }
 
@@ -242,23 +285,48 @@ class WealthViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        viewModelScope.launch {
-            val asset = AssetEntity(
-                userId = resolveActiveUserId(),
-                type = AssetType.CERTIFICATE,
-                name = "$bankName Certificate (${annualInterestRate}%)",
-                principalAmount = principal,
-                annualRate = annualInterestRate,
-                purchasePrice = principal,
-                startDate = purchaseDateMs,
-                createdAt = purchaseDateMs
-            )
+        if (_uiState.value.isSubmitting) return
+        if (principal <= 0.0 || annualInterestRate < 0.0 || fundingAccountId.isNullOrBlank()) {
+            val msg = if (fundingAccountId.isNullOrBlank()) {
+                "Please select a funding account for this certificate."
+            } else {
+                "Please enter a valid principal amount and interest rate."
+            }
+            _uiState.update { it.copy(errorMessage = msg) }
+            onError(msg)
+            return
+        }
 
-            val result = acquireAssetUseCase(asset, fundingAccountId)
-            result.onSuccess {
-                triggerSync()
-                onSuccess()
-            }.onFailure { ex -> onError(ex.message ?: "Failed to acquire asset") }
+        _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                val marketCurrency = uiState.value.marketCurrency
+                val asset = AssetEntity(
+                    userId = resolveActiveUserId(),
+                    type = AssetType.CERTIFICATE,
+                    name = "$bankName Certificate (${annualInterestRate}%)",
+                    principalAmount = principal,
+                    annualRate = annualInterestRate,
+                    purchasePrice = principal,
+                    startDate = purchaseDateMs,
+                    createdAt = purchaseDateMs
+                )
+
+                val result = acquireAssetUseCase(asset, fundingAccountId, marketCurrency)
+                result.onSuccess {
+                    _uiState.update { it.copy(isSubmitting = false) }
+                    triggerSync()
+                    onSuccess()
+                }.onFailure { ex ->
+                    val msg = ex.message ?: "Failed to acquire asset"
+                    _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                    onError(msg)
+                }
+            } catch (ex: Exception) {
+                val msg = ex.message ?: "Failed to acquire asset"
+                _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                onError(msg)
+            }
         }
     }
 
@@ -288,17 +356,38 @@ class WealthViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
+        if (_uiState.value.isSubmitting) return
+        if (actualSaleAmount <= 0.0 || destinationAccountId.isBlank()) {
+            val msg = "Please enter valid sale proceeds and destination account."
+            _uiState.update { it.copy(errorMessage = msg) }
+            onError(msg)
+            return
+        }
+
+        _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
         viewModelScope.launch {
-            val result = sellAssetUseCase(
-                assetId = assetId,
-                quantitySoldGrams = gramsSold,
-                actualSaleAmount = actualSaleAmount,
-                destinationAccountId = destinationAccountId
-            )
-            result.onSuccess {
-                triggerSync()
-                onSuccess()
-            }.onFailure { ex -> onError(ex.message ?: "Failed to sell asset") }
+            try {
+                val result = sellAssetUseCase(
+                    assetId = assetId,
+                    quantitySoldGrams = gramsSold,
+                    actualSaleAmount = actualSaleAmount,
+                    destinationAccountId = destinationAccountId,
+                    saleCurrency = uiState.value.marketCurrency
+                )
+                result.onSuccess {
+                    _uiState.update { it.copy(isSubmitting = false) }
+                    triggerSync()
+                    onSuccess()
+                }.onFailure { ex ->
+                    val msg = ex.message ?: "Failed to sell asset"
+                    _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                    onError(msg)
+                }
+            } catch (ex: Exception) {
+                val msg = ex.message ?: "Failed to sell asset"
+                _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                onError(msg)
+            }
         }
     }
 

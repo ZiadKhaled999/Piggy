@@ -233,34 +233,44 @@ class PiggySyncManagerTest {
     }
 
     @Test
-    fun conflictsAndRejected_convergeAndPreventInfiniteRetryLoop() = runBlocking {
+    fun conflictsAndRejected_convergeAndQuarantineWithoutEndlessRepush_untilEdited() = runBlocking {
         val localGoalConflict = Goal(id = "g_conflict", userId = "user_test_123", name = "Local Title", targetAmount = 500.0, updatedAt = 1000L, isSynced = false)
         val localGoalRejected = Goal(id = "g_rejected", userId = "user_test_123", name = "Invalid", targetAmount = 10.0, updatedAt = 1000L, isSynced = false)
         val serverWinnerGoal = localGoalConflict.copy(name = "Server Wins", targetAmount = 900.0, updatedAt = 2000L, isSynced = true)
 
         dao.insertGoals(listOf(localGoalConflict, localGoalRejected))
 
+        var acceptRejected = false
         val transport = FakeSyncTransport().apply {
-            pushHandler = { _, _ ->
-                ApiSyncResult.Success(
-                    PushResponse(
-                        ok = true,
-                        accepted = emptyList(),
-                        conflicts = listOf(
-                            SyncChange(
-                                table = "goals",
-                                id = "g_conflict",
-                                op = "upsert",
-                                updatedAt = 2000L,
-                                deleted = false,
-                                data = toJsonObj(serverWinnerGoal)
+            pushHandler = { _, req ->
+                if (!acceptRejected) {
+                    ApiSyncResult.Success(
+                        PushResponse(
+                            ok = true,
+                            accepted = emptyList(),
+                            conflicts = listOf(
+                                SyncChange(
+                                    table = "goals",
+                                    id = "g_conflict",
+                                    op = "upsert",
+                                    updatedAt = 2000L,
+                                    deleted = false,
+                                    data = toJsonObj(serverWinnerGoal)
+                                )
+                            ),
+                            rejected = listOf(
+                                RejectedChange(table = "goals", id = "g_rejected", reason = "validation_failed")
                             )
-                        ),
-                        rejected = listOf(
-                            RejectedChange(table = "goals", id = "g_rejected", reason = "validation_failed")
                         )
                     )
-                )
+                } else {
+                    ApiSyncResult.Success(
+                        PushResponse(
+                            ok = true,
+                            accepted = req.changes.map { ChangeId(it.table, it.id) }
+                        )
+                    )
+                }
             }
         }
 
@@ -270,12 +280,117 @@ class PiggySyncManagerTest {
         assertTrue(res.ok)
         assertEquals(1, res.conflictsApplied)
         assertEquals(1, res.rejectedCount)
-        assertEquals(0, dao.getTotalUnsyncedCount())
+        // Rejected row remains unsynced (so pending count stays truthful) and is quarantined in sync_rejections
+        assertEquals(1, dao.getTotalUnsyncedCount())
+
+        val rejections = dao.getAllSyncRejectionsSync()
+        assertEquals(1, rejections.size)
+        assertEquals("goals", rejections.first().tableName)
+        assertEquals("g_rejected", rejections.first().rowId)
+        assertEquals(1000L, rejections.first().rejectedUpdatedAt)
+        assertEquals("validation_failed", rejections.first().reason)
+        assertEquals(1, SyncManager.diagnosticsFlow.value.quarantinedRejectedCount)
+        assertEquals(listOf("g_rejected"), SyncManager.diagnosticsFlow.value.syncRejections.map { it.rowId })
 
         val storedWinner = dao.getAllGoalsSync().first { it.id == "g_conflict" }
         assertEquals("Server Wins", storedWinner.name)
         assertEquals(900.0, storedWinner.targetAmount, 0.001)
         assertTrue(storedWinner.isSynced)
+
+        val storedRejected = dao.getAllGoalsSync().first { it.id == "g_rejected" }
+        assertFalse(storedRejected.isSynced)
+
+        // Second sync without editing g_rejected must skip it (no push request sent)
+        val pushCountAfterFirstSync = transport.pushRequests.size
+        val res2 = manager.syncAllDetailed()
+        assertTrue(res2.ok)
+        assertEquals(pushCountAfterFirstSync, transport.pushRequests.size)
+        assertEquals(1, dao.getTotalUnsyncedCount())
+
+        // Editing g_rejected with a new updatedAt un-quarantines it so the fix syncs and clears sync_rejections
+        acceptRejected = true
+        dao.insertGoal(storedRejected.copy(name = "Fixed Title", targetAmount = 100.0, updatedAt = 2000L, isSynced = false))
+        val res3 = manager.syncAllDetailed()
+        assertTrue(res3.ok)
+        assertEquals(1, res3.pushedAccepted)
+        assertEquals(pushCountAfterFirstSync + 1, transport.pushRequests.size)
+        assertEquals(0, dao.getTotalUnsyncedCount())
+        assertTrue(dao.getAllSyncRejectionsSync().isEmpty())
+    }
+
+    @Test
+    fun orphanPostings_allFourCombinations_missingAndDeletedParentWithLiveAndTombstonedPostings() = runBlocking {
+        // Case 3 & 4 share a soft-deleted parent journal entry; Case 1 & 2 reference a missing parent.
+        val deletedJournal = JournalEntryEntity(
+            id = "je_deleted",
+            userId = "user_test_123",
+            description = "Deleted Journal",
+            type = JournalType.EXPENSE,
+            is_deleted = true,
+            isSynced = false
+        )
+        val missingLivePosting = PostingEntity(
+            id = "post_missing_live",
+            userId = "user_test_123",
+            journalEntryId = "je_missing",
+            accountId = "acc_1",
+            amount = 10.0,
+            isDebit = true,
+            is_deleted = false,
+            isSynced = false
+        )
+        val missingTombstonedPosting = PostingEntity(
+            id = "post_missing_tomb",
+            userId = "user_test_123",
+            journalEntryId = "je_missing",
+            accountId = "acc_1",
+            amount = 20.0,
+            isDebit = true,
+            is_deleted = true,
+            isSynced = false
+        )
+        val deletedParentLivePosting = PostingEntity(
+            id = "post_del_parent_live",
+            userId = "user_test_123",
+            journalEntryId = "je_deleted",
+            accountId = "acc_1",
+            amount = 30.0,
+            isDebit = false,
+            is_deleted = false,
+            isSynced = false
+        )
+        val deletedParentTombstonedPosting = PostingEntity(
+            id = "post_del_parent_tomb",
+            userId = "user_test_123",
+            journalEntryId = "je_deleted",
+            accountId = "acc_1",
+            amount = 40.0,
+            isDebit = false,
+            is_deleted = true,
+            isSynced = false
+        )
+
+        dao.insertJournalEntry(deletedJournal)
+        dao.insertPostings(
+            listOf(
+                missingLivePosting,
+                missingTombstonedPosting,
+                deletedParentLivePosting,
+                deletedParentTombstonedPosting
+            )
+        )
+
+        val transport = FakeSyncTransport()
+        val manager = createManager(transport)
+        val res = manager.syncAllDetailed()
+
+        assertTrue(res.ok)
+        assertEquals(3, res.quarantinedOrphans)
+
+        val pushedKeys = transport.pushRequests.flatMap { it.second.changes }.map { "${it.table}:${it.id}" }
+        // Only the deleted journal tombstone and its tombstoned child posting should be pushed.
+        assertEquals(listOf("journal_entries:je_deleted", "postings:post_del_parent_tomb"), pushedKeys)
+        assertEquals(0, dao.getTotalUnsyncedCount())
     }
 
     @Test
@@ -470,5 +585,73 @@ class PiggySyncManagerTest {
         assertTrue(res.isTransientFailure)
         assertEquals(SyncRunStatus.TRANSIENT_ERROR, res.status)
         assertEquals(10L, checkpointStore.get("user_test_123"))
+    }
+
+    @Test
+    fun pullParseError_preservesLocalRowsAndCheckpoint_andIsNonTransient() = runBlocking {
+        checkpointStore.put("user_test_123", 15L)
+        val syncedGoal = Goal(id = "g_synced", userId = "user_test_123", name = "Keep Me", targetAmount = 100.0, updatedAt = 100L, isSynced = true)
+        val dirtyGoal = Goal(id = "g_dirty", userId = "user_test_123", name = "Dirty Local", targetAmount = 200.0, updatedAt = 200L, isSynced = false)
+        dao.insertGoals(listOf(syncedGoal, dirtyGoal))
+
+        val transport = FakeSyncTransport().apply {
+            pullHandler = { _, _, _ ->
+                ApiSyncResult.ParseError("Unexpected token in pull JSON")
+            }
+        }
+
+        val manager = createManager(transport)
+        val res = manager.syncAllDetailed()
+
+        assertFalse(res.ok)
+        assertFalse(res.isTransientFailure)
+        assertEquals(SyncRunStatus.PARSE_ERROR, res.status)
+        assertEquals(15L, checkpointStore.get("user_test_123"))
+        assertEquals(2, dao.getAllGoalsSync().size)
+    }
+
+    @Test
+    fun pullMalformedChangePayload_returnsParseError_andRollsBackCheckpoint() = runBlocking {
+        checkpointStore.put("user_test_123", 20L)
+        val invalidData = kotlinx.serialization.json.buildJsonObject {
+            put("id", kotlinx.serialization.json.JsonPrimitive("g_bad"))
+            put("targetAmount", kotlinx.serialization.json.JsonPrimitive("not-a-double"))
+        }
+
+        val transport = FakeSyncTransport().apply {
+            pullHandler = { _, _, _ ->
+                ApiSyncResult.Success(
+                    PullResponse(
+                        changes = listOf(SyncChange("goals", "g_bad", "upsert", 5000L, false, invalidData)),
+                        checkpoint = 99L,
+                        hasMore = false
+                    )
+                )
+            }
+        }
+
+        val manager = createManager(transport)
+        val res = manager.syncAllDetailed()
+
+        assertFalse(res.ok)
+        assertFalse(res.isTransientFailure)
+        assertEquals(SyncRunStatus.PARSE_ERROR, res.status)
+        assertEquals(20L, checkpointStore.get("user_test_123"))
+    }
+
+    @Test
+    fun pushParseError_preservesUnsyncedRow_andReturnsParseError() = runBlocking {
+        dao.insertGoal(Goal(id = "g_local", userId = "user_test_123", name = "Unsynced", targetAmount = 100.0, isSynced = false))
+        val transport = FakeSyncTransport().apply {
+            pushHandler = { _, _ -> ApiSyncResult.ParseError("Malformed push response") }
+        }
+
+        val manager = createManager(transport)
+        val res = manager.syncAllDetailed()
+
+        assertFalse(res.ok)
+        assertFalse(res.isTransientFailure)
+        assertEquals(SyncRunStatus.PARSE_ERROR, res.status)
+        assertEquals(1, dao.getTotalUnsyncedCount())
     }
 }

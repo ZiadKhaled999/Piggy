@@ -10,6 +10,7 @@ import com.oryno.piggy_ledger.data.Goal
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.data.Transaction
 import com.oryno.piggy_ledger.data.UserPreferences
+import com.oryno.piggy_ledger.ui.CurrencyConverter
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -89,7 +90,8 @@ object FinancialRingsWidgetData {
             savingsLabel = localizedContext.getString(R.string.widget_rings_savings),
             spendingLabel = localizedContext.getString(R.string.widget_rings_spending),
             isRtl = isRtl,
-            locale = locale
+            locale = locale,
+            targetCurrency = currencyCode.ifBlank { "EGP" }
         )
     }
 
@@ -106,7 +108,8 @@ object FinancialRingsWidgetData {
         isRtl: Boolean = false,
         monthlyBudget: Double = 0.0,
         nowMillis: Long = System.currentTimeMillis(),
-        locale: Locale = Locale.US
+        locale: Locale = Locale.US,
+        targetCurrency: String = "EGP"
     ): FinancialRingsSnapshot {
         val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val dayNumber = cal.get(Calendar.DAY_OF_MONTH).toString()
@@ -149,10 +152,9 @@ object FinancialRingsWidgetData {
             set(Calendar.MILLISECOND, 999)
         }.timeInMillis
 
-        val validAccountIds = accounts
-            .filter { !it.is_deleted && !it.isSystemAccount }
-            .map { it.id }
-            .toSet()
+        val activeAccounts = accounts.filter { !it.is_deleted && !it.isSystemAccount }
+        val validAccountIds = activeAccounts.map { it.id }.toSet()
+        val accountCurrencyMap = activeAccounts.associate { it.id to it.currency.ifBlank { targetCurrency } }
 
         val validTxs = transactions.filter { tx ->
             !tx.is_deleted && validAccountIds.contains(tx.account_id)
@@ -161,11 +163,16 @@ object FinancialRingsWidgetData {
         val currMonthTxs = validTxs.filter { it.timestamp in currMonthStart..currMonthEnd }
         val prevMonthTxs = validTxs.filter { it.timestamp in prevMonthStart..prevMonthEnd }
 
-        val monthIncome = currMonthTxs.filter { it.amount > 0.0 }.sumOf { it.amount }
-        val monthSpending = currMonthTxs.filter { it.amount < 0.0 }.sumOf { abs(it.amount) }
+        fun convertTxAmount(tx: AccountTransaction): Double {
+            val fromCurrency = accountCurrencyMap[tx.account_id] ?: targetCurrency
+            return CurrencyConverter.convert(tx.amount, fromCurrency, targetCurrency)
+        }
 
-        val prevMonthIncome = prevMonthTxs.filter { it.amount > 0.0 }.sumOf { it.amount }
-        val prevMonthSpending = prevMonthTxs.filter { it.amount < 0.0 }.sumOf { abs(it.amount) }
+        val monthIncome = currMonthTxs.filter { it.amount > 0.0 }.sumOf { convertTxAmount(it) }
+        val monthSpending = currMonthTxs.filter { it.amount < 0.0 }.sumOf { abs(convertTxAmount(it)) }
+
+        val prevMonthIncome = prevMonthTxs.filter { it.amount > 0.0 }.sumOf { convertTxAmount(it) }
+        val prevMonthSpending = prevMonthTxs.filter { it.amount < 0.0 }.sumOf { abs(convertTxAmount(it)) }
 
         val activeGoals = goals.filter { !it.is_deleted }
         val totalGoalTarget = activeGoals.sumOf { it.targetAmount }

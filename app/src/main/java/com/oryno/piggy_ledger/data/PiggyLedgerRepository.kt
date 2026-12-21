@@ -1,6 +1,7 @@
 package com.oryno.piggy_ledger.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context: android.content.Context) {
@@ -22,6 +23,7 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
     val includedAccounts: Flow<List<Account>> = dao.getIncludedAccounts()
     val allSubscriptions: Flow<List<SubscriptionEntity>> = dao.getAllSubscriptionsFlow()
     val allJournalEntries: Flow<List<JournalEntryEntity>> = dao.getAllJournalEntriesFlow()
+    val allSyncRejections: Flow<List<SyncRejectionEntity>> = dao.getAllSyncRejectionsFlow()
 
     suspend fun getPendingUploadCount(): Int = dao.getTotalUnsyncedCount()
 
@@ -172,45 +174,25 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
             SystemAccountsHelper.SYS_OPENING_BALANCE_ID
         )
 
-        if (backup.goals.isNotEmpty()) {
-            dao.insertGoals(backup.goals.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.transactions.isNotEmpty()) {
-            dao.insertTransactions(backup.transactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.loans.isNotEmpty()) {
-            dao.insertLoans(backup.loans.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.loanPayments.isNotEmpty()) {
-            dao.insertLoanPayments(backup.loanPayments.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.accounts.isNotEmpty()) {
-            dao.insertAccounts(backup.accounts.map { acc ->
+        dao.restoreAllInTransaction(
+            goals = backup.goals.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            transactions = backup.transactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            loans = backup.loans.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            loanPayments = backup.loanPayments.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            accounts = backup.accounts.map { acc ->
                 if (acc.id in systemTemplateIds) {
                     acc.copy(userId = "", isSystemAccount = true, isSynced = true)
                 } else {
                     acc.copy(userId = activeUserId, updatedAt = now, isSynced = false)
                 }
-            })
-        }
-        if (backup.accountTransactions.isNotEmpty()) {
-            dao.insertAccountTransactions(backup.accountTransactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.pendingTransactions.isNotEmpty()) {
-            dao.insertPendingTransactions(backup.pendingTransactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.assets.isNotEmpty()) {
-            dao.insertAssets(backup.assets.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.subscriptions.isNotEmpty()) {
-            dao.insertSubscriptions(backup.subscriptions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.journalEntries.isNotEmpty()) {
-            dao.insertJournalEntries(backup.journalEntries.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
-        if (backup.postings.isNotEmpty()) {
-            dao.insertPostings(backup.postings.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) })
-        }
+            },
+            accountTransactions = backup.accountTransactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            pendingTransactions = backup.pendingTransactions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            assets = backup.assets.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            subscriptions = backup.subscriptions.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            journalEntries = backup.journalEntries.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) },
+            postings = backup.postings.map { it.copy(userId = activeUserId, updatedAt = now, isSynced = false) }
+        )
         if (backup.streakDates.isNotEmpty()) {
             val currentDates = StreakManager.getActionDates(context)
             val mergedDates = currentDates.toMutableSet().apply { addAll(backup.streakDates) }
@@ -234,7 +216,18 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         dao.deletePendingTransactionById(id)
         triggerSync()
     }
-    suspend fun resolvePendingTransaction(pendingId: String, accountId: String) { dao.resolvePendingTransaction(pendingId, accountId); triggerSync() }
+    suspend fun resolvePendingTransaction(pendingId: String, accountId: String): Boolean {
+        val fallbackCurrency = try {
+            UserPreferences(context).appCurrency.first()
+        } catch (_: Exception) {
+            "EGP"
+        }.ifBlank { "EGP" }
+        val resolved = dao.resolvePendingTransaction(pendingId, accountId, fallbackCurrency)
+        if (resolved) {
+            triggerSync()
+        }
+        return resolved
+    }
     suspend fun clearPendingReviewFlag(id: String) { dao.clearPendingReviewFlag(id); triggerSync() }
 
     suspend fun saveOnboardingAnswer(key: String, value: String) {

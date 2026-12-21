@@ -85,7 +85,8 @@ class FinancialRingsWidgetTest {
             goalTransactions = goalTxs,
             currencySymbol = "$",
             nowMillis = dec3,
-            locale = Locale.US
+            locale = Locale.US,
+            targetCurrency = "USD"
         )
 
         assertEquals("3", snapshot.dayNumber)

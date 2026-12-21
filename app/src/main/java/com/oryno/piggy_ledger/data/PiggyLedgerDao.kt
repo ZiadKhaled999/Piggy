@@ -288,7 +288,7 @@ interface PiggyLedgerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAccountTransaction(transaction: AccountTransaction)
 
-    @Query("UPDATE subscriptions SET accountId = NULL, autoDebit = 0, isSynced = 0, updatedAt = :updatedAt WHERE accountId = :accountId AND is_deleted = 0")
+    @Query("UPDATE subscriptions SET accountId = '', autoDebit = 0, isSynced = 0, updatedAt = :updatedAt WHERE accountId = :accountId AND is_deleted = 0")
     suspend fun detachSubscriptionsFromAccount(accountId: String, updatedAt: Long = System.currentTimeMillis())
 
     @Query("UPDATE loans SET accountId = NULL, isSynced = 0, updatedAt = :updatedAt WHERE accountId = :accountId AND is_deleted = 0")
@@ -334,6 +334,120 @@ interface PiggyLedgerDao {
         insertPostings(postings)
         updateAccount(updatedFromAccount)
         updateAccount(updatedToAccount)
+    }
+
+    @androidx.room.Transaction
+    suspend fun executeValidatedTransfer(
+        fromAccountId: String,
+        toAccountId: String,
+        amount: Double,
+        description: String,
+        date: Long,
+        userIdFallback: String
+    ): JournalEntryEntity {
+        require(amount > 0.0) { "Transfer amount must be greater than zero." }
+        require(fromAccountId != toAccountId) { "Source and destination accounts cannot be the same." }
+
+        val fromAccount = getAccountById(fromAccountId)
+            ?: throw IllegalArgumentException("Source account not found.")
+        val toAccount = getAccountById(toAccountId)
+            ?: throw IllegalArgumentException("Destination account not found.")
+
+        when (fromAccount.type) {
+            AccountType.CARD -> {
+                val availableCredit = fromAccount.available_credit
+                    ?: ((fromAccount.credit_limit ?: 0.0) + fromAccount.current_balance)
+                if (fromAccount.credit_limit != null || fromAccount.available_credit != null) {
+                    if (availableCredit + 0.0001 < amount) {
+                        throw com.oryno.piggy_ledger.domain.usecase.InsufficientFundsException(
+                            "Insufficient available credit in ${fromAccount.name}. Available: $availableCredit ${fromAccount.currency}"
+                        )
+                    }
+                }
+            }
+            AccountType.LIABILITY -> Unit
+            else -> {
+                if (fromAccount.current_balance + 0.0001 < amount) {
+                    throw com.oryno.piggy_ledger.domain.usecase.InsufficientFundsException(
+                        "Insufficient balance in ${fromAccount.name}. Available: ${fromAccount.current_balance} ${fromAccount.currency}"
+                    )
+                }
+            }
+        }
+
+        val creditedAmount = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
+            amount,
+            fromAccount.currency,
+            toAccount.currency
+        )
+        val isCrossCurrency = !fromAccount.currency.equals(toAccount.currency, ignoreCase = true)
+
+        val resolvedUserId = fromAccount.userId.ifBlank {
+            toAccount.userId.ifBlank { userIdFallback }
+        }
+        val journalEntryId = java.util.UUID.randomUUID().toString()
+        val baseDesc = description.ifBlank { "Transfer from ${fromAccount.name} to ${toAccount.name}" }
+        val desc = if (isCrossCurrency) {
+            "$baseDesc (${String.format(java.util.Locale.US, "%.2f", amount)} ${fromAccount.currency} → ${String.format(java.util.Locale.US, "%.2f", creditedAmount)} ${toAccount.currency})"
+        } else {
+            baseDesc
+        }
+
+        val journalEntry = JournalEntryEntity(
+            id = journalEntryId,
+            userId = resolvedUserId,
+            date = date,
+            description = desc,
+            type = JournalType.TRANSFER
+        )
+
+        val debitPosting = PostingEntity(
+            userId = resolvedUserId,
+            journalEntryId = journalEntryId,
+            accountId = toAccountId,
+            amount = creditedAmount,
+            isDebit = true
+        )
+        val creditPosting = PostingEntity(
+            userId = resolvedUserId,
+            journalEntryId = journalEntryId,
+            accountId = fromAccountId,
+            amount = amount,
+            isDebit = false
+        )
+
+        val now = System.currentTimeMillis()
+        val updatedFromAvailable = if (fromAccount.type == AccountType.CARD && fromAccount.available_credit != null) {
+            fromAccount.available_credit - amount
+        } else {
+            fromAccount.available_credit
+        }
+        val updatedToAvailable = if (toAccount.type == AccountType.CARD && toAccount.available_credit != null) {
+            toAccount.available_credit + creditedAmount
+        } else {
+            toAccount.available_credit
+        }
+
+        val updatedFrom = fromAccount.copy(
+            current_balance = fromAccount.current_balance - amount,
+            available_credit = updatedFromAvailable,
+            isSynced = false,
+            updatedAt = now
+        )
+        val updatedTo = toAccount.copy(
+            current_balance = toAccount.current_balance + creditedAmount,
+            available_credit = updatedToAvailable,
+            isSynced = false,
+            updatedAt = now
+        )
+
+        executeAtomicTransfer(
+            journalEntry = journalEntry,
+            postings = listOf(debitPosting, creditPosting),
+            updatedFromAccount = updatedFrom,
+            updatedToAccount = updatedTo
+        )
+        return journalEntry
     }
 
     @androidx.room.Transaction
@@ -427,6 +541,131 @@ interface PiggyLedgerDao {
     }
 
     @androidx.room.Transaction
+    suspend fun executeValidatedAssetAcquisition(
+        asset: AssetEntity,
+        fundingAccountId: String?,
+        marketCurrency: String,
+        userIdFallback: String
+    ): AssetEntity {
+        val journalEntryId = java.util.UUID.randomUUID().toString()
+        val resolvedUserId = asset.userId.ifBlank { userIdFallback }
+        val normalizedAsset = if (asset.userId.isBlank()) asset.copy(userId = resolvedUserId) else asset
+
+        if (!fundingAccountId.isNullOrBlank()) {
+            val bankAccount = getAccountById(fundingAccountId)
+                ?: throw IllegalArgumentException("Funding account not found.")
+
+            val debitInAccountCurrency = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
+                normalizedAsset.purchasePrice,
+                marketCurrency,
+                bankAccount.currency
+            )
+
+            when (bankAccount.type) {
+                AccountType.CARD -> {
+                    val availableCredit = bankAccount.available_credit
+                        ?: ((bankAccount.credit_limit ?: 0.0) + bankAccount.current_balance)
+                    if (bankAccount.credit_limit != null || bankAccount.available_credit != null) {
+                        if (availableCredit + 0.0001 < debitInAccountCurrency) {
+                            throw com.oryno.piggy_ledger.domain.usecase.InsufficientFundsException(
+                                "Insufficient available credit in ${bankAccount.name}. Available: $availableCredit ${bankAccount.currency}"
+                            )
+                        }
+                    }
+                }
+                AccountType.LIABILITY -> Unit
+                else -> {
+                    if (bankAccount.current_balance + 0.0001 < debitInAccountCurrency) {
+                        throw com.oryno.piggy_ledger.domain.usecase.InsufficientFundsException(
+                            "Insufficient funds in ${bankAccount.name}. Available: ${bankAccount.current_balance} ${bankAccount.currency}"
+                        )
+                    }
+                }
+            }
+
+            val isCrossCurrency = !marketCurrency.equals(bankAccount.currency, ignoreCase = true)
+            val fxSuffix = if (isCrossCurrency) {
+                " (${String.format(java.util.Locale.US, "%.2f", normalizedAsset.purchasePrice)} $marketCurrency → ${String.format(java.util.Locale.US, "%.2f", debitInAccountCurrency)} ${bankAccount.currency})"
+            } else {
+                ""
+            }
+            val journalEntry = JournalEntryEntity(
+                id = journalEntryId,
+                userId = resolvedUserId,
+                date = normalizedAsset.startDate,
+                description = "Acquired asset: ${normalizedAsset.name}$fxSuffix",
+                type = JournalType.ASSET_BUY
+            )
+
+            val debitAsset = PostingEntity(
+                userId = resolvedUserId,
+                journalEntryId = journalEntryId,
+                accountId = normalizedAsset.id,
+                amount = normalizedAsset.purchasePrice,
+                isDebit = true
+            )
+            val creditBank = PostingEntity(
+                userId = resolvedUserId,
+                journalEntryId = journalEntryId,
+                accountId = fundingAccountId,
+                amount = debitInAccountCurrency,
+                isDebit = false
+            )
+
+            val updatedAvailableCredit = if (bankAccount.type == AccountType.CARD && bankAccount.available_credit != null) {
+                bankAccount.available_credit - debitInAccountCurrency
+            } else {
+                bankAccount.available_credit
+            }
+            val updatedAccount = bankAccount.copy(
+                current_balance = bankAccount.current_balance - debitInAccountCurrency,
+                available_credit = updatedAvailableCredit,
+                isSynced = false,
+                updatedAt = System.currentTimeMillis()
+            )
+
+            executeAssetAcquisition(
+                asset = normalizedAsset,
+                journalEntry = journalEntry,
+                postings = listOf(debitAsset, creditBank),
+                updatedFundingAccount = updatedAccount
+            )
+        } else {
+            val journalEntry = JournalEntryEntity(
+                id = journalEntryId,
+                userId = resolvedUserId,
+                date = normalizedAsset.startDate,
+                description = "Pre-owned asset registered: ${normalizedAsset.name}",
+                type = JournalType.ASSET_BUY
+            )
+
+            val debitAsset = PostingEntity(
+                userId = resolvedUserId,
+                journalEntryId = journalEntryId,
+                accountId = normalizedAsset.id,
+                amount = normalizedAsset.purchasePrice,
+                isDebit = true
+            )
+            val creditEquity = PostingEntity(
+                userId = resolvedUserId,
+                journalEntryId = journalEntryId,
+                accountId = SystemAccountsHelper.SYS_OPENING_BALANCE_ID,
+                amount = normalizedAsset.purchasePrice,
+                isDebit = false
+            )
+
+            executeAssetAcquisition(
+                asset = normalizedAsset,
+                journalEntry = journalEntry,
+                postings = listOf(debitAsset, creditEquity),
+                updatedFundingAccount = null
+            )
+        }
+
+        return normalizedAsset
+    }
+
+    @androidx.room.Transaction
     suspend fun executeAssetSale(
         assetId: String,
         updatedAsset: AssetEntity?,
@@ -444,6 +683,116 @@ interface PiggyLedgerDao {
         } else if (updatedAsset != null) {
             updateAsset(updatedAsset)
         }
+    }
+
+    @androidx.room.Transaction
+    suspend fun executeValidatedAssetSale(
+        assetId: String,
+        quantitySoldGrams: Double,
+        actualSaleAmount: Double,
+        destinationAccountId: String,
+        saleCurrency: String,
+        userIdFallback: String
+    ): Boolean {
+        require(actualSaleAmount > 0.0) { "Sale proceeds must be greater than zero." }
+        val asset = getAssetByIdSync(assetId)
+            ?: throw IllegalArgumentException("Asset not found.")
+        val destinationAccount = getAccountById(destinationAccountId)
+            ?: throw IllegalArgumentException("Destination account not found.")
+
+        val totalQuantity = if (asset.type == AssetType.CERTIFICATE) 1.0 else asset.weightGrams
+        if (asset.type != AssetType.CERTIFICATE) {
+            require(quantitySoldGrams > 0.0) { "Quantity to sell must be greater than zero." }
+            require(quantitySoldGrams <= totalQuantity + 0.0001) {
+                "Cannot sell more than owned weight (${asset.weightGrams} g)."
+            }
+        }
+
+        val resolvedUserId = asset.userId.ifBlank {
+            destinationAccount.userId.ifBlank { userIdFallback }
+        }
+        val validQuantitySold = if (asset.type == AssetType.CERTIFICATE) 1.0 else minOf(quantitySoldGrams, totalQuantity)
+        val costBasisSold = if (totalQuantity > 0) (asset.purchasePrice / totalQuantity) * validQuantitySold else asset.purchasePrice
+        val realizedProfit = actualSaleAmount - costBasisSold
+
+        val proceedsInAccountCurrency = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
+            actualSaleAmount,
+            saleCurrency,
+            destinationAccount.currency
+        )
+        val isCrossCurrency = !saleCurrency.equals(destinationAccount.currency, ignoreCase = true)
+        val fxSuffix = if (isCrossCurrency) {
+            " (${String.format(java.util.Locale.US, "%.2f", actualSaleAmount)} $saleCurrency → ${String.format(java.util.Locale.US, "%.2f", proceedsInAccountCurrency)} ${destinationAccount.currency})"
+        } else {
+            ""
+        }
+
+        val journalEntryId = java.util.UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val journalEntry = JournalEntryEntity(
+            id = journalEntryId,
+            userId = resolvedUserId,
+            date = now,
+            description = "Sold asset: ${asset.name}$fxSuffix",
+            type = JournalType.INCOME
+        )
+
+        val debitDestination = PostingEntity(
+            userId = resolvedUserId,
+            journalEntryId = journalEntryId,
+            accountId = destinationAccountId,
+            amount = proceedsInAccountCurrency,
+            isDebit = true
+        )
+        val creditAsset = PostingEntity(
+            userId = resolvedUserId,
+            journalEntryId = journalEntryId,
+            accountId = asset.id,
+            amount = costBasisSold,
+            isDebit = false
+        )
+        val gainOrLossPosting = PostingEntity(
+            userId = resolvedUserId,
+            journalEntryId = journalEntryId,
+            accountId = SystemAccountsHelper.SYS_UNCAT_INCOME_ID,
+            amount = kotlin.math.abs(realizedProfit),
+            isDebit = realizedProfit < 0.0
+        )
+
+        val updatedAvailableCredit = if (destinationAccount.type == AccountType.CARD && destinationAccount.available_credit != null) {
+            destinationAccount.available_credit + proceedsInAccountCurrency
+        } else {
+            destinationAccount.available_credit
+        }
+        val updatedBank = destinationAccount.copy(
+            current_balance = destinationAccount.current_balance + proceedsInAccountCurrency,
+            available_credit = updatedAvailableCredit,
+            isSynced = false,
+            updatedAt = now
+        )
+
+        val remainingGrams = totalQuantity - validQuantitySold
+        val shouldDelete = remainingGrams <= 0.001 || asset.type == AssetType.CERTIFICATE
+        val updatedAsset = if (shouldDelete) null else {
+            val remainingRatio = remainingGrams / totalQuantity
+            asset.copy(
+                weightGrams = remainingGrams,
+                purchasePrice = asset.purchasePrice * remainingRatio,
+                updatedAt = now,
+                isSynced = false
+            )
+        }
+
+        executeAssetSale(
+            assetId = assetId,
+            updatedAsset = updatedAsset,
+            deleteAsset = shouldDelete,
+            journalEntry = journalEntry,
+            postings = listOf(debitDestination, creditAsset, gainOrLossPosting),
+            updatedDestinationAccount = updatedBank,
+            now = now
+        )
+        return true
     }
 
     @androidx.room.Transaction
@@ -680,17 +1029,38 @@ interface PiggyLedgerDao {
     @Query("UPDATE onboarding_answers SET userId = :userId, isSynced = 0 WHERE userId IS NULL OR userId = '' OR userId = 'local_user'")
     suspend fun assignUserIdToUnownedOnboardingAnswers(userId: String)
 
+    @Query("UPDATE pending_transactions SET is_deleted = 1, isSynced = 0, updatedAt = :updatedAt WHERE id = :id AND is_deleted = 0")
+    suspend fun claimPendingTransactionForResolution(id: String, updatedAt: Long = System.currentTimeMillis()): Int
+
     @androidx.room.Transaction
-    suspend fun resolvePendingTransaction(pendingId: String, accountId: String) {
-        val pending = getPendingTransactionById(pendingId) ?: return
-        val account = getAccountById(accountId) ?: return
+    suspend fun resolvePendingTransaction(
+        pendingId: String,
+        accountId: String,
+        fallbackCurrency: String = "EGP"
+    ): Boolean {
+        val pending = getPendingTransactionById(pendingId) ?: return false
+        if (pending.is_deleted) return false
+        val account = getAccountById(accountId) ?: return false
+        val now = System.currentTimeMillis()
+        val claimedRows = claimPendingTransactionForResolution(pendingId, now)
+        if (claimedRows != 1) return false
+
         val isIncome = pending.amount > 0
         val absAmount = kotlin.math.abs(pending.amount)
+        val sourceCurrency = com.oryno.piggy_ledger.ui.inferCurrencyFromPendingBody(
+            pending.raw_sms_body.ifBlank { pending.merchant },
+            fallbackCurrency
+        )
+        val convertedAmount = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
+            absAmount,
+            sourceCurrency,
+            account.currency
+        )
         val combinedText = "${pending.sender} ${pending.merchant} ${pending.raw_sms_body} ${pending.sourceKey ?: ""}".lowercase()
         val isInstaPayTx = combinedText.contains("instapay") || combinedText.contains("انستاباي")
-        processSmsTransaction(
+        val txId = processSmsTransaction(
             accountId = accountId,
-            amount = absAmount,
+            amount = convertedAmount,
             merchant = pending.merchant,
             applyInstaPayFee = isInstaPayTx && account.insta_pay_fee,
             isIncome = isIncome,
@@ -698,8 +1068,8 @@ interface PiggyLedgerDao {
             sourceKey = pending.sourceKey,
             reference = pending.reference,
             userId = pending.userId.ifBlank { account.userId }
-        )
-        deletePendingTransactionById(pendingId)
+        ) ?: throw IllegalStateException("Failed to record resolved transaction for account $accountId")
+        return txId.isNotBlank()
     }
 
     @Query("SELECT * FROM ai_conversations WHERE is_deleted = 0 ORDER BY isPinned DESC, updatedAt DESC")
@@ -1114,6 +1484,50 @@ interface PiggyLedgerDao {
         deleteSyncedStreakDates()
         deleteSyncedUserPreferences()
         deleteSyncedOnboardingAnswers()
+    }
+
+    // Rejected sync rows quarantine (version-keyed by rejectedUpdatedAt)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSyncRejections(rejections: List<SyncRejectionEntity>)
+
+    @Query("SELECT * FROM sync_rejections ORDER BY rejectedAt DESC")
+    suspend fun getAllSyncRejectionsSync(): List<SyncRejectionEntity>
+
+    @Query("SELECT * FROM sync_rejections ORDER BY rejectedAt DESC")
+    fun getAllSyncRejectionsFlow(): Flow<List<SyncRejectionEntity>>
+
+    @Query("DELETE FROM sync_rejections WHERE tableName = :tableName AND rowId = :rowId")
+    suspend fun deleteSyncRejection(tableName: String, rowId: String)
+
+    @Query("DELETE FROM sync_rejections")
+    suspend fun clearSyncRejections()
+
+    // Atomic backup restore (parent-before-child inside one transaction)
+    @androidx.room.Transaction
+    suspend fun restoreAllInTransaction(
+        goals: List<Goal>,
+        transactions: List<Transaction>,
+        loans: List<Loan>,
+        loanPayments: List<LoanPayment>,
+        accounts: List<Account>,
+        accountTransactions: List<AccountTransaction>,
+        pendingTransactions: List<PendingTransaction>,
+        assets: List<AssetEntity>,
+        subscriptions: List<SubscriptionEntity>,
+        journalEntries: List<JournalEntryEntity>,
+        postings: List<PostingEntity>
+    ) {
+        if (goals.isNotEmpty()) insertGoals(goals)
+        if (accounts.isNotEmpty()) insertAccounts(accounts)
+        if (loans.isNotEmpty()) insertLoans(loans)
+        if (assets.isNotEmpty()) insertAssets(assets)
+        if (subscriptions.isNotEmpty()) insertSubscriptions(subscriptions)
+        if (journalEntries.isNotEmpty()) insertJournalEntries(journalEntries)
+        if (transactions.isNotEmpty()) insertTransactions(transactions)
+        if (loanPayments.isNotEmpty()) insertLoanPayments(loanPayments)
+        if (accountTransactions.isNotEmpty()) insertAccountTransactions(accountTransactions)
+        if (pendingTransactions.isNotEmpty()) insertPendingTransactions(pendingTransactions)
+        if (postings.isNotEmpty()) insertPostings(postings)
     }
 
 }

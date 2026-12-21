@@ -10,6 +10,9 @@ import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.data.UserPreferences
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.runBlocking
 
 class GoalsWidgetProvider : AppWidgetProvider() {
 
@@ -33,8 +36,25 @@ class GoalsWidgetProvider : AppWidgetProvider() {
                 val savedAmount = intent.getDoubleExtra("extra_saved_amount", 0.0)
                 val progress = intent.getIntExtra("extra_progress", 0)
                 val currencySymbol = intent.getStringExtra("extra_currency_symbol") ?: ""
+                val extraPrivacy = intent.getBooleanExtra("extra_is_privacy_mode", false)
+                val prefPrivacy = try {
+                    runBlocking { UserPreferences(context).isPrivacyModeEnabled.firstOrNull() ?: false }
+                } catch (_: Exception) {
+                    false
+                }
+                val isPrivacyMode = extraPrivacy || prefPrivacy
 
-                showGoalDetail(context, appWidgetManager, appWidgetId, goalName, targetAmount, savedAmount, progress, currencySymbol)
+                showGoalDetail(
+                    context,
+                    appWidgetManager,
+                    appWidgetId,
+                    goalName,
+                    targetAmount,
+                    savedAmount,
+                    progress,
+                    currencySymbol,
+                    isPrivacyMode
+                )
             }
         } else if (action == WidgetUtils.ACTION_GOAL_BACK || action.endsWith("ACTION_GOAL_BACK")) {
             val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -88,7 +108,8 @@ class GoalsWidgetProvider : AppWidgetProvider() {
         targetAmount: Double,
         savedAmount: Double,
         progress: Int,
-        currencySymbol: String
+        currencySymbol: String,
+        isPrivacyMode: Boolean
     ) {
         val localizedContext = WidgetUtils.getLocalizedContext(context)
         val views = RemoteViews(context.packageName, R.layout.widget_goals)
@@ -103,7 +124,11 @@ class GoalsWidgetProvider : AppWidgetProvider() {
 
         // Data bindings
         views.setTextViewText(R.id.tv_detail_goal_name, goalName)
-        views.setTextViewText(R.id.tv_detail_saved_amount, WidgetUtils.formatWidgetAmount(savedAmount, currencySymbol))
+        views.setTextViewText(
+            R.id.tv_detail_saved_amount,
+            if (isPrivacyMode) SummaryWidgetProvider.PRIVACY_MASK
+            else WidgetUtils.formatWidgetAmount(savedAmount, currencySymbol)
+        )
 
         val isOpen = targetAmount <= 0.0
         if (isOpen) {
@@ -114,8 +139,17 @@ class GoalsWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.tv_header_goal_progress, View.VISIBLE)
             views.setViewVisibility(R.id.tv_detail_goal_target, View.VISIBLE)
             views.setViewVisibility(R.id.pb_detail_progress, View.VISIBLE)
-            views.setTextViewText(R.id.tv_detail_goal_target, " / " + WidgetUtils.formatWidgetAmount(targetAmount, currencySymbol))
-            views.setProgressBar(R.id.pb_detail_progress, 100, progress.coerceIn(0, 100), false)
+            views.setTextViewText(
+                R.id.tv_detail_goal_target,
+                if (isPrivacyMode) " / ${SummaryWidgetProvider.PRIVACY_MASK}"
+                else " / " + WidgetUtils.formatWidgetAmount(targetAmount, currencySymbol)
+            )
+            views.setProgressBar(
+                R.id.pb_detail_progress,
+                100,
+                if (isPrivacyMode) 0 else progress.coerceIn(0, 100),
+                false
+            )
         }
 
         // Setup back button

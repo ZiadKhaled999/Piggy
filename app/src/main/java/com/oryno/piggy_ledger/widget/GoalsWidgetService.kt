@@ -22,6 +22,7 @@ class GoalsRemoteViewsFactory(private val context: Context) : RemoteViewsService
     private var goals: List<Goal> = emptyList()
     private var transactions: List<Transaction> = emptyList()
     private var currencySymbol: String = "EGP"
+    private var isPrivacyMode: Boolean = false
     private var db: PiggyLedgerDatabase? = null
 
     override fun onCreate() {
@@ -39,6 +40,7 @@ class GoalsRemoteViewsFactory(private val context: Context) : RemoteViewsService
                     val code = userPrefs.appCurrency.firstOrNull() ?: "EGP"
                     val appCurrency = if (code.isBlank()) "EGP" else code
                     currencySymbol = WidgetUtils.getWidgetCurrencySymbol(context, appCurrency)
+                    isPrivacyMode = userPrefs.isPrivacyModeEnabled.firstOrNull() ?: false
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -69,16 +71,23 @@ class GoalsRemoteViewsFactory(private val context: Context) : RemoteViewsService
         if (isOpen) {
             views.setTextViewText(R.id.tv_goal_target, "/ " + localizedContext.getString(R.string.widget_open_savings))
             views.setTextViewText(R.id.tv_goal_percentage, localizedContext.getString(R.string.widget_open_label))
+        } else if (isPrivacyMode) {
+            views.setTextViewText(R.id.tv_goal_target, "/ ${SummaryWidgetProvider.PRIVACY_MASK}")
+            views.setTextViewText(R.id.tv_goal_percentage, "••%")
         } else {
             views.setTextViewText(R.id.tv_goal_target, "/ " + WidgetUtils.formatWidgetAmount(goal.targetAmount, currencySymbol))
             views.setTextViewText(R.id.tv_goal_percentage, "$displayProgress%")
         }
-        
-        val formattedSaved = WidgetUtils.formatWidgetAmount(savedAmount, currencySymbol)
+
+        val formattedSaved = if (isPrivacyMode) {
+            SummaryWidgetProvider.PRIVACY_MASK
+        } else {
+            WidgetUtils.formatWidgetAmount(savedAmount, currencySymbol)
+        }
         val savedText = try {
             localizedContext.getString(R.string.widget_amount_saved, formattedSaved)
         } catch (e: Exception) {
-            "$formattedSaved saved"
+            if (isPrivacyMode) formattedSaved else "$formattedSaved saved"
         }
         views.setTextViewText(R.id.tv_goal_saved, savedText)
         
@@ -89,6 +98,7 @@ class GoalsRemoteViewsFactory(private val context: Context) : RemoteViewsService
             putExtra("extra_saved_amount", savedAmount)
             putExtra("extra_progress", displayProgress)
             putExtra("extra_currency_symbol", currencySymbol)
+            putExtra("extra_is_privacy_mode", isPrivacyMode)
         }
         views.setOnClickFillInIntent(R.id.item_root, fillInIntent)
         

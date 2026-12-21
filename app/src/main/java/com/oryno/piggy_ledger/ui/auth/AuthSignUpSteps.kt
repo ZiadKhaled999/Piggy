@@ -111,6 +111,7 @@ internal fun SignUpNameStep(
     }
 
     fun submitName() {
+        if (state.isLoading) return
         focusManager.clearFocus()
         if (state.suName.isBlank()) {
             state.errorMessage = context.getString(R.string.auth_error_enter_name)
@@ -196,6 +197,7 @@ internal fun SignUpEmailStep(
     }
 
     fun submitEmail() {
+        if (state.isLoading) return
         focusManager.clearFocus()
         val trimmed = state.suEmail.trim()
         if (trimmed.isEmpty()) {
@@ -283,6 +285,7 @@ internal fun SignUpPasswordStep(
     }
 
     fun submitPasswordAndRegister() {
+        if (state.isLoading) return
         focusManager.clearFocus()
         if (state.suName.isBlank() || state.suEmail.isBlank() || state.suPassword.isBlank()) {
             state.errorMessage = context.getString(R.string.auth_error_enter_password)
@@ -690,7 +693,7 @@ internal fun SignUpAvatarStep(
             onBack()
         },
         onPrimaryClick = {
-            if (state.suAvatarUri != null) {
+            if (!state.isLoading && state.suAvatarUri != null) {
                 PiggyAnalytics.trackAuthAction("signup", "avatar", "next_clicked", mapOf("has_avatar" to true))
                 onContinueToPhone()
             }
@@ -813,6 +816,7 @@ internal fun SignUpPhoneStep(
     }
 
     fun submitPhone() {
+        if (state.isLoading) return
         focusManager.clearFocus()
         val trimmed = state.suPhone.trim()
         if (trimmed.isEmpty() || !isValidOptionalPhone(trimmed)) {
@@ -842,6 +846,7 @@ internal fun SignUpPhoneStep(
         errorMessage = state.errorMessage,
         secondaryActionText = stringResource(R.string.auth_avatar_skip),
         onSecondaryActionClick = {
+            if (state.isLoading) return@AuthMultiStepScaffold
             PiggyAnalytics.trackAuthAction("signup", "phone", "skipped")
             focusManager.clearFocus()
             state.suPhone = ""
@@ -915,7 +920,7 @@ internal fun SignUpBirthDateStep(
             onBack()
         },
         onPrimaryClick = {
-            if (state.suBirthDate.isNotBlank()) {
+            if (!state.isLoading && state.suBirthDate.isNotBlank()) {
                 PiggyAnalytics.trackAuthAction("signup", "birthdate", "finished_with_birthdate")
                 focusManager.clearFocus()
                 onSubmitProfile(true)

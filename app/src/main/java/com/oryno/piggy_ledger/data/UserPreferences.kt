@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 // FIX(first-install-crash): a torn preferences_pb (killed write, cloud-backup
 // restore of a half-written file) used to throw on EVERY read -> crash loop
@@ -46,6 +48,28 @@ class UserPreferences(private val context: Context) {
             }
         }
     companion object {
+        private val logoutInProgress = AtomicBoolean(false)
+        val authSessionEpoch = AtomicLong(0L)
+
+        fun isLogoutInProgress(): Boolean = logoutInProgress.get()
+
+        fun beginLogout(): Long {
+            logoutInProgress.set(true)
+            return authSessionEpoch.incrementAndGet()
+        }
+
+        fun endLogout() {
+            logoutInProgress.set(false)
+        }
+
+        fun bumpAuthSessionEpoch(): Long = authSessionEpoch.incrementAndGet()
+
+        fun isWriteBlockedForSession(capturedEpoch: Long? = null): Boolean {
+            if (logoutInProgress.get()) return true
+            if (capturedEpoch != null && authSessionEpoch.get() != capturedEpoch) return true
+            return false
+        }
+
         val HAS_ONBOARDED = booleanPreferencesKey("has_onboarded")
         val HAS_LANGUAGE_SELECTED = booleanPreferencesKey("has_language_selected")
         val HAS_HEARD_ABOUT_US = booleanPreferencesKey("has_heard_about_us")
@@ -358,7 +382,16 @@ class UserPreferences(private val context: Context) {
         syncPreferencesToDb()
     }
 
-    suspend fun saveAuthentication(authenticated: Boolean, email: String = "", name: String = "", photoUrl: String = "", phone: String = "", birthDate: String = "", userId: String = "") {
+    suspend fun saveAuthentication(
+        authenticated: Boolean,
+        email: String = "",
+        name: String = "",
+        photoUrl: String = "",
+        phone: String = "",
+        birthDate: String = "",
+        userId: String = "",
+        syncToDb: Boolean = true
+    ) {
         saveAuthenticatedSync(context, authenticated)
         if (name.isNotBlank()) {
             saveLegacyUserNameSync(name)
@@ -376,7 +409,9 @@ class UserPreferences(private val context: Context) {
             prefs[AUTH_USER_PHONE] = phone
             prefs[AUTH_USER_BIRTH_DATE] = birthDate
         }
-        syncPreferencesToDb()
+        if (syncToDb) {
+            syncPreferencesToDb()
+        }
     }
 
     suspend fun saveAuthProfile(
@@ -452,13 +487,20 @@ class UserPreferences(private val context: Context) {
         }
     }
 
-    suspend fun savePremiumStatus(isPremium: Boolean, expiryTimestamp: Long = 0L, isLifetime: Boolean = false) {
+    suspend fun savePremiumStatus(
+        isPremium: Boolean,
+        expiryTimestamp: Long = 0L,
+        isLifetime: Boolean = false,
+        syncToDb: Boolean = true
+    ) {
         context.dataStore.edit { prefs ->
             prefs[IS_PREMIUM] = isPremium
             prefs[PREMIUM_EXPIRY_TIMESTAMP] = expiryTimestamp
             prefs[IS_LIFETIME_PREMIUM] = isLifetime
         }
-        syncPreferencesToDb()
+        if (syncToDb) {
+            syncPreferencesToDb()
+        }
     }
 
     suspend fun savePersonalization(intent: Int, intensity: Int, savingMode: String) {
@@ -509,12 +551,14 @@ class UserPreferences(private val context: Context) {
         }
     }
 
-    suspend fun syncPreferencesToDb() {
+    suspend fun syncPreferencesToDb(dbOverride: PiggyLedgerDatabase? = null) {
+        if (isLogoutInProgress()) return
         try {
             val user = com.clerk.api.Clerk.userFlow.value
             val userId = user?.id ?: "local_user"
             val prefs = safeData.first()
-            val dao = PiggyLedgerDatabase.getInstance(context.applicationContext).piggyLedgerDao()
+            if (isLogoutInProgress()) return
+            val dao = (dbOverride ?: PiggyLedgerDatabase.getInstance(context.applicationContext)).piggyLedgerDao()
             val existing = dao.getUserPreferencesByUserId(userId)
             val entity = UserPreferencesEntity(
                 userId = userId,
@@ -536,6 +580,7 @@ class UserPreferences(private val context: Context) {
                 updatedAt = System.currentTimeMillis(),
                 isSynced = false
             )
+            if (isLogoutInProgress()) return
             dao.insertUserPreferences(entity)
             triggerSync(context)
         } catch (e: Exception) {

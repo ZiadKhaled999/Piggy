@@ -520,6 +520,7 @@ fun AccountsScreen(
                     val totalSubMonthly = linkedSubsForAccount.sumOf { sub ->
                         when (sub.billingCycle.uppercase()) {
                             "YEARLY" -> sub.amount / 12.0
+                            "QUARTERLY" -> sub.amount / 3.0
                             "WEEKLY" -> sub.amount * 4.33
                             else -> sub.amount
                         }
@@ -705,16 +706,21 @@ fun AccountsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    val categorySpentMap = remember(filteredTransactions) {
+                    val categorySpentMap = remember(filteredTransactions, accountCurrencyMap, displayCurrency) {
                         val map = mutableMapOf<String, Double>()
-                        filteredTransactions.filter { it.amount < 0 }.forEach { tx ->
+                        filteredTransactions.filter { it.amount < 0 && it.source != "LOAN_SYNC" && cleanCategoryKey(it.merchant) != "transfer" }.forEach { tx ->
                             val rawKey = if (tx.merchant.contains("|")) {
                                 tx.merchant.split("|", limit = 2)[0]
                             } else {
                                 tx.merchant
                             }
                             val cleaned = cleanCategoryKey(rawKey)
-                            map[cleaned] = (map[cleaned] ?: 0.0) + (-tx.amount)
+                            val converted = CurrencyConverter.convert(
+                                -tx.amount,
+                                accountCurrencyMap[tx.account_id] ?: displayCurrency,
+                                displayCurrency
+                            )
+                            map[cleaned] = (map[cleaned] ?: 0.0) + converted
                         }
                         map
                     }

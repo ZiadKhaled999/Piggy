@@ -117,9 +117,11 @@ fun DashboardScreen(
         if (showProfileBottomSheet) {
             try {
                 if (com.revenuecat.purchases.Purchases.isConfigured) {
+                    val sessionEpoch = com.oryno.piggy_ledger.data.UserPreferences.authSessionEpoch.get()
                     com.revenuecat.purchases.Purchases.sharedInstance.getCustomerInfo(
                         object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
                             override fun onReceived(info: com.revenuecat.purchases.CustomerInfo) {
+                                if (com.oryno.piggy_ledger.data.UserPreferences.isWriteBlockedForSession(sessionEpoch)) return
                                 customerInfo = info
                                 val active = info.entitlements.all.values.any { it.isActive } || info.entitlements["Piggy Ledger Pro"]?.isActive == true
                                 if (active != isPremiumState) {
@@ -354,7 +356,7 @@ fun DashboardScreen(
                                 name = "Main Wallet",
                                 type = com.oryno.piggy_ledger.data.AccountType.CASH,
                                 icon_color = newColorHex,
-                                currency = "EGP",
+                                currency = appCurrency.ifBlank { "EGP" },
                                 starting_balance = 0.0,
                                 current_balance = totalBalance
                             )

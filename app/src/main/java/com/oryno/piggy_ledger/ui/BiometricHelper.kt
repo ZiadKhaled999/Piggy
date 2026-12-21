@@ -15,7 +15,8 @@ object BiometricHelper {
     fun authenticateToUnhide(
         context: Context,
         onSuccess: () -> Unit,
-        onError: (String) -> Unit = {}
+        onError: (String) -> Unit = {},
+        onNotEnrolled: (() -> Unit)? = null
     ) {
         try {
             var activity: FragmentActivity? = null
@@ -29,14 +30,19 @@ object BiometricHelper {
             }
 
             if (activity == null || activity.isFinishing || activity.isDestroyed) {
-                onSuccess()
+                onError(context.getString(R.string.biometric_unavailable_error))
                 return
             }
 
             val biometricManager = BiometricManager.from(context)
             val canAuth = biometricManager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+            if (canAuth == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
+                onNotEnrolled?.invoke()
+                onError(context.getString(R.string.biometric_not_enrolled_error))
+                return
+            }
             if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-                onSuccess()
+                onError(context.getString(R.string.biometric_unavailable_error))
                 return
             }
 
@@ -70,7 +76,7 @@ object BiometricHelper {
             prompt.authenticate(promptInfo)
         } catch (e: Exception) {
             android.util.Log.e("BiometricHelper", "Biometric authentication failed to initiate", e)
-            onSuccess()
+            onError(context.getString(R.string.biometric_unavailable_error))
         }
     }
 }

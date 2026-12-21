@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.data.BackupExportOptions
 import com.oryno.piggy_ledger.data.BackupHelper
 import com.oryno.piggy_ledger.data.FullBackupData
 import com.oryno.piggy_ledger.ui.theme.*
@@ -68,11 +70,34 @@ fun BackupSettingsView(
     var includeBalances by remember { mutableStateOf(true) }
     var includeGoals by remember { mutableStateOf(true) }
 
+    val exportOptions = BackupExportOptions(
+        includePending = includePending,
+        includeBalances = includeBalances,
+        includeGoals = includeGoals
+    )
+
+    val filteredJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let {
+            viewModel.exportData(options = exportOptions) { jsonString ->
+                try {
+                    context.contentResolver.openOutputStream(it)?.use { stream ->
+                        stream.write(jsonString.toByteArray())
+                    }
+                    ToastUtil.show(context, context.getString(R.string.export_success, "JSON"), android.widget.Toast.LENGTH_SHORT)
+                } catch (e: Exception) {
+                    ToastUtil.show(context, context.getString(R.string.export_failed, e.message.toString()), android.widget.Toast.LENGTH_LONG)
+                }
+            }
+        }
+    }
+
     val createCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
         uri?.let {
-            viewModel.exportCSVData { csvString ->
+            viewModel.exportCSVData(options = exportOptions) { csvString ->
                 try {
                     context.contentResolver.openOutputStream(it)?.use { stream ->
                         stream.write(csvString.toByteArray())
@@ -89,7 +114,7 @@ fun BackupSettingsView(
         contract = ActivityResultContracts.CreateDocument("application/vnd.ms-excel")
     ) { uri ->
         uri?.let {
-            viewModel.exportExcelData { excelString ->
+            viewModel.exportExcelData(options = exportOptions) { excelString ->
                 try {
                     context.contentResolver.openOutputStream(it)?.use { stream ->
                         stream.write(excelString.toByteArray())
@@ -129,7 +154,8 @@ fun BackupSettingsView(
                         backupData.accounts.isEmpty() &&
                         backupData.transactions.isEmpty() &&
                         backupData.accountTransactions.isEmpty() &&
-                        backupData.pendingTransactions.isEmpty()
+                        backupData.pendingTransactions.isEmpty() &&
+                        backupData.warnings.isEmpty()
                     ) {
                         ToastUtil.show(context, "No valid ledger entries found in the file.", android.widget.Toast.LENGTH_LONG)
                         importState = ImportState.Idle
@@ -292,6 +318,45 @@ fun BackupSettingsView(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            // Export / Import Mode Switcher (Import enabled now that atomic restore is fixed)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFF1F5F9))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(false to R.string.backup_data_title, true to R.string.import_data_title).forEach { (targetImport, labelRes) ->
+                    val selected = isImportMode == targetImport
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) Color.White else Color.Transparent)
+                            .clickable {
+                                isImportMode = targetImport
+                                importState = ImportState.Idle
+                            }
+                            .testTag(if (targetImport) "backup_mode_import_tab" else "backup_mode_export_tab"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) NavyDark else TextLight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             // Format Type Selector (Segmented Tabs)
             Row(
                 modifier = Modifier
@@ -444,7 +509,7 @@ fun BackupSettingsView(
                         val baseName = "piggy_ledger_$dateStr"
 
                         when (exportType) {
-                            "JSON" -> createJsonLauncher.launch("$baseName.json")
+                            "JSON" -> filteredJsonLauncher.launch("$baseName.json")
                             "CSV" -> createCsvLauncher.launch("$baseName.csv")
                             "EXCEL" -> createExcelLauncher.launch("$baseName.xls")
                         }
@@ -659,6 +724,46 @@ fun ImportPreviewCategorizedView(
         )
 
         Spacer(modifier = Modifier.height(14.dp))
+
+        if (data.isLossy || data.ambiguousMatchCount > 0 || data.warnings.isNotEmpty()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .testTag("backup_lossy_warning"),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFDE68A))
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFD97706),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.backup_legacy_lossy_warning, data.ambiguousMatchCount),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF92400E)
+                        )
+                        data.warnings.take(3).forEach { w ->
+                            Text(
+                                text = "• ${w.sheet}: ${w.message}",
+                                fontSize = 11.sp,
+                                color = Color(0xFFB45309)
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         // Categorized Breakdown List
         Column(

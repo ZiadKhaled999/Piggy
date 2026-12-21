@@ -19,6 +19,14 @@ object BackupHelper {
         return str
     }
 
+    internal fun unescapeCsvField(value: String): String {
+        return if (value.length >= 2 && value[0] == '\'' && value[1] in charArrayOf('=', '+', '-', '@')) {
+            value.substring(1)
+        } else {
+            value
+        }
+    }
+
     fun parseCsvContent(content: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()
         val currentRow = mutableListOf<String>()
@@ -197,8 +205,9 @@ object BackupHelper {
         val streakDates = mutableSetOf<String>()
         
         val rows = parseCsvContent(csvString)
-        for (row in rows) {
-            if (row.isEmpty()) continue
+        for (rawRow in rows) {
+            if (rawRow.isEmpty()) continue
+            val row = rawRow.map(::unescapeCsvField)
             val type = row[0]
             try {
                 when (type) {
@@ -532,9 +541,9 @@ object BackupHelper {
 """)
         for (a in accounts) {
             sb.append("     <Row>\n")
-            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${a.id}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(a.id)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellBold\"><Data ss:Type=\"String\">${escapeXml(a.name)}</Data></Cell>\n")
-            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${a.type.name}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(a.type.name)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(a.currency)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${a.starting_balance}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${a.current_balance}</Data></Cell>\n")
@@ -557,6 +566,8 @@ object BackupHelper {
      <Column ss:Width="180"/>
      <Column ss:Width="140"/>
      <Column ss:Width="100"/>
+     <Column ss:Width="140"/>
+     <Column ss:Width="120"/>
      <Row ss:Height="25">
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">ID</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Account Name</Data></Cell>
@@ -564,18 +575,22 @@ object BackupHelper {
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Merchant / Description</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Date &amp; Time</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Source</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Account ID</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Timestamp (Epoch ms)</Data></Cell>
      </Row>
 """)
         val accountMap = accounts.associateBy { it.id }
         for (at in accountTransactions) {
             val accountName = accountMap[at.account_id]?.name ?: "Account #${at.account_id}"
             sb.append("     <Row>\n")
-            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${at.id}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(at.id)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellBold\"><Data ss:Type=\"String\">${escapeXml(accountName)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${at.amount}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(at.merchant)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${dateFormat.format(Date(at.timestamp))}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(at.source)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(at.account_id)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${at.timestamp}</Data></Cell>\n")
             sb.append("     </Row>\n")
         }
         sb.append("""   </Table>
@@ -591,6 +606,7 @@ object BackupHelper {
      <Column ss:Width="120"/>
      <Column ss:Width="100"/>
      <Column ss:Width="140"/>
+     <Column ss:Width="120"/>
      <Row ss:Height="25">
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">ID</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Goal Name</Data></Cell>
@@ -598,6 +614,7 @@ object BackupHelper {
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Total Saved</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Completion (%)</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Created At</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Created At (Epoch ms)</Data></Cell>
      </Row>
 """)
         val savedMap = transactions.groupBy { it.goalId }.mapValues { (_, txs) -> txs.sumOf { it.amount } }
@@ -611,6 +628,7 @@ object BackupHelper {
             sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">$totalSaved</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">$pct</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${dateFormat.format(Date(g.createdAt))}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${g.createdAt}</Data></Cell>\n")
             sb.append("     </Row>\n")
         }
         sb.append("""   </Table>
@@ -626,6 +644,9 @@ object BackupHelper {
      <Column ss:Width="200"/>
      <Column ss:Width="140"/>
      <Column ss:Width="140"/>
+     <Column ss:Width="140"/>
+     <Column ss:Width="120"/>
+     <Column ss:Width="120"/>
      <Row ss:Height="25">
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">ID</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Goal Name</Data></Cell>
@@ -633,6 +654,9 @@ object BackupHelper {
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Note</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Date &amp; Time</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Deadline</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Goal ID</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Timestamp (Epoch ms)</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Deadline (Epoch ms)</Data></Cell>
      </Row>
 """)
         val goalsMap = goals.associateBy { it.id }
@@ -645,6 +669,13 @@ object BackupHelper {
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(t.note)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${dateFormat.format(Date(t.timestamp))}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${t.deadline?.let { dateFormat.format(Date(it)) } ?: "-"}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(t.goalId)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${t.timestamp}</Data></Cell>\n")
+            if (t.deadline != null) {
+                sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${t.deadline}</Data></Cell>\n")
+            } else {
+                sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\"></Data></Cell>\n")
+            }
             sb.append("     </Row>\n")
         }
         sb.append("""   </Table>
@@ -663,6 +694,9 @@ object BackupHelper {
      <Column ss:Width="80"/>
      <Column ss:Width="140"/>
      <Column ss:Width="140"/>
+     <Column ss:Width="140"/>
+     <Column ss:Width="120"/>
+     <Column ss:Width="120"/>
      <Row ss:Height="25">
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">ID</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Loan Type</Data></Cell>
@@ -673,6 +707,9 @@ object BackupHelper {
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Paid Off</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Date &amp; Time</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Deadline</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Account ID</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Timestamp (Epoch ms)</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Deadline (Epoch ms)</Data></Cell>
      </Row>
 """)
         for (l in loans) {
@@ -687,6 +724,13 @@ object BackupHelper {
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${if (l.isPaidOff) "Paid Off" else "Active"}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${dateFormat.format(Date(l.timestamp))}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${l.deadline?.let { dateFormat.format(Date(it)) } ?: "-"}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(l.accountId ?: "")}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${l.timestamp}</Data></Cell>\n")
+            if (l.deadline != null) {
+                sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${l.deadline}</Data></Cell>\n")
+            } else {
+                sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\"></Data></Cell>\n")
+            }
             sb.append("     </Row>\n")
         }
         sb.append("""   </Table>
@@ -701,21 +745,24 @@ object BackupHelper {
      <Column ss:Width="120"/>
      <Column ss:Width="180"/>
      <Column ss:Width="140"/>
+     <Column ss:Width="120"/>
      <Row ss:Height="25">
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">ID</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Loan ID</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Amount Paid</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Note</Data></Cell>
        <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Timestamp</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Timestamp (Epoch ms)</Data></Cell>
      </Row>
 """)
         for (lp in loanPayments) {
             sb.append("     <Row>\n")
-            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${lp.id}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(lp.id)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(lp.loanId)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${lp.amount}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(lp.note ?: "-")}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${dateFormat.format(Date(lp.timestamp))}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${lp.timestamp}</Data></Cell>\n")
             sb.append("     </Row>\n")
         }
         sb.append("""   </Table>
@@ -731,6 +778,7 @@ object BackupHelper {
      <Column ss:Width="120"/>
      <Column ss:Width="250"/>
      <Column ss:Width="140"/>
+     <Column ss:Width="120"/>
      <Row ss:Height="25">
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">ID</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Sender</Data></Cell>
@@ -738,16 +786,18 @@ object BackupHelper {
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Extracted Merchant</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Raw SMS Body</Data></Cell>
        <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Received At</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Timestamp (Epoch ms)</Data></Cell>
      </Row>
 """)
         for (pt in pendingTransactions) {
             sb.append("     <Row>\n")
-            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${pt.id}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(pt.id)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellBold\"><Data ss:Type=\"String\">${escapeXml(pt.sender)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${pt.amount}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(pt.merchant)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(pt.raw_sms_body)}</Data></Cell>\n")
             sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${dateFormat.format(Date(pt.timestamp))}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${pt.timestamp}</Data></Cell>\n")
             sb.append("     </Row>\n")
         }
         sb.append("""   </Table>
@@ -931,6 +981,45 @@ object BackupHelper {
         )
     }
 
+    private fun unescapeXml(value: String): String {
+        return value
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .trim()
+    }
+
+    private fun parseExcelRowCells(rowContent: String): List<String> {
+        val cellRegex = Regex("<Cell\\b([^>]*?)(?:/>|>(.*?)</Cell>)", RegexOption.DOT_MATCHES_ALL)
+        val indexAttrRegex = Regex("ss:Index=\"(\\d+)\"")
+        val dataRegex = Regex("<Data[^>]*>(.*?)</Data>", RegexOption.DOT_MATCHES_ALL)
+        val cells = mutableListOf<String>()
+        for (cellMatch in cellRegex.findAll(rowContent)) {
+            val attrs = cellMatch.groupValues[1]
+            val explicitIndex = indexAttrRegex.find(attrs)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (explicitIndex != null) {
+                while (cells.size < explicitIndex - 1) {
+                    cells.add("")
+                }
+            }
+            val body = cellMatch.groupValues.getOrElse(2) { "" }
+            val text = dataRegex.find(body)?.groupValues?.getOrNull(1)?.let(::unescapeXml) ?: ""
+            cells.add(text)
+        }
+        return cells
+    }
+
+    private fun parseLegacyDateMs(raw: String?): Long? {
+        val cleaned = raw?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: return null
+        return try {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse(cleaned)?.time
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun parseFullExcelXml(xmlString: String): FullBackupData {
         val goals = mutableListOf<Goal>()
         val transactions = mutableListOf<Transaction>()
@@ -940,146 +1029,319 @@ object BackupHelper {
         val accountTransactions = mutableListOf<AccountTransaction>()
         val pendingTransactions = mutableListOf<PendingTransaction>()
         val streakDates = mutableSetOf<String>()
+        val warnings = mutableListOf<BackupImportWarning>()
+        var isLossy = false
+        var ambiguousMatchCount = 0
 
         try {
-            // Regex-based XML worksheet parser for Excel Spreadsheet 2003 format
             val worksheetRegex = Regex("<Worksheet\\s+ss:Name=\"([^\"]+)\">(.*?)</Worksheet>", RegexOption.DOT_MATCHES_ALL)
             val rowRegex = Regex("<Row[^>]*>(.*?)</Row>", RegexOption.DOT_MATCHES_ALL)
-            val dataRegex = Regex("<Data[^>]*>(.*?)</Data>", RegexOption.DOT_MATCHES_ALL)
+            val sheets = linkedMapOf<String, List<List<String>>>()
 
-            val matches = worksheetRegex.findAll(xmlString)
-            for (match in matches) {
-                val sheetName = match.groupValues[1]
-                val sheetContent = match.groupValues[2]
+            for (match in worksheetRegex.findAll(xmlString)) {
+                val sheetName = unescapeXml(match.groupValues[1])
+                val rows = rowRegex.findAll(match.groupValues[2])
+                    .map { parseExcelRowCells(it.groupValues[1]) }
+                    .toList()
+                sheets[sheetName] = rows
+            }
 
-                val rows = rowRegex.findAll(sheetContent).map { rowMatch ->
-                    dataRegex.findAll(rowMatch.groupValues[1]).map { dataMatch ->
-                        dataMatch.groupValues[1]
-                            .replace("&amp;", "&")
-                            .replace("&lt;", "<")
-                            .replace("&gt;", ">")
-                            .replace("&quot;", "\"")
-                            .replace("&apos;", "'")
-                            .trim()
-                    }.toList()
-                }.toList()
+            fun sheetCell(
+                row: List<String>,
+                headerIndex: Map<String, Int>,
+                headerName: String,
+                fallbackIdx: Int? = null
+            ): String? {
+                val idx = headerIndex[headerName.lowercase(Locale.US)] ?: fallbackIdx ?: return null
+                return row.getOrNull(idx)
+            }
 
-                if (rows.size <= 1) continue // Skip empty or header-only sheets
+            fun hasHeader(headerIndex: Map<String, Int>, headerName: String): Boolean {
+                return headerIndex.containsKey(headerName.lowercase(Locale.US))
+            }
 
-                val dataRows = rows.drop(1) // Skip table header
+            val priorityOrder = listOf(
+                "Accounts",
+                "Goals",
+                "Loans",
+                "Account Transactions",
+                "Goal Transactions",
+                "Loan Payments",
+                "Pending SMS Queue"
+            )
+            val orderedSheets = priorityOrder.filter { sheets.containsKey(it) } +
+                sheets.keys.filter { it !in priorityOrder }
+
+            for (sheetName in orderedSheets) {
+                val rows = sheets[sheetName] ?: continue
+                if (rows.size <= 1) continue
+                val headers = rows.first()
+                val headerIndex = headers.withIndex().associate { (idx, h) -> h.trim().lowercase(Locale.US) to idx }
+                val dataRows = rows.drop(1)
 
                 when (sheetName) {
                     "Accounts" -> {
                         for (r in dataRows) {
-                            if (r.isEmpty()) continue
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                ?: java.util.UUID.randomUUID().toString()
+                            val name = sheetCell(r, headerIndex, "Account Name", 1) ?: "Account"
+                            val typeStr = sheetCell(r, headerIndex, "Type", 2) ?: "CASH"
                             accounts.add(
                                 Account(
-                                    id = r.getOrNull(0) ?: java.util.UUID.randomUUID().toString(),
-                                    name = r.getOrNull(1) ?: "Account",
-                                    type = try { AccountType.valueOf(r.getOrNull(2) ?: "CASH") } catch (e: Exception) { AccountType.CASH },
+                                    id = id,
+                                    name = name,
+                                    type = try { AccountType.valueOf(typeStr) } catch (_: Exception) { AccountType.CASH },
                                     icon_color = "0xFF3B82F6",
-                                    currency = r.getOrNull(3) ?: "EGP",
-                                    starting_balance = r.getOrNull(4)?.toDoubleOrNull() ?: 0.0,
-                                    current_balance = r.getOrNull(5)?.toDoubleOrNull() ?: 0.0,
-                                    exclude_from_all = r.getOrNull(6)?.equals("Yes", ignoreCase = true) == true,
-                                    card_numbers = r.getOrNull(7)?.takeIf { it != "-" },
-                                    provider = r.getOrNull(8)?.takeIf { it != "-" },
-                                    insta_pay_fee = r.getOrNull(9)?.equals("Yes", ignoreCase = true) == true
-                                )
-                            )
-                        }
-                    }
-                    "Account Transactions" -> {
-                        for (r in dataRows) {
-                            if (r.isEmpty()) continue
-                            accountTransactions.add(
-                                AccountTransaction(
-                                    id = r.getOrNull(0) ?: java.util.UUID.randomUUID().toString(),
-                                    account_id = r.getOrNull(1) ?: "",
-                                    amount = r.getOrNull(2)?.toDoubleOrNull() ?: 0.0,
-                                    merchant = r.getOrNull(3) ?: "",
-                                    timestamp = System.currentTimeMillis(),
-                                    source = r.getOrNull(5) ?: "EXCEL_IMPORT"
+                                    currency = sheetCell(r, headerIndex, "Currency", 3)?.takeIf { it.isNotBlank() } ?: "EGP",
+                                    starting_balance = sheetCell(r, headerIndex, "Starting Balance", 4)?.toDoubleOrNull() ?: 0.0,
+                                    current_balance = sheetCell(r, headerIndex, "Current Balance", 5)?.toDoubleOrNull() ?: 0.0,
+                                    exclude_from_all = sheetCell(r, headerIndex, "Excluded", 6)?.equals("Yes", ignoreCase = true) == true,
+                                    card_numbers = sheetCell(r, headerIndex, "Account / Card No", 7)?.takeIf { it.isNotBlank() && it != "-" },
+                                    provider = sheetCell(r, headerIndex, "Provider", 8)?.takeIf { it.isNotBlank() && it != "-" },
+                                    insta_pay_fee = sheetCell(r, headerIndex, "InstaPay Fee", 9)?.equals("Yes", ignoreCase = true) == true
                                 )
                             )
                         }
                     }
                     "Goals" -> {
+                        val hasEpochCol = hasHeader(headerIndex, "Created At (Epoch ms)")
+                        if (!hasEpochCol) isLossy = true
                         for (r in dataRows) {
-                            if (r.isEmpty()) continue
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val createdMs = sheetCell(r, headerIndex, "Created At (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Created At", 5))
+                                ?: run {
+                                    isLossy = true
+                                    System.currentTimeMillis()
+                                }
                             goals.add(
                                 Goal(
-                                    id = r.getOrNull(0) ?: java.util.UUID.randomUUID().toString(),
-                                    name = r.getOrNull(1) ?: "Goal",
-                                    targetAmount = r.getOrNull(2)?.toDoubleOrNull() ?: 0.0,
-                                    createdAt = System.currentTimeMillis()
-                                )
-                            )
-                        }
-                    }
-                    "Goal Transactions" -> {
-                        for (r in dataRows) {
-                            if (r.isEmpty()) continue
-                            transactions.add(
-                                Transaction(
-                                    id = r.getOrNull(0) ?: java.util.UUID.randomUUID().toString(),
-                                    goalId = r.getOrNull(1) ?: "",
-                                    amount = r.getOrNull(2)?.toDoubleOrNull() ?: 0.0,
-                                    note = r.getOrNull(3) ?: "",
-                                    timestamp = System.currentTimeMillis()
+                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString(),
+                                    name = sheetCell(r, headerIndex, "Goal Name", 1) ?: "Goal",
+                                    targetAmount = sheetCell(r, headerIndex, "Target Amount", 2)?.toDoubleOrNull() ?: 0.0,
+                                    createdAt = createdMs
                                 )
                             )
                         }
                     }
                     "Loans" -> {
+                        val hasEpochCol = hasHeader(headerIndex, "Timestamp (Epoch ms)")
+                        if (!hasEpochCol) isLossy = true
                         for (r in dataRows) {
-                            if (r.isEmpty()) continue
-                            val typeStr = r.getOrNull(1) ?: "LENT"
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val typeStr = sheetCell(r, headerIndex, "Loan Type", 1) ?: "LENT"
+                            val timestampMs = sheetCell(r, headerIndex, "Timestamp (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Date & Time", 7))
+                                ?: run {
+                                    isLossy = true
+                                    System.currentTimeMillis()
+                                }
+                            val deadlineMs = sheetCell(r, headerIndex, "Deadline (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Deadline", 8))
                             loans.add(
                                 Loan(
-                                    id = r.getOrNull(0) ?: java.util.UUID.randomUUID().toString(),
+                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString(),
                                     type = if (typeStr == "BORROWED") LoanType.BORROWED else LoanType.LENT,
-                                    contactName = r.getOrNull(2) ?: "Contact",
-                                    amount = r.getOrNull(3)?.toDoubleOrNull() ?: 0.0,
-                                    note = r.getOrNull(4) ?: "",
-                                    isPaidOff = r.getOrNull(6)?.equals("Paid Off", ignoreCase = true) == true,
-                                    timestamp = System.currentTimeMillis()
+                                    contactName = sheetCell(r, headerIndex, "Contact Name", 2) ?: "Contact",
+                                    amount = sheetCell(r, headerIndex, "Amount", 3)?.toDoubleOrNull() ?: 0.0,
+                                    note = sheetCell(r, headerIndex, "Note", 4) ?: "",
+                                    isPaidOff = sheetCell(r, headerIndex, "Paid Off", 6)?.equals("Paid Off", ignoreCase = true) == true,
+                                    timestamp = timestampMs,
+                                    deadline = deadlineMs,
+                                    accountId = sheetCell(r, headerIndex, "Account ID")?.takeIf { it.isNotBlank() }
+                                )
+                            )
+                        }
+                    }
+                    "Account Transactions" -> {
+                        val hasAccountIdCol = hasHeader(headerIndex, "Account ID")
+                        val hasEpochCol = hasHeader(headerIndex, "Timestamp (Epoch ms)")
+                        if (!hasAccountIdCol || !hasEpochCol) isLossy = true
+                        val accountsById = accounts.associateBy { it.id }
+                        val accountsByName = accounts.groupBy { it.name.trim() }
+                        for (r in dataRows) {
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val txId = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                ?: java.util.UUID.randomUUID().toString()
+                            val rawAccountId = sheetCell(r, headerIndex, "Account ID")?.takeIf { it.isNotBlank() }
+                            val accountName = sheetCell(r, headerIndex, "Account Name", 1)?.trim() ?: ""
+                            val resolvedAccountId = when {
+                                rawAccountId != null && accountsById.containsKey(rawAccountId) -> rawAccountId
+                                rawAccountId != null -> rawAccountId
+                                else -> {
+                                    isLossy = true
+                                    val matches = accountsByName[accountName].orEmpty()
+                                    when (matches.size) {
+                                        1 -> matches.first().id
+                                        0 -> {
+                                            ambiguousMatchCount++
+                                            warnings.add(
+                                                BackupImportWarning(
+                                                    sheet = sheetName,
+                                                    rowId = txId,
+                                                    message = "Unmatched account '$accountName' skipped to prevent orphan restore",
+                                                    isAmbiguous = true
+                                                )
+                                            )
+                                            null
+                                        }
+                                        else -> {
+                                            ambiguousMatchCount++
+                                            warnings.add(
+                                                BackupImportWarning(
+                                                    sheet = sheetName,
+                                                    rowId = txId,
+                                                    message = "Ambiguous account name '$accountName' (${matches.size} accounts)",
+                                                    isAmbiguous = true
+                                                )
+                                            )
+                                            null
+                                        }
+                                    }
+                                }
+                            }
+                            if (resolvedAccountId == null) continue
+                            val timestampMs = sheetCell(r, headerIndex, "Timestamp (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Date & Time", 4))
+                                ?: run {
+                                    isLossy = true
+                                    System.currentTimeMillis()
+                                }
+                            val amountVal = sheetCell(r, headerIndex, "Amount (EGP)", 2)
+                                ?: sheetCell(r, headerIndex, "Amount", 2)
+                            accountTransactions.add(
+                                AccountTransaction(
+                                    id = txId,
+                                    account_id = resolvedAccountId,
+                                    amount = amountVal?.toDoubleOrNull() ?: 0.0,
+                                    merchant = sheetCell(r, headerIndex, "Merchant / Description", 3) ?: "",
+                                    timestamp = timestampMs,
+                                    source = sheetCell(r, headerIndex, "Source", 5)?.takeIf { it.isNotBlank() } ?: "EXCEL_IMPORT"
+                                )
+                            )
+                        }
+                    }
+                    "Goal Transactions" -> {
+                        val hasGoalIdCol = hasHeader(headerIndex, "Goal ID")
+                        val hasEpochCol = hasHeader(headerIndex, "Timestamp (Epoch ms)")
+                        if (!hasGoalIdCol || !hasEpochCol) isLossy = true
+                        val goalsById = goals.associateBy { it.id }
+                        val goalsByName = goals.groupBy { it.name.trim() }
+                        for (r in dataRows) {
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val txId = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                ?: java.util.UUID.randomUUID().toString()
+                            val rawGoalId = sheetCell(r, headerIndex, "Goal ID")?.takeIf { it.isNotBlank() }
+                            val goalName = sheetCell(r, headerIndex, "Goal Name", 1)?.trim() ?: ""
+                            val resolvedGoalId = when {
+                                rawGoalId != null && goalsById.containsKey(rawGoalId) -> rawGoalId
+                                rawGoalId != null -> rawGoalId
+                                else -> {
+                                    isLossy = true
+                                    val matches = goalsByName[goalName].orEmpty()
+                                    when (matches.size) {
+                                        1 -> matches.first().id
+                                        0 -> {
+                                            ambiguousMatchCount++
+                                            warnings.add(
+                                                BackupImportWarning(
+                                                    sheet = sheetName,
+                                                    rowId = txId,
+                                                    message = "Unmatched goal '$goalName' skipped",
+                                                    isAmbiguous = true
+                                                )
+                                            )
+                                            null
+                                        }
+                                        else -> {
+                                            ambiguousMatchCount++
+                                            warnings.add(
+                                                BackupImportWarning(
+                                                    sheet = sheetName,
+                                                    rowId = txId,
+                                                    message = "Ambiguous goal name '$goalName' (${matches.size} goals)",
+                                                    isAmbiguous = true
+                                                )
+                                            )
+                                            null
+                                        }
+                                    }
+                                }
+                            }
+                            if (resolvedGoalId == null) continue
+                            val timestampMs = sheetCell(r, headerIndex, "Timestamp (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Date & Time", 4))
+                                ?: run {
+                                    isLossy = true
+                                    System.currentTimeMillis()
+                                }
+                            val deadlineMs = sheetCell(r, headerIndex, "Deadline (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Deadline", 5))
+                            transactions.add(
+                                Transaction(
+                                    id = txId,
+                                    goalId = resolvedGoalId,
+                                    amount = sheetCell(r, headerIndex, "Amount", 2)?.toDoubleOrNull() ?: 0.0,
+                                    note = sheetCell(r, headerIndex, "Note", 3) ?: "",
+                                    timestamp = timestampMs,
+                                    deadline = deadlineMs
                                 )
                             )
                         }
                     }
                     "Loan Payments" -> {
+                        val hasEpochCol = hasHeader(headerIndex, "Timestamp (Epoch ms)")
+                        if (!hasEpochCol) isLossy = true
                         for (r in dataRows) {
-                            if (r.isEmpty()) continue
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val timestampMs = sheetCell(r, headerIndex, "Timestamp (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Timestamp", 4))
+                                ?: run {
+                                    isLossy = true
+                                    System.currentTimeMillis()
+                                }
                             loanPayments.add(
                                 LoanPayment(
-                                    id = r.getOrNull(0) ?: java.util.UUID.randomUUID().toString(),
-                                    loanId = r.getOrNull(1) ?: "",
-                                    amount = r.getOrNull(2)?.toDoubleOrNull() ?: 0.0,
-                                    note = r.getOrNull(3)?.takeIf { it != "-" },
-                                    timestamp = System.currentTimeMillis()
+                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString(),
+                                    loanId = sheetCell(r, headerIndex, "Loan ID", 1) ?: "",
+                                    amount = sheetCell(r, headerIndex, "Amount Paid", 2)?.toDoubleOrNull() ?: 0.0,
+                                    note = sheetCell(r, headerIndex, "Note", 3)?.takeIf { it.isNotBlank() && it != "-" },
+                                    timestamp = timestampMs
                                 )
                             )
                         }
                     }
                     "Pending SMS Queue" -> {
+                        val hasEpochCol = hasHeader(headerIndex, "Timestamp (Epoch ms)")
+                        if (!hasEpochCol) isLossy = true
                         for (r in dataRows) {
-                            if (r.isEmpty()) continue
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val timestampMs = sheetCell(r, headerIndex, "Timestamp (Epoch ms)")?.toLongOrNull()
+                                ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Received At", 5))
+                                ?: run {
+                                    isLossy = true
+                                    System.currentTimeMillis()
+                                }
                             pendingTransactions.add(
                                 PendingTransaction(
-                                    id = r.getOrNull(0) ?: java.util.UUID.randomUUID().toString(),
-                                    sender = r.getOrNull(1) ?: "",
-                                    amount = r.getOrNull(2)?.toDoubleOrNull() ?: 0.0,
-                                    merchant = r.getOrNull(3) ?: "",
-                                    raw_sms_body = r.getOrNull(4) ?: "",
-                                    timestamp = System.currentTimeMillis()
+                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString(),
+                                    sender = sheetCell(r, headerIndex, "Sender", 1) ?: "",
+                                    amount = sheetCell(r, headerIndex, "Amount", 2)?.toDoubleOrNull() ?: 0.0,
+                                    merchant = sheetCell(r, headerIndex, "Extracted Merchant", 3) ?: "",
+                                    raw_sms_body = sheetCell(r, headerIndex, "Raw SMS Body", 4) ?: "",
+                                    timestamp = timestampMs
                                 )
                             )
                         }
                     }
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Fallback gracefully
         }
 
@@ -1091,7 +1353,10 @@ object BackupHelper {
             accounts = accounts,
             accountTransactions = accountTransactions,
             pendingTransactions = pendingTransactions,
-            streakDates = streakDates
+            streakDates = streakDates,
+            isLossy = isLossy,
+            warnings = warnings,
+            ambiguousMatchCount = ambiguousMatchCount
         )
     }
 
@@ -1103,7 +1368,7 @@ object BackupHelper {
             }
             trimmed.contains("<Workbook") || format.equals("EXCEL", ignoreCase = true) -> {
                 val excelData = parseFullExcelXml(trimmed)
-                if (excelData.accounts.isNotEmpty() || excelData.goals.isNotEmpty() || excelData.loans.isNotEmpty()) {
+                if (excelData.accounts.isNotEmpty() || excelData.goals.isNotEmpty() || excelData.loans.isNotEmpty() || excelData.warnings.isNotEmpty()) {
                     excelData
                 } else {
                     parseFullCsv(trimmed)
@@ -1115,6 +1380,13 @@ object BackupHelper {
         }
     }
 }
+
+data class BackupImportWarning(
+    val sheet: String,
+    val rowId: String,
+    val message: String,
+    val isAmbiguous: Boolean = false
+)
 
 data class FullBackupData(
     val goals: List<Goal>,
@@ -1128,5 +1400,37 @@ data class FullBackupData(
     val assets: List<AssetEntity> = emptyList(),
     val subscriptions: List<SubscriptionEntity> = emptyList(),
     val journalEntries: List<JournalEntryEntity> = emptyList(),
-    val postings: List<PostingEntity> = emptyList()
+    val postings: List<PostingEntity> = emptyList(),
+    val isLossy: Boolean = false,
+    val warnings: List<BackupImportWarning> = emptyList(),
+    val ambiguousMatchCount: Int = 0
+)
+
+data class BackupExportOptions(
+    val includePending: Boolean = true,
+    val includeBalances: Boolean = true,
+    val includeGoals: Boolean = true
+)
+
+internal fun applyExportFilters(
+    backup: FullBackupData,
+    options: BackupExportOptions
+): FullBackupData = backup.copy(
+    goals = if (options.includeGoals) backup.goals else emptyList(),
+    transactions = if (options.includeGoals) backup.transactions else emptyList(),
+    accounts = if (options.includeBalances) backup.accounts else emptyList(),
+    accountTransactions = if (options.includeBalances) backup.accountTransactions else emptyList(),
+    assets = if (options.includeBalances) backup.assets else emptyList(),
+    subscriptions = if (options.includeBalances) backup.subscriptions else emptyList(),
+    journalEntries = if (options.includeBalances) backup.journalEntries else emptyList(),
+    postings = if (options.includeBalances) backup.postings else emptyList(),
+    pendingTransactions = if (options.includePending) backup.pendingTransactions else emptyList()
+)
+
+internal fun applyJsonExportFilters(
+    backup: BackupData,
+    options: BackupExportOptions
+): BackupData = backup.copy(
+    goals = if (options.includeGoals) backup.goals else emptyList(),
+    transactions = if (options.includeGoals) backup.transactions else emptyList()
 )

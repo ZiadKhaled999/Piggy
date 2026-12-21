@@ -94,8 +94,17 @@ enum class SyncRunStatus {
     SIGNED_OUT,
     AUTH_ERROR,
     TRANSIENT_ERROR,
-    PERMANENT_ERROR
+    PERMANENT_ERROR,
+    PARSE_ERROR
 }
+
+@Serializable
+data class SyncRejectionInfo(
+    val tableName: String,
+    val rowId: String,
+    val reason: String,
+    val rejectedAt: Long
+)
 
 @Serializable
 data class SyncDiagnosticsSnapshot(
@@ -111,6 +120,8 @@ data class SyncDiagnosticsSnapshot(
     val pushedAccepted: Int = 0,
     val conflictsApplied: Int = 0,
     val rejectedCount: Int = 0,
+    val quarantinedRejectedCount: Int = 0,
+    val syncRejections: List<SyncRejectionInfo> = emptyList(),
     val quarantinedOrphans: Int = 0,
     val pulledApplied: Int = 0,
     val pendingUnsyncedCount: Int = 0,

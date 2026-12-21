@@ -55,6 +55,15 @@ fun isTransferOrExcludedTx(tx: AccountTransaction): Boolean {
     return false
 }
 
+internal fun scaleMonthlyBudgetForPeriod(monthlyBudget: Double, mode: InsightsPeriodMode): Double {
+    if (monthlyBudget <= 0.0) return 0.0
+    return when (mode) {
+        InsightsPeriodMode.WEEKLY -> monthlyBudget * (7.0 / 30.0)
+        InsightsPeriodMode.MONTHLY -> monthlyBudget
+        InsightsPeriodMode.YEARLY -> monthlyBudget * 12.0
+    }
+}
+
 fun buildSpendingVelocityMatrixData(
     expenses: List<AccountTransaction>,
     mode: InsightsPeriodMode,
@@ -209,7 +218,7 @@ fun buildSpendingVelocityMatrixData(
 
         VelocityBenchmarkMode.BUDGET_PACE -> {
             val budget = if (monthlyBudget > 0.0) {
-                monthlyBudget
+                scaleMonthlyBudgetForPeriod(monthlyBudget, mode)
             } else {
                 // If no budget set, fall back to prior period total
                 val prevWindow = computeInsightsWindow(mode, offset - 1, locale)

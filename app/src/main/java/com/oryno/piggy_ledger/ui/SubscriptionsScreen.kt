@@ -504,6 +504,7 @@ fun SubscriptionsScreen(
                 subscription = subToPayNow!!,
                 accounts = uiState.accounts,
                 spec = spec,
+                isSubmitting = uiState.isSubmitting,
                 onDismiss = { subToPayNow = null },
                 onConfirmPay = { selectedAccountId ->
                     viewModel.payNow(subToPayNow!!, selectedAccountId, context)
@@ -1254,16 +1255,19 @@ private fun SubscriptionsCalendarView(
     val todayDay = if (isViewingCurrentMonth) realNow.get(Calendar.DAY_OF_MONTH) else 1
 
     var selectedDay by remember { mutableIntStateOf(todayDay) }
-
-    // Map subscriptions to each day of month based on nextRenewalDate
-    val subsByDay = remember(activeSubscriptions, currentMonth, currentYear) {
-        val map = mutableMapOf<Int, MutableList<SubscriptionEntity>>()
-        activeSubscriptions.forEach { sub ->
-            val cal = Calendar.getInstance().apply { timeInMillis = sub.nextRenewalDate }
-            val subDay = cal.get(Calendar.DAY_OF_MONTH)
-            map.getOrPut(subDay) { mutableListOf() }.add(sub)
+    LaunchedEffect(currentYear, currentMonth, daysInMonth) {
+        if (selectedDay > daysInMonth) {
+            selectedDay = daysInMonth
         }
-        map
+    }
+
+    // Map subscriptions to each day of month respecting year, month, and billing cycle
+    val subsByDay = remember(activeSubscriptions, currentMonth, currentYear) {
+        com.oryno.piggy_ledger.service.SubscriptionAutoDebitHelper.getSubscriptionsForCalendarMonth(
+            subscriptions = activeSubscriptions,
+            year = currentYear,
+            month = currentMonth
+        )
     }
 
     val selectedDaySubs = subsByDay[selectedDay] ?: emptyList()
@@ -1636,12 +1640,14 @@ private fun SubscriptionsCalendarView(
 
                 val cycleSuffix = when (sub.billingCycle.uppercase()) {
                     "YEARLY" -> stringResource(R.string.sub_cycle_per_year)
+                    "QUARTERLY" -> stringResource(R.string.sub_cycle_per_quarter)
                     "WEEKLY" -> stringResource(R.string.sub_cycle_per_week)
                     else -> stringResource(R.string.sub_cycle_per_month)
                 }
 
                 val renewalTypeLabel = when (sub.billingCycle.uppercase()) {
                     "YEARLY" -> stringResource(R.string.sub_yearly_renewal)
+                    "QUARTERLY" -> stringResource(R.string.sub_quarterly_renewal)
                     "WEEKLY" -> stringResource(R.string.sub_weekly_renewal)
                     else -> stringResource(R.string.sub_monthly_renewal)
                 }
@@ -2099,8 +2105,14 @@ private fun SubscriptionCardItem(
                         maxLines = 1,
                         softWrap = false
                     )
+                    val cardCycleSuffix = when (subscription.billingCycle.uppercase()) {
+                        "YEARLY" -> stringResource(R.string.sub_cycle_per_year)
+                        "QUARTERLY" -> stringResource(R.string.sub_cycle_per_quarter)
+                        "WEEKLY" -> stringResource(R.string.sub_cycle_per_week)
+                        else -> stringResource(R.string.sub_cycle_per_month)
+                    }
                     Text(
-                        text = "/ per mo",
+                        text = cardCycleSuffix,
                         fontSize = spec.sp(11f, min = 9.5f),
                         color = TextLight,
                         maxLines = 1,
@@ -2612,15 +2624,10 @@ private fun AddSubscriptionSlideScreen(
     var customProviderDomain by remember { mutableStateOf(domain) }
 
     fun computeDefaultEndDate(baseMs: Long, cycle: String): Long {
-        return java.util.Calendar.getInstance().apply {
-            timeInMillis = baseMs
-            when (cycle.uppercase()) {
-                "YEARLY" -> add(java.util.Calendar.YEAR, 1)
-                "WEEKLY" -> add(java.util.Calendar.DAY_OF_YEAR, 7)
-                "QUARTERLY" -> add(java.util.Calendar.MONTH, 3)
-                else -> add(java.util.Calendar.MONTH, 1)
-            }
-        }.timeInMillis
+        if (com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.calendarDaysBetween(System.currentTimeMillis(), baseMs) > 0) {
+            return baseMs
+        }
+        return com.oryno.piggy_ledger.service.SubscriptionAutoDebitHelper.calculateNextCycleTimestamp(baseMs, cycle)
     }
 
     // Start date & End date
@@ -2635,8 +2642,18 @@ private fun AddSubscriptionSlideScreen(
     // Trial state
     var hasFreeTrial by remember { mutableStateOf(existingSub?.hasFreeTrial ?: false) }
     var trialType by remember { mutableStateOf("Free") }
-    var trialPeriod by remember { mutableStateOf("1 Week") }
     var trialDays by remember { mutableStateOf(if (existingSub?.trialDays ?: 0 > 0) existingSub!!.trialDays else 7) }
+    var trialPeriod by remember {
+        mutableStateOf(
+            when (existingSub?.trialDays) {
+                14 -> "2 Weeks"
+                30 -> "1 Month"
+                90 -> "3 Months"
+                null, 0, 7 -> "1 Week"
+                else -> "Custom"
+            }
+        )
+    }
 
     // Reminders state (pre-populated from existingSub + saved multi-lead preferences)
     val initialRenewalLeads = remember(existingSub) {
@@ -3652,10 +3669,12 @@ private fun AddSubscriptionSlideScreen(
                                                         shape = RoundedCornerShape(50),
                                                         color = PinkPrimary
                                                     ) {
-                                                        val periodDisplay = when(trialPeriod) {
+                                                        val periodDisplay = when (trialPeriod) {
                                                             "1 Week" -> stringResource(R.string.sub_period_1_week)
+                                                            "2 Weeks" -> stringResource(R.string.sub_period_2_weeks)
                                                             "1 Month" -> stringResource(R.string.sub_period_1_month)
                                                             "3 Months" -> stringResource(R.string.sub_period_3_months)
+                                                            "Custom" -> stringResource(R.string.sub_trial_days_format, trialDays)
                                                             else -> trialPeriod
                                                         }
                                                         Text(
@@ -4226,6 +4245,10 @@ private fun AddSubscriptionSlideScreen(
         }
 
         if (showTrialPeriodPicker) {
+            var isEditingCustomDays by remember { mutableStateOf(trialPeriod == "Custom") }
+            var customDaysInput by remember { mutableStateOf(trialDays.toString()) }
+            var customDaysError by remember { mutableStateOf(false) }
+
             ModalBottomSheet(
                 onDismissRequest = { showTrialPeriodPicker = false },
                 containerColor = Color.White
@@ -4238,12 +4261,14 @@ private fun AddSubscriptionSlideScreen(
                             Triple("1 Week", 7, Icons.Default.Timer),
                             Triple("2 Weeks", 14, Icons.Default.Timer),
                             Triple("1 Month", 30, Icons.Default.Update),
-                            Triple("Custom", 14, Icons.Default.Edit)
+                            Triple("3 Months", 90, Icons.Default.CalendarMonth),
+                            Triple("Custom", trialDays, Icons.Default.Edit)
                         )
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(trialOptions) { (label, days, icon) ->
-                                val displayLabel = when(label) {
+                                val displayLabel = when (label) {
                                     "1 Week" -> stringResource(R.string.sub_period_1_week)
+                                    "2 Weeks" -> stringResource(R.string.sub_period_2_weeks)
                                     "1 Month" -> stringResource(R.string.sub_period_1_month)
                                     "3 Months" -> stringResource(R.string.sub_period_3_months)
                                     "Custom" -> stringResource(R.string.custom_category)
@@ -4251,17 +4276,65 @@ private fun AddSubscriptionSlideScreen(
                                 }
                                 BottomSheetOptionCard(
                                     title = displayLabel,
-                                    isSelected = trialPeriod == label,
+                                    isSelected = trialPeriod == label || (label == "Custom" && isEditingCustomDays),
                                     spec = spec,
                                     leadingContent = {
                                         Icon(icon, contentDescription = null, tint = PinkPrimary, modifier = Modifier.size(20.dp))
                                     },
                                     onClick = {
-                                        trialPeriod = label
-                                        trialDays = days
-                                        showTrialPeriodPicker = false
+                                        if (label == "Custom") {
+                                            isEditingCustomDays = true
+                                            customDaysError = false
+                                        } else {
+                                            trialPeriod = label
+                                            trialDays = days
+                                            showTrialPeriodPicker = false
+                                        }
                                     }
                                 )
+                            }
+                            if (isEditingCustomDays) {
+                                item {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = customDaysInput,
+                                            onValueChange = { input ->
+                                                customDaysInput = input.filter { it.isDigit() }.take(4)
+                                                customDaysError = false
+                                            },
+                                            label = { Text(stringResource(R.string.sub_trial_custom_days_label)) },
+                                            placeholder = { Text(stringResource(R.string.sub_trial_custom_days_hint)) },
+                                            isError = customDaysError,
+                                            supportingText = if (customDaysError) {
+                                                { Text(stringResource(R.string.sub_invalid_trial_days)) }
+                                            } else null,
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val parsedDays = customDaysInput.toIntOrNull()
+                                                if (parsedDays != null && parsedDays in 1..3650) {
+                                                    trialPeriod = "Custom"
+                                                    trialDays = parsedDays
+                                                    showTrialPeriodPicker = false
+                                                } else {
+                                                    customDaysError = true
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(stringResource(R.string.sub_apply), fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -4324,6 +4397,7 @@ private fun PayNowConfirmationBottomSheet(
     subscription: SubscriptionEntity,
     accounts: List<Account>,
     spec: SubResponsiveSpec,
+    isSubmitting: Boolean = false,
     onDismiss: () -> Unit,
     onConfirmPay: (accountId: String) -> Unit
 ) {
@@ -4335,7 +4409,16 @@ private fun PayNowConfirmationBottomSheet(
     }
 
     val chosenAccount = accounts.find { it.id == chosenAccountId }
-    val prospectiveBalance = (chosenAccount?.current_balance ?: 0.0) - subscription.amount
+    val amountInAccountCurrency = if (chosenAccount != null) {
+        CurrencyConverter.convert(
+            amount = subscription.amount,
+            fromCurrency = subscription.currency,
+            toCurrency = chosenAccount.currency
+        )
+    } else {
+        subscription.amount
+    }
+    val prospectiveBalance = (chosenAccount?.current_balance ?: 0.0) - amountInAccountCurrency
     val isInsufficient = prospectiveBalance < 0
 
     ModalBottomSheet(
@@ -4508,7 +4591,7 @@ private fun PayNowConfirmationBottomSheet(
                         .testTag("sub_confirm_pay_btn"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
-                    enabled = chosenAccountId.isNotBlank()
+                    enabled = chosenAccountId.isNotBlank() && !isSubmitting
                 ) {
                     Text(
                         text = stringResource(R.string.sub_confirm_payment),

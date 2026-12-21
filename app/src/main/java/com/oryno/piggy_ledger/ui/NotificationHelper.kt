@@ -266,13 +266,7 @@ class NotificationHelper(private val context: Context) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val logoBitmap = getAppLogoBitmap()
         
-        val titleRes = when (actionType) {
-            com.oryno.piggy_ledger.service.SmsActionType.DEPOSIT -> R.string.notif_tx_title_deposit
-            com.oryno.piggy_ledger.service.SmsActionType.WITHDRAWAL -> R.string.notif_tx_msg_withdrawal
-            com.oryno.piggy_ledger.service.SmsActionType.TRANSFER_OUT -> R.string.notif_tx_title_transfer
-            com.oryno.piggy_ledger.service.SmsActionType.PURCHASE -> R.string.notif_tx_title_purchase
-            com.oryno.piggy_ledger.service.SmsActionType.UNKNOWN -> R.string.notif_tx_title_unknown
-        }
+        val titleRes = txNotificationTitleRes(actionType)
         
         val msgRes = when (actionType) {
             com.oryno.piggy_ledger.service.SmsActionType.DEPOSIT -> R.string.notif_tx_msg_deposit
@@ -411,5 +405,14 @@ class NotificationHelper(private val context: Context) {
             val fallback = localizedCtx.resources.getStringArray(R.array.streak_statements_happy)
             return if (fallback.isNotEmpty()) fallback.random() else "Stay on track with Piggy Ledger! 🐷"
         }
+
+        internal fun txNotificationTitleRes(actionType: com.oryno.piggy_ledger.service.SmsActionType): Int =
+            when (actionType) {
+                com.oryno.piggy_ledger.service.SmsActionType.DEPOSIT -> R.string.notif_tx_title_deposit
+                com.oryno.piggy_ledger.service.SmsActionType.WITHDRAWAL -> R.string.notif_tx_title_withdrawal
+                com.oryno.piggy_ledger.service.SmsActionType.TRANSFER_OUT -> R.string.notif_tx_title_transfer
+                com.oryno.piggy_ledger.service.SmsActionType.PURCHASE -> R.string.notif_tx_title_purchase
+                com.oryno.piggy_ledger.service.SmsActionType.UNKNOWN -> R.string.notif_tx_title_unknown
+            }
     }
 }

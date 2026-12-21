@@ -783,6 +783,7 @@
     <string name="sub_cycle_per_month">/ شهرياً</string>
     <string name="sub_cycle_per_year">/ سنوياً</string>
     <string name="sub_cycle_per_week">/ أسبوعياً</string>
+    <string name="sub_cycle_per_quarter">/ ربع سنوياً</string>
     <string name="sub_plan_format">باقة %1$s • %2$s</string>
     <string name="sub_remind_lead_title">تنبيهي قبل موعد التجديد</string>
     <string name="sub_remind_1_day">قبلها بيوم</string>
@@ -796,6 +797,13 @@
     <string name="sub_monthly_renewal">تجديد شهري</string>
     <string name="sub_yearly_renewal">تجديد سنوي</string>
     <string name="sub_weekly_renewal">تجديد أسبوعي</string>
+    <string name="sub_quarterly_renewal">تجديد ربع سنوي</string>
+    <string name="sub_period_2_weeks">أسبوعين</string>
+    <string name="sub_trial_custom_days_label">المدة المخصصة (بالأيام)</string>
+    <string name="sub_trial_custom_days_hint">مثال: 14</string>
+    <string name="sub_trial_days_format">%1$d يوم</string>
+    <string name="sub_apply">تطبيق</string>
+    <string name="sub_invalid_trial_days">أدخل من 1 إلى 3650 يوم</string>
     <string name="cat_business">الأعمال</string>
     <string name="allow_notif_hint">يرجى تفعيل الإشعارات لتلقي تنبيهات التجديد</string>
     <string name="sub_reminders_section">التنبيهات</string>
@@ -1696,6 +1704,9 @@
     <string name="preview_payoffs_loans">التسديدات والقروض</string>
     <string name="preview_pending_streaks">قائمة الانتظار وسلاسل الإنجاز</string>
     <string name="scanning_backup_file">مسح وتحليل الملف...</string>
+    <string name="sync_rejected_title">تعذّر مزامنة %1$d عنصر</string>
+    <string name="sync_rejected_subtitle">عدّل أو احذف هذه العناصر المحلية لإعادة محاولة مزامنتها.</string>
+    <string name="backup_legacy_lossy_warning">استيراد إكسيل قديم: تم تخطي %1$d عنصر غامض أو غير مطابق؛ قد تفتقر التواريخ إلى دقة الملي ثانية.</string>
     <string name="target_label">الهدف</string>
     <string name="add_new_account_btn">إضافة حساب جديد</string>
     <string name="next_add_description">التالي: إضافة وصف</string>
@@ -2357,4 +2368,8 @@
     <string name="auth_signup_phone_subtitle">أضف رقمك للحفاظ على مزامنة ملفك الشخصي وسهولة استعادته.</string>
     <string name="auth_signup_age_title">أدخل تاريخ ميلادك</string>
     <string name="auth_signup_age_subtitle">سنستخدم هذا لتخصيص تجربتك داخل التطبيق.</string>
+    <string name="biometric_not_enrolled_error">لا يوجد قفل شاشة أو بصمة مفعلة على هذا الجهاز. فعّل قفلاً من الإعدادات للفتح بأمان، أو أوقف قفل التطبيق.</string>
+    <string name="biometric_unavailable_error">المصادقة بالبصمة غير متاحة حالياً. حاول مرة أخرى أو راجع إعدادات القفل.</string>
+    <string name="biometric_open_security_settings">إعداد قفل الشاشة</string>
+    <string name="biometric_disable_lock_recovery">إيقاف قفل التطبيق</string>
 </resources>

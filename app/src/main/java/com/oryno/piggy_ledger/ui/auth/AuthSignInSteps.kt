@@ -95,6 +95,7 @@ internal fun SignInEmailStep(
     }
 
     fun submitSignInEmail() {
+        if (state.isLoading) return
         focusManager.clearFocus()
         val trimmedEmail = state.siEmail.trim()
         if (trimmedEmail.isBlank()) {
@@ -177,6 +178,7 @@ internal fun SignInEmailStep(
         errorMessage = state.errorMessage,
         secondaryActionText = stringResource(R.string.auth_dont_have_account),
         onSecondaryActionClick = {
+            if (state.isLoading) return@AuthMultiStepScaffold
             PiggyAnalytics.trackAuthAction("signin", "email", "switch_to_signup")
             state.errorMessage = null
             onSwitchToSignUp()
@@ -256,6 +258,7 @@ internal fun AuthOtpVerificationStep(
     val targetDisplayEmail = state.suEmail.trim().ifBlank { state.siEmail.trim() }
 
     fun submitOtp() {
+        if (state.isLoading) return
         focusManager.clearFocus()
         if (state.suOtp.length < 6) {
             state.errorMessage = context.getString(R.string.auth_otp_error_length)

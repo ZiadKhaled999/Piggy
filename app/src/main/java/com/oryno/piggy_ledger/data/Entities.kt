@@ -383,3 +383,15 @@ data class OnboardingAnswer(
     val isSynced: Boolean = false,
     val is_deleted: Boolean = false
 )
+
+@Entity(
+    tableName = "sync_rejections",
+    primaryKeys = ["tableName", "rowId"]
+)
+data class SyncRejectionEntity(
+    val tableName: String,
+    val rowId: String,
+    val rejectedUpdatedAt: Long,
+    val reason: String,
+    val rejectedAt: Long
+)

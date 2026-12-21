@@ -19,119 +19,35 @@ class AcquireAssetUseCase(private val dao: PiggyLedgerDao) {
 
     suspend operator fun invoke(
         asset: AssetEntity,
-        fundingAccountId: String? = null
+        fundingAccountId: String? = null,
+        marketCurrency: String = "EGP"
     ): Result<AssetEntity> {
-        if (asset.purchasePrice < 0) {
-            return Result.failure(IllegalArgumentException("Purchase price cannot be negative."))
+        if (asset.purchasePrice <= 0.0) {
+            return Result.failure(IllegalArgumentException("Purchase price must be greater than zero."))
+        }
+        if (asset.type != com.oryno.piggy_ledger.data.AssetType.CERTIFICATE && asset.weightGrams <= 0.0) {
+            return Result.failure(IllegalArgumentException("Asset weight must be greater than zero."))
+        }
+        if (asset.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) {
+            if (asset.principalAmount <= 0.0) {
+                return Result.failure(IllegalArgumentException("Certificate principal must be greater than zero."))
+            }
+            if (fundingAccountId.isNullOrBlank()) {
+                return Result.failure(IllegalArgumentException("A funding account is required to purchase a certificate."))
+            }
         }
 
         SystemAccountsHelper.ensureSystemAccountsCreated(dao)
-        val journalEntryId = UUID.randomUUID().toString()
-        val resolvedUserId = asset.userId.ifBlank { resolveActiveUserId() }
-        val normalizedAsset = if (asset.userId.isBlank()) asset.copy(userId = resolvedUserId) else asset
-
-        if (!fundingAccountId.isNullOrBlank()) {
-            // Scenario A: Bought with a tracked Bank/Cash/Card account
-            val bankAccount = dao.getAccountByIdSync(fundingAccountId)
-                ?: return Result.failure(IllegalArgumentException("Funding account not found."))
-
-            when (bankAccount.type) {
-                AccountType.CARD -> {
-                    val availableCredit = bankAccount.available_credit
-                        ?: ((bankAccount.credit_limit ?: 0.0) + bankAccount.current_balance)
-                    if (bankAccount.credit_limit != null || bankAccount.available_credit != null) {
-                        if (availableCredit + 0.0001 < normalizedAsset.purchasePrice) {
-                            return Result.failure(
-                                InsufficientFundsException("Insufficient available credit in ${bankAccount.name}. Available: $availableCredit ${bankAccount.currency}")
-                            )
-                        }
-                    }
-                }
-                AccountType.LIABILITY -> Unit
-                else -> {
-                    if (bankAccount.current_balance + 0.0001 < normalizedAsset.purchasePrice) {
-                        return Result.failure(
-                            InsufficientFundsException("Insufficient funds in ${bankAccount.name}. Available: ${bankAccount.current_balance} ${bankAccount.currency}")
-                        )
-                    }
-                }
-            }
-
-            val journalEntry = JournalEntryEntity(
-                id = journalEntryId,
-                userId = resolvedUserId,
-                date = normalizedAsset.startDate,
-                description = "Acquired asset: ${normalizedAsset.name}",
-                type = JournalType.ASSET_BUY
+        return try {
+            val saved = dao.executeValidatedAssetAcquisition(
+                asset = asset,
+                fundingAccountId = fundingAccountId,
+                marketCurrency = marketCurrency.ifBlank { "EGP" },
+                userIdFallback = resolveActiveUserId()
             )
-
-            // Double-entry postings: Debit Asset (+), Credit Bank (-)
-            val debitAsset = PostingEntity(
-                userId = resolvedUserId,
-                journalEntryId = journalEntryId,
-                accountId = normalizedAsset.id,
-                amount = normalizedAsset.purchasePrice,
-                isDebit = true
-            )
-            val creditBank = PostingEntity(
-                userId = resolvedUserId,
-                journalEntryId = journalEntryId,
-                accountId = fundingAccountId,
-                amount = normalizedAsset.purchasePrice,
-                isDebit = false
-            )
-
-            val updatedAvailableCredit = if (bankAccount.type == AccountType.CARD && bankAccount.available_credit != null) {
-                bankAccount.available_credit - normalizedAsset.purchasePrice
-            } else {
-                bankAccount.available_credit
-            }
-            val updatedAccount = bankAccount.copy(
-                current_balance = bankAccount.current_balance - normalizedAsset.purchasePrice,
-                available_credit = updatedAvailableCredit,
-                isSynced = false,
-                updatedAt = System.currentTimeMillis()
-            )
-
-            dao.executeAssetAcquisition(
-                asset = normalizedAsset,
-                journalEntry = journalEntry,
-                postings = listOf(debitAsset, creditBank),
-                updatedFundingAccount = updatedAccount
-            )
-        } else {
-            // Scenario B: Pre-owned / External (Gift / Inheritance)
-            val journalEntry = JournalEntryEntity(
-                id = journalEntryId,
-                userId = resolvedUserId,
-                date = normalizedAsset.startDate,
-                description = "Pre-owned asset registered: ${normalizedAsset.name}",
-                type = JournalType.ASSET_BUY
-            )
-
-            val debitAsset = PostingEntity(
-                userId = resolvedUserId,
-                journalEntryId = journalEntryId,
-                accountId = normalizedAsset.id,
-                amount = normalizedAsset.purchasePrice,
-                isDebit = true
-            )
-            val creditEquity = PostingEntity(
-                userId = resolvedUserId,
-                journalEntryId = journalEntryId,
-                accountId = SystemAccountsHelper.SYS_OPENING_BALANCE_ID,
-                amount = normalizedAsset.purchasePrice,
-                isDebit = false
-            )
-
-            dao.executeAssetAcquisition(
-                asset = normalizedAsset,
-                journalEntry = journalEntry,
-                postings = listOf(debitAsset, creditEquity),
-                updatedFundingAccount = null
-            )
+            Result.success(saved)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
-
-        return Result.success(normalizedAsset)
     }
 }

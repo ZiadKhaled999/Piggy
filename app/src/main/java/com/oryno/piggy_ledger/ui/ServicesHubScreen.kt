@@ -43,11 +43,14 @@ fun ServicesHubScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    val servicesTitle = stringResource(R.string.services_and_features)
                     Text(
-                        text = stringResource(R.string.services_and_features),
-                        style = MaterialTheme.typography.titleLarge,
+                        text = servicesTitle,
+                        fontSize = responsiveTitleSize(21f, servicesTitle),
                         fontWeight = FontWeight.Bold,
-                        color = NavyDark
+                        color = NavyDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {

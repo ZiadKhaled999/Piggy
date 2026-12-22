@@ -134,12 +134,15 @@ fun StreakAchievementsScreen(
                     )
                 }
 
+                val achievementsTitle = stringResource(R.string.achievements_title)
                 Text(
-                    text = stringResource(R.string.achievements_title),
+                    text = achievementsTitle,
                     color = Color(0xFF0F172A),
-                    fontSize = 20.sp,
+                    fontSize = responsiveTitleSize(20f, achievementsTitle),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 40.dp)

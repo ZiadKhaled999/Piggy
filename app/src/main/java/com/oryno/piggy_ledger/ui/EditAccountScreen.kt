@@ -297,7 +297,17 @@ fun EditAccountScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.edit_account), fontWeight = FontWeight.Black, fontSize = 20.sp, color = NavyDark) },
+                title = {
+                    val editAccountTitle = stringResource(R.string.edit_account)
+                    Text(
+                        text = editAccountTitle,
+                        fontWeight = FontWeight.Black,
+                        fontSize = responsiveTitleSize(20f, editAccountTitle),
+                        color = NavyDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = NavyDark)

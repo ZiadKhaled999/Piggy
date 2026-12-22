@@ -907,11 +907,17 @@ fun SpendingVelocityShareModal(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val shareModalTitle = stringResource(R.string.velocity_share_modal_title)
                             Text(
-                                text = stringResource(R.string.velocity_share_modal_title),
-                                fontSize = 20.sp,
+                                text = shareModalTitle,
+                                fontSize = responsiveTitleSize(20f, shareModalTitle),
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
+                                color = Color(0xFF0F172A),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
                             )
                             IconButton(
                                 onClick = onDismiss,

@@ -236,9 +236,10 @@ fun AllTransactionsScreen(
                     .padding(horizontal = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val allTransactionsTitle = stringResource(R.string.all_transactions)
                 Text(
-                    text = stringResource(R.string.all_transactions),
-                    fontSize = 18.sp,
+                    text = allTransactionsTitle,
+                    fontSize = responsiveTitleSize(18f, allTransactionsTitle),
                     fontWeight = FontWeight.Bold,
                     color = NavyDark,
                     maxLines = 1,

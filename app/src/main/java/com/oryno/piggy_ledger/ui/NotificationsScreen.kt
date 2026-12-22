@@ -130,7 +130,16 @@ fun NotificationsScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = NavyDark, modifier = Modifier.size(20.dp))
             }
             Spacer(modifier = Modifier.width(16.dp))
-            Text(stringResource(R.string.announcements_title), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = NavyDark, modifier = Modifier.weight(1f))
+            val announcementsTitle = stringResource(R.string.announcements_title)
+            Text(
+                text = announcementsTitle,
+                fontSize = responsiveTitleSize(24f, announcementsTitle),
+                fontWeight = FontWeight.ExtraBold,
+                color = NavyDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             
             IconButton(
                 onClick = {
@@ -257,7 +266,13 @@ fun NotificationsScreen(
                     Icon(Icons.Default.Notifications, contentDescription = null, tint = PinkPrimary, modifier = Modifier.size(24.dp))
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(selectedNotification!!.title, fontSize = 22.sp, fontWeight = FontWeight.Black, color = NavyDark)
+                val notificationTitle = selectedNotification!!.title
+                Text(
+                    text = notificationTitle,
+                    fontSize = responsiveTitleSize(22f, notificationTitle),
+                    fontWeight = FontWeight.Black,
+                    color = NavyDark
+                )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(selectedNotification!!.body, fontSize = 15.sp, color = NavyDark, lineHeight = 24.sp)
                 Spacer(modifier = Modifier.height(32.dp))
@@ -312,7 +327,15 @@ fun NotificationsScreen(
                     .padding(24.dp)
                     .padding(bottom = 24.dp)
             ) {
-                Text(stringResource(R.string.filter_announcements_title), fontSize = 22.sp, fontWeight = FontWeight.Black, color = NavyDark)
+                val filterTitle = stringResource(R.string.filter_announcements_title)
+                Text(
+                    text = filterTitle,
+                    fontSize = responsiveTitleSize(22f, filterTitle),
+                    fontWeight = FontWeight.Black,
+                    color = NavyDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(modifier = Modifier.height(24.dp))
                 
                 listOf("All", "Unread", "Read").forEach { option ->

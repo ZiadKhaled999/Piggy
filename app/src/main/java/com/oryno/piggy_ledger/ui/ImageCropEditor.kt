@@ -1,27 +1,27 @@
 package com.oryno.piggy_ledger.ui
 
 import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.graphics.Paint
 import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +37,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -148,31 +151,22 @@ fun ImageCropEditorScreen(
         animationSpec = tween(durationMillis = 200),
         label = "mirrorFlip"
     )
-    val animatedZoom by animateFloatAsState(
-        targetValue = userScale,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "zoomScale"
-    )
+    // Live pinch reads userScale directly (zero allocations/lag); Animatable drives smooth double-tap/reset springs
+    val zoomAnimatable = remember { Animatable(1f) }
+    var isAnimatingZoom by remember { mutableStateOf(false) }
+    val rawImageBitmap = remember(rawBitmap) { rawBitmap?.asImageBitmap() }
+    val workingImageBitmap = remember(workingBitmap) { workingBitmap?.asImageBitmap() }
 
-    val bitmapPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
-
-    val hasModifications = remember(
-        quarterTurnsMod,
-        straightenDegrees,
-        isMirrored,
-        userScale,
-        userPan,
-        committedPerspectiveQuad,
-        draftPerspectiveQuad,
-        subMode
-    ) {
-        quarterTurnsMod != 0 ||
-            abs(straightenDegrees) >= 0.1f ||
-            isMirrored ||
-            abs(userScale - 1f) >= 0.02f ||
-            userPan.getDistance() >= 2f ||
-            !committedPerspectiveQuad.isIdentity ||
-            (subMode == EditorSubMode.PERSPECTIVE_QUAD && !draftPerspectiveQuad.isIdentity)
+    val hasModifications by remember {
+        derivedStateOf {
+            quarterTurnsMod != 0 ||
+                abs(straightenDegrees) >= 0.1f ||
+                isMirrored ||
+                abs(userScale - 1f) >= 0.02f ||
+                userPan.getDistance() >= 2f ||
+                !committedPerspectiveQuad.isIdentity ||
+                (subMode == EditorSubMode.PERSPECTIVE_QUAD && !draftPerspectiveQuad.isIdentity)
+        }
     }
 
     fun captureSnapshot(): PhotoEditorSnapshot = PhotoEditorSnapshot(
@@ -197,15 +191,31 @@ fun ImageCropEditorScreen(
         totalQuarterTurns = snap.quarterTurns
         straightenDegrees = snap.straightenDegrees
         isMirrored = snap.isMirrored
+        isAnimatingZoom = false
         userScale = snap.userScale
         userPan = snap.userPan
         aspectPreset = snap.aspectPreset
         showCircleGuide = snap.showCircleGuide
         cropBox = snap.cropBox
         if (snap.committedPerspectiveQuad != committedPerspectiveQuad) {
-            committedPerspectiveQuad = snap.committedPerspectiveQuad
-            rawBitmap?.let { raw ->
-                workingBitmap = PhotoEditorBitmapEngine.warpPerspectiveBitmap(raw, snap.committedPerspectiveQuad)
+            val targetQuad = snap.committedPerspectiveQuad
+            committedPerspectiveQuad = targetQuad
+            val raw = rawBitmap
+            if (raw != null) {
+                if (targetQuad.isIdentity) {
+                    workingBitmap = raw
+                } else {
+                    isProcessing = true
+                    scope.launch {
+                        val warped = withContext(Dispatchers.IO) {
+                            PhotoEditorBitmapEngine.warpPerspectiveBitmap(raw, targetQuad)
+                        }
+                        if (committedPerspectiveQuad == targetQuad) {
+                            workingBitmap = warped
+                        }
+                        isProcessing = false
+                    }
+                }
             }
         }
     }
@@ -225,10 +235,17 @@ fun ImageCropEditorScreen(
 
     fun resetAllEdits() {
         pushUndo()
+        val startScale = if (isAnimatingZoom) zoomAnimatable.value else userScale
         totalQuarterTurns = 0
         straightenDegrees = 0f
         isMirrored = false
         userScale = 1f
+        isAnimatingZoom = true
+        scope.launch {
+            zoomAnimatable.snapTo(startScale)
+            zoomAnimatable.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow))
+            isAnimatingZoom = false
+        }
         userPan = Offset.Zero
         committedPerspectiveQuad = PerspectiveQuad.Identity
         draftPerspectiveQuad = PerspectiveQuad.Identity
@@ -238,12 +255,14 @@ fun ImageCropEditorScreen(
 
     val isReady = !isLoading && workingBitmap != null && rawBitmap != null && canvasSize.width > 0f
 
-    // Load oriented source bitmap once
+    // Load oriented source bitmap once and pre-warm GPU texture
     LaunchedEffect(imageUri) {
         isLoading = true
         val loaded = withContext(Dispatchers.IO) {
             try {
-                PhotoEditorBitmapEngine.loadOrientedBitmap(context, imageUri)
+                PhotoEditorBitmapEngine.loadOrientedBitmap(context, imageUri)?.also { bmp ->
+                    bmp.prepareToDraw()
+                }
             } catch (e: Exception) {
                 Log.e("ImageCropEditor", "Failed to load bitmap", e)
                 null
@@ -294,8 +313,8 @@ fun ImageCropEditorScreen(
             .fillMaxSize()
             .testTag("photo_editor_root")
     ) {
-        // Piggy Ledger Pink Mist Light Background
-        PinkLightStromalBackground(modifier = Modifier.fillMaxSize())
+        // Static Pink Mist background so photo gestures stay silky smooth at 60/120fps
+        PinkLightStromalBackground(modifier = Modifier.fillMaxSize(), animate = false)
 
         Column(modifier = Modifier.fillMaxSize()) {
             PhotoEditorTopUtilityBar(
@@ -384,11 +403,9 @@ fun ImageCropEditorScreen(
                         modifier = Modifier.testTag("photo_editor_loading")
                     )
                 } else if (workingBitmap != null && rawBitmap != null) {
-                    val activeBmp = if (isHoldingOriginal || subMode == EditorSubMode.PERSPECTIVE_QUAD) {
-                        rawBitmap!!
-                    } else {
-                        workingBitmap!!
-                    }
+                    val useRawBitmap = isHoldingOriginal || subMode == EditorSubMode.PERSPECTIVE_QUAD
+                    val activeBmp = if (useRawBitmap) rawBitmap!! else workingBitmap!!
+                    val activeImageBmp = if (useRawBitmap) rawImageBitmap else workingImageBitmap
 
                     LaunchedEffect(workingBitmap, canvasSize) {
                         if (!isCropInitialized && canvasSize.width > 0f && canvasSize.height > 0f) {
@@ -398,7 +415,7 @@ fun ImageCropEditorScreen(
                     }
 
                     if (subMode == EditorSubMode.PERSPECTIVE_QUAD && !isHoldingOriginal) {
-                        // Perspective stage: show raw bitmap fitted cleanly with 4 draggable corners + loupe
+                        // Perspective stage: show cached hardware ImageBitmap with 4 draggable corners + loupe
                         val baseFit = PhotoEditorBitmapEngine.computeBaseFitScale(
                             bitmapWidth = activeBmp.width,
                             bitmapHeight = activeBmp.height,
@@ -414,15 +431,17 @@ fun ImageCropEditorScreen(
                             right = (canvasSize.width + dispW) / 2f,
                             bottom = (canvasSize.height + dispH) / 2f
                         )
+                        val dispWDp = with(density) { dispW.toDp() }
+                        val dispHDp = with(density) { dispH.toDp() }
 
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val perspMatrix = Matrix().apply {
-                                postScale(baseFit, baseFit)
-                                postTranslate(imageRect.left, imageRect.top)
-                            }
-                            drawIntoCanvas { canvas ->
-                                canvas.nativeCanvas.drawBitmap(activeBmp, perspMatrix, bitmapPaint)
-                            }
+                        if (activeImageBmp != null) {
+                            Image(
+                                bitmap = activeImageBmp,
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                filterQuality = FilterQuality.Medium,
+                                modifier = Modifier.size(width = dispWDp, height = dispHDp)
+                            )
                         }
 
                         PerspectiveOverlayCanvas(
@@ -434,7 +453,7 @@ fun ImageCropEditorScreen(
                             onQuadDragEnd = {}
                         )
                     } else {
-                        // Crop / Straighten / Hold-Original Stage with pinch, pan, double-tap zoom
+                        // Crop / Straighten / Hold-Original Stage with GPU graphicsLayer compositing
                         val displayBaseFit = if (isHoldingOriginal) {
                             PhotoEditorBitmapEngine.computeBaseFitScale(
                                 bitmapWidth = activeBmp.width,
@@ -465,57 +484,87 @@ fun ImageCropEditorScreen(
                             )
                         }
 
-                        val displayEffectiveScale = if (isHoldingOriginal) 1f else max(animatedZoom, straightenCover)
+                        val baseImgWDp = with(density) { (activeBmp.width * displayBaseFit).toDp() }
+                        val baseImgHDp = with(density) { (activeBmp.height * displayBaseFit).toDp() }
+
+                        // Stable gesture state refs so pinch/pan/double-tap NEVER restart mid-gesture
+                        val currentIsHoldingOriginal by rememberUpdatedState(isHoldingOriginal)
+                        val currentActiveBmp by rememberUpdatedState(activeBmp)
+                        val currentCanvasSize by rememberUpdatedState(canvasSize)
+                        val currentCropBox by rememberUpdatedState(cropBox)
+                        val currentQuarterTurnsMod by rememberUpdatedState(quarterTurnsMod)
+                        val currentDisplayBaseFit by rememberUpdatedState(displayBaseFit)
+                        val currentStraightenCover by rememberUpdatedState(straightenCover)
+                        val currentUserScale by rememberUpdatedState(userScale)
+                        val currentUserPan by rememberUpdatedState(userPan)
 
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(canvasSize, cropBox, workingBitmap, subMode) {
-                                    if (isHoldingOriginal) return@pointerInput
+                                .pointerInput(Unit) {
                                     detectTapGestures(
                                         onDoubleTap = { tapOffset ->
+                                            if (currentIsHoldingOriginal) return@detectTapGestures
                                             pushUndo()
-                                            if (userScale > 1.15f) {
+                                            if (currentUserScale > 1.15f) {
+                                                val startScale = currentUserScale
                                                 userScale = 1f
                                                 userPan = Offset.Zero
+                                                isAnimatingZoom = true
+                                                scope.launch {
+                                                    zoomAnimatable.snapTo(startScale)
+                                                    zoomAnimatable.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow))
+                                                    isAnimatingZoom = false
+                                                }
                                             } else {
+                                                val startScale = currentUserScale
                                                 val targetScale = 2.2f
-                                                val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
+                                                val cs = currentCanvasSize
+                                                val center = Offset(cs.width / 2f, cs.height / 2f)
                                                 val deltaToCenter = (center - tapOffset) * (targetScale - 1f)
+                                                val bmp = currentActiveBmp
                                                 userScale = targetScale
                                                 userPan = PhotoEditorBitmapEngine.clampPan(
-                                                    pan = userPan + deltaToCenter,
-                                                    bitmapWidth = activeBmp.width,
-                                                    bitmapHeight = activeBmp.height,
-                                                    quarterTurns = quarterTurnsMod,
-                                                    baseFitScale = displayBaseFit,
-                                                    effectiveScale = max(targetScale, straightenCover),
-                                                    cropBox = cropBox,
-                                                    canvasSize = canvasSize
+                                                    pan = currentUserPan + deltaToCenter,
+                                                    bitmapWidth = bmp.width,
+                                                    bitmapHeight = bmp.height,
+                                                    quarterTurns = currentQuarterTurnsMod,
+                                                    baseFitScale = currentDisplayBaseFit,
+                                                    effectiveScale = max(targetScale, currentStraightenCover),
+                                                    cropBox = currentCropBox,
+                                                    canvasSize = cs
                                                 )
+                                                isAnimatingZoom = true
+                                                scope.launch {
+                                                    zoomAnimatable.snapTo(startScale)
+                                                    zoomAnimatable.animateTo(targetScale, spring(stiffness = Spring.StiffnessMediumLow))
+                                                    isAnimatingZoom = false
+                                                }
                                             }
                                         }
                                     )
                                 }
-                                .pointerInput(canvasSize, cropBox, workingBitmap, quarterTurnsMod, straightenDegrees) {
-                                    if (isHoldingOriginal) return@pointerInput
+                                .pointerInput(Unit) {
                                     detectTransformGestures { _, pan, zoom, _ ->
+                                        if (currentIsHoldingOriginal) return@detectTransformGestures
                                         if (!gestureUndoPushed) {
                                             pushUndo()
                                             gestureUndoPushed = true
                                         }
-                                        val nextScale = (userScale * zoom).coerceIn(1f, 6f)
+                                        isAnimatingZoom = false
+                                        val nextScale = (currentUserScale * zoom).coerceIn(1f, 6f)
                                         userScale = nextScale
-                                        val nextEffective = max(nextScale, straightenCover)
+                                        val nextEffective = max(nextScale, currentStraightenCover)
+                                        val bmp = currentActiveBmp
                                         userPan = PhotoEditorBitmapEngine.clampPan(
-                                            pan = userPan + pan,
-                                            bitmapWidth = activeBmp.width,
-                                            bitmapHeight = activeBmp.height,
-                                            quarterTurns = quarterTurnsMod,
-                                            baseFitScale = displayBaseFit,
+                                            pan = currentUserPan + pan,
+                                            bitmapWidth = bmp.width,
+                                            bitmapHeight = bmp.height,
+                                            quarterTurns = currentQuarterTurnsMod,
+                                            baseFitScale = currentDisplayBaseFit,
                                             effectiveScale = nextEffective,
-                                            cropBox = cropBox,
-                                            canvasSize = canvasSize
+                                            cropBox = currentCropBox,
+                                            canvasSize = currentCanvasSize
                                         )
                                     }
                                 }
@@ -528,34 +577,42 @@ fun ImageCropEditorScreen(
                                             }
                                         }
                                     }
-                                }
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val matrix = if (isHoldingOriginal) {
-                                    PhotoEditorBitmapEngine.buildDisplayMatrix(
-                                        bitmapWidth = activeBmp.width,
-                                        bitmapHeight = activeBmp.height,
-                                        baseFitScale = displayBaseFit,
-                                        quarterTurns = 0,
-                                        isMirrored = false,
-                                        straightenDegrees = 0f,
-                                        effectiveScale = 1f,
-                                        userPan = Offset.Zero,
-                                        canvasCenter = Offset(size.width / 2f, size.height / 2f)
-                                    )
-                                } else {
-                                    Matrix().apply {
-                                        postTranslate(-activeBmp.width / 2f, -activeBmp.height / 2f)
-                                        postScale(displayBaseFit, displayBaseFit)
-                                        postRotate(animatedQuarterRotation)
-                                        postScale(animatedMirrorScaleX, 1f)
-                                        postRotate(straightenDegrees)
-                                        postScale(displayEffectiveScale, displayEffectiveScale)
-                                        postTranslate(size.width / 2f + userPan.x, size.height / 2f + userPan.y)
+                            // Pure GPU nested graphicsLayer transform matching buildDisplayMatrix exactly:
+                            // inner: baseFitSize -> quarterRotate -> middle: mirrorX -> outer: straighten + uniform scale + pan
+                            if (activeImageBmp != null) {
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        val liveZoom = if (isAnimatingZoom) zoomAnimatable.value else userScale
+                                        val effScale = if (isHoldingOriginal) 1f else max(liveZoom, straightenCover)
+                                        scaleX = effScale
+                                        scaleY = effScale
+                                        rotationZ = if (isHoldingOriginal) 0f else straightenDegrees
+                                        translationX = if (isHoldingOriginal) 0f else userPan.x
+                                        translationY = if (isHoldingOriginal) 0f else userPan.y
+                                    },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = if (isHoldingOriginal) 1f else animatedMirrorScaleX
+                                        },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Image(
+                                            bitmap = activeImageBmp,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.FillBounds,
+                                            filterQuality = FilterQuality.Medium,
+                                            modifier = Modifier
+                                                .size(width = baseImgWDp, height = baseImgHDp)
+                                                .graphicsLayer {
+                                                    rotationZ = if (isHoldingOriginal) 0f else animatedQuarterRotation
+                                                }
+                                        )
                                     }
-                                }
-                                drawIntoCanvas { canvas ->
-                                    canvas.nativeCanvas.drawBitmap(activeBmp, matrix, bitmapPaint)
                                 }
                             }
 
@@ -678,6 +735,7 @@ fun ImageCropEditorScreen(
                                 committedPerspectiveQuad = draftPerspectiveQuad
                                 workingBitmap = warped
                                 userPan = Offset.Zero
+                                isAnimatingZoom = false
                                 userScale = 1f
                                 subMode = EditorSubMode.MAIN_CROP
                                 activeTool = EditorTool.CROP

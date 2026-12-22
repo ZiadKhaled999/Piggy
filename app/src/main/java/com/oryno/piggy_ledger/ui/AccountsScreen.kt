@@ -267,11 +267,13 @@ fun AccountsScreen(
                     modifier = Modifier.size(280.dp),
                     contentScale = ContentScale.Fit
                 )
+                val noAccountsTitle = stringResource(R.string.no_accounts_added)
                 Text(
-                    stringResource(R.string.no_accounts_added),
-                    fontSize = 24.sp,
+                    text = noAccountsTitle,
+                    fontSize = responsiveTitleSize(24f, noAccountsTitle),
                     fontWeight = FontWeight.ExtraBold,
-                    color = NavyDark
+                    color = NavyDark,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -1119,11 +1121,14 @@ fun AccountsScreen(
                     .fillMaxWidth()
                     .padding(bottom = 32.dp)
             ) {
+                val switchAccountTitle = stringResource(R.string.switch_account)
                 Text(
-                    text = stringResource(R.string.switch_account),
+                    text = switchAccountTitle,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
+                    fontSize = responsiveTitleSize(20f, switchAccountTitle),
                     color = NavyDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )
 
@@ -1298,11 +1303,14 @@ fun AccountsScreen(
                     .fillMaxWidth()
                     .padding(bottom = 32.dp, start = 24.dp, end = 24.dp)
             ) {
+                val selectMonthTitle = stringResource(R.string.select_month)
                 Text(
-                    text = stringResource(R.string.select_month),
+                    text = selectMonthTitle,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 20.sp,
+                    fontSize = responsiveTitleSize(20f, selectMonthTitle),
                     color = NavyDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 16.dp)
                 )
 
@@ -1360,11 +1368,14 @@ fun AccountsScreen(
                     .padding(bottom = 32.dp, top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val updateBudgetTitle = stringResource(R.string.update_budget)
                 Text(
-                    text = stringResource(R.string.update_budget),
-                    fontSize = 20.sp,
+                    text = updateBudgetTitle,
+                    fontSize = responsiveTitleSize(20f, updateBudgetTitle),
                     fontWeight = FontWeight.Bold,
                     color = NavyDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(bottom = 24.dp)
                 )
 

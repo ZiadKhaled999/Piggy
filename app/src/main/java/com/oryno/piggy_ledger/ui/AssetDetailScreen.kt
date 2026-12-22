@@ -103,7 +103,17 @@ fun AssetDetailScreen(
         containerColor = SlatePageBg,
         topBar = {
             TopAppBar(
-                title = { Text(text = stringResource(R.string.asset_details_title), fontWeight = FontWeight.Bold, color = NavyDark, fontSize = 18.sp) },
+                title = {
+                    val assetTitle = stringResource(R.string.asset_details_title)
+                    Text(
+                        text = assetTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = NavyDark,
+                        fontSize = responsiveTitleSize(18f, assetTitle),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_icon), tint = NavyDark)

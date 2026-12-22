@@ -603,13 +603,14 @@ fun PiggyProMembershipContent(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    val perkTitleSize = responsiveTitleSize(22f, spec.title)
                     Text(
                         text = spec.title,
                         color = Color(0xFF0F1115),
-                        fontSize = 22.sp,
+                        fontSize = perkTitleSize,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
-                        lineHeight = 28.sp,
+                        lineHeight = perkTitleSize * 1.27f,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 

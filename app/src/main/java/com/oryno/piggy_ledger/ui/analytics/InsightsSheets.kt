@@ -1,5 +1,7 @@
 package com.oryno.piggy_ledger.ui.analytics
 
+import com.oryno.piggy_ledger.ui.responsiveTitleSize
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -272,11 +274,14 @@ fun AccountSelectorSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
+            val switchAccountSheetTitle = stringResource(R.string.switch_account)
             Text(
-                text = stringResource(R.string.switch_account),
-                fontSize = 19.sp,
+                text = switchAccountSheetTitle,
+                fontSize = responsiveTitleSize(19f, switchAccountSheetTitle),
                 fontWeight = FontWeight.Bold,
-                color = InsightsPalette.PrimaryText
+                color = InsightsPalette.PrimaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -406,11 +411,14 @@ fun PeriodModeSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 14.dp)
         ) {
+            val selectPeriodSheetTitle = stringResource(R.string.analytics_select_period)
             Text(
-                text = stringResource(R.string.analytics_select_period),
-                fontSize = 19.sp,
+                text = selectPeriodSheetTitle,
+                fontSize = responsiveTitleSize(19f, selectPeriodSheetTitle),
                 fontWeight = FontWeight.Bold,
-                color = InsightsPalette.PrimaryText
+                color = InsightsPalette.PrimaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(12.dp))
             InsightsPeriodMode.entries.forEach { mode ->
@@ -471,11 +479,14 @@ fun EditMonthlyBudgetSheet(
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val updateBudgetSheetTitle = stringResource(R.string.update_budget)
             Text(
-                text = stringResource(R.string.update_budget),
-                fontSize = 19.sp,
+                text = updateBudgetSheetTitle,
+                fontSize = responsiveTitleSize(19f, updateBudgetSheetTitle),
                 fontWeight = FontWeight.Bold,
-                color = InsightsPalette.PrimaryText
+                color = InsightsPalette.PrimaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             OutlinedTextField(
                 value = budgetText,
@@ -548,11 +559,14 @@ fun CategoryLimitEditorSheet(
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val setSpendLimitSheetTitle = stringResource(R.string.set_spend_limit)
             Text(
-                text = stringResource(R.string.set_spend_limit),
-                fontSize = 19.sp,
+                text = setSpendLimitSheetTitle,
+                fontSize = responsiveTitleSize(19f, setSpendLimitSheetTitle),
                 fontWeight = FontWeight.Bold,
-                color = InsightsPalette.PrimaryText
+                color = InsightsPalette.PrimaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             // Selectable chips across ALL editable categories (grouped cleanly into rows of 3)

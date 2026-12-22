@@ -534,11 +534,18 @@ private fun TimeoutWheelPickerSheet(
                     )
                 }
 
+                val timeoutPickerTitle = stringResource(R.string.security_timeout_picker_title)
                 Text(
-                    text = stringResource(R.string.security_timeout_picker_title),
-                    fontSize = 18.sp,
+                    text = timeoutPickerTitle,
+                    fontSize = responsiveTitleSize(18f, timeoutPickerTitle),
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
+                    color = Color(0xFF0F172A),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                    textAlign = TextAlign.Center
                 )
 
                 Box(
@@ -717,16 +724,13 @@ private fun SecurityLightPageShell(
 
                 Spacer(modifier = Modifier.height(if (isCompactHeight) 22.dp else 34.dp))
 
-                val titleSize = when {
-                    isCompactWidth -> 26.sp
-                    isWideScreen -> 36.sp
-                    else -> 31.sp
-                }
-                val titleLineHeight = when {
-                    isCompactWidth -> 31.sp
-                    isWideScreen -> 42.sp
-                    else -> 36.sp
-                }
+                val titleSize = responsiveTitleSize(
+                    baseSp = 31f,
+                    text = title,
+                    minSp = 22f,
+                    maxSp = if (isWideScreen) 36f else 33f
+                )
+                val titleLineHeight = titleSize * 1.16f
                 Text(
                     text = title,
                     color = Color(0xFF0F172A),
@@ -816,37 +820,49 @@ private fun SecurityLightPageShell(
 @Composable
 fun PinkLightStromalBackground(
     modifier: Modifier = Modifier,
-    topShiftFactor: Float = 0f
+    topShiftFactor: Float = 0f,
+    animate: Boolean = true
 ) {
-    val transition = rememberInfiniteTransition(label = "pinkLightStromal")
-
-    val phaseA by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 10400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "lightStromalA"
-    )
-    val phaseB by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "lightStromalB"
-    )
-    val breath by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "lightStromalBreath"
-    )
+    val phaseA: Float
+    val phaseB: Float
+    val breath: Float
+    if (animate) {
+        val transition = rememberInfiniteTransition(label = "pinkLightStromal")
+        val animA by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 10400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "lightStromalA"
+        )
+        val animB by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 14800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "lightStromalB"
+        )
+        val animBreath by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "lightStromalBreath"
+        )
+        phaseA = animA
+        phaseB = animB
+        breath = animBreath
+    } else {
+        phaseA = 0f
+        phaseB = 0f
+        breath = 0.5f
+    }
 
     val grainPoints = remember {
         val rng = Random(20261209)

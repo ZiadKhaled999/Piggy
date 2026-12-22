@@ -1,6 +1,7 @@
 package com.oryno.piggy_ledger.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,9 +85,11 @@ fun BiometricLockScreen(
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = "Piggy Ledger",
-                fontSize = 26.sp,
+                fontSize = responsiveTitleSize(26f, "Piggy Ledger"),
                 fontWeight = FontWeight.ExtraBold,
-                color = NavyDark
+                color = NavyDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(

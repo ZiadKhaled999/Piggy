@@ -1189,13 +1189,16 @@ fun ChatHistoryFullScreen(
             topBar = {
                 TopAppBar(
                     title = {
+                        val historyTitle = stringResource(R.string.ai_chat_history)
                         Text(
-                            text = stringResource(R.string.ai_chat_history),
+                            text = historyTitle,
                             color = AiTextPrimary,
                             fontFamily = FontFamily.Serif,
-                            fontSize = 21.sp,
+                            fontSize = responsiveTitleSize(21f, historyTitle),
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp
+                            letterSpacing = (-0.3).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     navigationIcon = {

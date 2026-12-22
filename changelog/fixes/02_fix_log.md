@@ -187,3 +187,20 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
   - Moved `fixes/` -> `changelog/fixes/` and `first_install_crash_fixes/` -> `changelog/first_install_crash_fixes/`.
   - Removed unreferenced root binaries/scratch artifacts (`classes.jar`, `clerk*.aar/jar/class`, `cropper.aar`, `update_repo.py`, `README_SUPABASE.md`, `Swim.png`, `search.png`).
   - Added `changelog/README.md` indexing all dated logs and engineering audit notes.
+
+## Applied (Photo Editor Performance & Gesture Smoothness — 2026-12-22)
+
+- [x] **Static Background in Editor (`SecuritySubScreens.kt`, `ImageCropEditor.kt`)**: Added `animate: Boolean = true` to `PinkLightStromalBackground` and passed `animate = false` from `ImageCropEditorScreen` to eliminate continuous 60fps infinite radial-gradient shader allocations and ~270 grain `drawCircle` calls behind the photo editor.
+- [x] **GPU Layer Compositing & Instant Pinch Zoom (`ImageCropEditor.kt`)**: Converted decoded bitmaps to cached `ImageBitmap`s (calling `prepareToDraw()` on `Dispatchers.IO`), replaced per-frame `nativeCanvas.drawBitmap(..., Matrix())` draws with nested `Modifier.graphicsLayer { ... }` transforms matching `buildDisplayMatrix` exactly, replaced lagging live `animateFloatAsState` zoom with direct `userScale` during pinch (`Animatable` only for double-tap/reset springs), switched `hasModifications` to `derivedStateOf`, and moved Undo/Redo perspective warps onto `Dispatchers.IO`.
+- [x] **Uninterrupted Gestures & Reused Drawing Objects (`ImageCropEditor.kt`, `PhotoEditorOverlays.kt`, `PhotoEditorControls.kt`)**: Switched `pointerInput` keys to `Unit` with `rememberUpdatedState` on pan/pinch, double-tap, crop handle drag, perspective corner drag, and straighten ruler scrub so gestures never cancel/restart mid-drag; pre-allocated and reused `Path`, `PathEffect`, `Stroke`, `Color`, and `Matrix` instances across `CropOverlayCanvas` and `PerspectiveOverlayCanvas`.
+- [x] **Verified**: `compile_applet` succeeded; `PhotoEditorTest` and `SecuritySubScreensTest` passed (`BUILD SUCCESSFUL`).
+
+## Applied (Responsive Screen Titles — 2026-12-22)
+
+- [x] **Shared Helper (`ui/Responsive.kt`)**: Added pure `calculateResponsiveTitleSize(screenWidthDp, baseSp, text, minSp, maxSp)` and composable `responsiveTitleSize(...)` using a `390dp` baseline (`0.78x–1.08x` width scale) plus gentle length tightening for long localized strings (`>= 16`, `>= 20`, `>= 26` chars), keeping `baseSp` unchanged on standard phones with short titles.
+- [x] **Screen, Top-Bar & Sheet Titles Updated**: Replaced hardcoded `fontSize` (and fixed `MaterialTheme.typography.titleLarge` / binary compact-width jumps) with `responsiveTitleSize(...)` and `maxLines = 1, overflow = TextOverflow.Ellipsis` where single-line headers belong:
+  - Top bars & headers: `AddAccountScreen.kt`, `EditAccountScreen.kt`, `AllTransactionsScreen.kt`, `PendingTransactionsScreen.kt`, `AssetDetailScreen.kt`, `MarketCommodityDetailScreen.kt`, `ServicesHubScreen.kt`, `AiChatScreen.kt` (history top bar), `SettingsScreen.kt` (Profile & `DetailSettingsView`), `FeedbackSettingsView.kt`, `NotificationsScreen.kt`, `StreakAchievementsScreen.kt`, `AppLogosScreen.kt`, `BiometricLockScreen.kt`.
+  - Smooth scaling on multi-step/hero/empty-state/modal titles: `SecuritySubScreens.kt` (timeout wheel picker & `SecurityLightPageShell` hero title), `auth/AuthMultiStepComponents.kt`, `AccountsScreen.kt` (empty state + 3 bottom sheets), `MyGoalsScreen.kt`, `PiggyProMembershipScreen.kt`, `SpendingVelocityScreen.kt` (share modal), `paywall/TelegramPaywallSheet.kt`, `paywall/RevenueCatRemotePaywall.kt`, `analytics/InsightsSheets.kt` (4 sheet titles).
+- [x] **Unit Test**: Added `ResponsiveTitleSizeTest.kt` verifying baseline (`390dp`), narrow (`320dp`), long localized titles, and tablet (`840dp`) clamping.
+- [x] **Verified**: `compile_applet` succeeded; `ResponsiveTitleSizeTest`, `AuthMultiStepFlowTest`, `SecuritySubScreensTest`, `PiggyProMembershipScreenTest`, `AppLogosScreenTest`, `SpendingVelocityTest`, and `AnalyticsAndPendingCardTest` passed (`BUILD SUCCESSFUL`).
+

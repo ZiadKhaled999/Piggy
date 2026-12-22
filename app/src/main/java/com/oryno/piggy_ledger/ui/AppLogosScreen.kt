@@ -532,10 +532,11 @@ fun AppLogosContent(
                         .padding(top = statusBarTopDp + 24.dp, start = 60.dp, end = 60.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val appLogosTitle = stringResource(R.string.big_logo_logos)
                     Text(
-                        text = stringResource(R.string.big_logo_logos),
+                        text = appLogosTitle,
                         color = Color(0xFF111827),
-                        fontSize = 18.sp,
+                        fontSize = responsiveTitleSize(18f, appLogosTitle),
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,

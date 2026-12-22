@@ -173,11 +173,14 @@ fun AddAccountScreen(
             TopAppBar(
                 title = {
                     Column {
+                        val newAccountTitle = stringResource(R.string.new_account)
                         Text(
-                            text = stringResource(R.string.new_account),
+                            text = newAccountTitle,
                             fontWeight = FontWeight.ExtraBold,
                             color = NavyDark,
-                            fontSize = 19.sp
+                            fontSize = responsiveTitleSize(19f, newAccountTitle),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (isCash) {

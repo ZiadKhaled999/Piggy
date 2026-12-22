@@ -1,5 +1,7 @@
 package com.oryno.piggy_ledger.ui.paywall
 
+import com.oryno.piggy_ledger.ui.responsiveTitleSize
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -535,15 +537,17 @@ private fun PaywallSlideBody(
 
         Spacer(modifier = Modifier.height(if (showUnlockedBadge) 12.dp else 20.dp))
 
+        val paywallSlideTitle = stringResource(hugeTitleRes)
+        val paywallTitleSize = responsiveTitleSize(24f, paywallSlideTitle, minSp = 18f)
         Text(
-            text = stringResource(hugeTitleRes),
+            text = paywallSlideTitle,
             color = primaryTextColor,
-            fontSize = 24.sp,
+            fontSize = paywallTitleSize,
             fontWeight = FontWeight.Black,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 30.sp
+            lineHeight = paywallTitleSize * 1.25f
         )
 
         Spacer(modifier = Modifier.height(8.dp))

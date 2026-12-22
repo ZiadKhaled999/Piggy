@@ -564,11 +564,14 @@ fun DetailSettingsView(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
+                val profileTitle = stringResource(R.string.profile_title)
                 Text(
-                    text = stringResource(R.string.profile_title),
-                    fontSize = 20.sp,
+                    text = profileTitle,
+                    fontSize = responsiveTitleSize(20f, profileTitle),
                     fontWeight = FontWeight.Bold,
-                    color = NavyDark
+                    color = NavyDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -659,20 +662,21 @@ fun DetailSettingsView(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
+            val detailHeaderTitle = when (mode) {
+                SettingsMode.LANGUAGE -> stringResource(R.string.language)
+                SettingsMode.CURRENCY -> stringResource(R.string.currency)
+                SettingsMode.FEEDBACK -> stringResource(R.string.community_feedback)
+                SettingsMode.RATING -> stringResource(R.string.rate_app_title)
+                SettingsMode.BACKUP -> stringResource(R.string.backup_data_title)
+                SettingsMode.SECURITY -> stringResource(R.string.security)
+                SettingsMode.PRO -> stringResource(R.string.piggy_ledger_pro)
+                SettingsMode.ACCOUNT_IDENTIFIERS -> stringResource(R.string.account_identifiers)
+                SettingsMode.PROFILE -> stringResource(R.string.profile_title)
+                else -> ""
+            }
             Text(
-                text = when(mode) {
-                    SettingsMode.LANGUAGE -> stringResource(R.string.language)
-                    SettingsMode.CURRENCY -> stringResource(R.string.currency)
-                    SettingsMode.FEEDBACK -> stringResource(R.string.community_feedback)
-                    SettingsMode.RATING -> stringResource(R.string.rate_app_title)
-                    SettingsMode.BACKUP -> stringResource(R.string.backup_data_title)
-                    SettingsMode.SECURITY -> stringResource(R.string.security)
-                    SettingsMode.PRO -> stringResource(R.string.piggy_ledger_pro)
-                    SettingsMode.ACCOUNT_IDENTIFIERS -> stringResource(R.string.account_identifiers)
-                    SettingsMode.PROFILE -> stringResource(R.string.profile_title)
-                    else -> ""
-                },
-                fontSize = 20.sp,
+                text = detailHeaderTitle,
+                fontSize = responsiveTitleSize(20f, detailHeaderTitle),
                 fontWeight = FontWeight.Bold,
                 color = NavyDark,
                 maxLines = 1,

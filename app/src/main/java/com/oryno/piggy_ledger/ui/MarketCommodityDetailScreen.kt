@@ -97,11 +97,14 @@ fun MarketCommodityDetailScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    val commodityTitle = stringResource(R.string.commodity_detail_title, "$type $variant")
                     Text(
-                        text = stringResource(R.string.commodity_detail_title, "$type $variant"),
+                        text = commodityTitle,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = NavyDark
+                        fontSize = responsiveTitleSize(18f, commodityTitle),
+                        color = NavyDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {

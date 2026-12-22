@@ -73,11 +73,15 @@ fun PendingTransactionsScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val pendingTitle = stringResource(R.string.pending_transactions)
                         Text(
-                            text = stringResource(R.string.pending_transactions),
+                            text = pendingTitle,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = NavyDark
+                            fontSize = responsiveTitleSize(18f, pendingTitle),
+                            color = NavyDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (pendingTransactions.isNotEmpty()) {
                             Spacer(modifier = Modifier.width(8.dp))
@@ -134,9 +138,10 @@ fun PendingTransactionsScreen(
                         contentScale = ContentScale.Fit
                     )
                     Spacer(modifier = Modifier.height(24.dp))
+                    val noPendingTitle = stringResource(R.string.no_pending_transactions)
                     Text(
-                        text = stringResource(R.string.no_pending_transactions),
-                        fontSize = 20.sp,
+                        text = noPendingTitle,
+                        fontSize = responsiveTitleSize(20f, noPendingTitle),
                         fontWeight = FontWeight.ExtraBold,
                         color = NavyDark,
                         textAlign = TextAlign.Center

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
 import com.oryno.piggy_ledger.analytics.piggyReplayMask
+import com.oryno.piggy_ledger.ui.responsiveTitleSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -334,10 +335,11 @@ internal fun AuthMultiStepScaffold(
                                 Modifier
                             }
                         )
+                        val stepTitleSize = responsiveTitleSize(25f, title, minSp = 19f, maxSp = 27f)
                         Text(
                             text = title,
-                            fontSize = if (isCompactWidth) 22.sp else 25.sp,
-                            lineHeight = if (isCompactWidth) 28.sp else 31.sp,
+                            fontSize = stepTitleSize,
+                            lineHeight = stepTitleSize * 1.24f,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.5).sp,
                             color = NavyDark,
@@ -348,10 +350,11 @@ internal fun AuthMultiStepScaffold(
                         )
                     }
                 } else {
+                    val stepTitleSize = responsiveTitleSize(26f, title, minSp = 20f, maxSp = 28f)
                     Text(
                         text = title,
-                        fontSize = if (isCompactWidth) 23.sp else 26.sp,
-                        lineHeight = if (isCompactWidth) 29.sp else 32.sp,
+                        fontSize = stepTitleSize,
+                        lineHeight = stepTitleSize * 1.23f,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp,
                         color = NavyDark,

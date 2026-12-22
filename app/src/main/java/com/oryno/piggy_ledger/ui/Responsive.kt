@@ -84,3 +84,47 @@ fun responsiveTextSize(
     }
     return (baseSp * widthScale * lengthScale).coerceIn(minSp, maxSp).sp
 }
+
+/**
+ * Pure width- and length-aware font size calculation for screen, top-bar, and header titles.
+ * Uses a 390dp phone baseline: scales down cleanly on narrow (320-360dp) phones and gently up on tablets,
+ * while tightening long localized strings (e.g. Arabic/English multi-word headings) to avoid clipping.
+ */
+fun calculateResponsiveTitleSize(
+    screenWidthDp: Int,
+    baseSp: Float,
+    text: String? = null,
+    minSp: Float = baseSp * 0.74f,
+    maxSp: Float = baseSp * 1.08f
+): TextUnit {
+    val widthScale = (screenWidthDp / 390f).coerceIn(0.78f, 1.08f)
+    val lengthScale = when {
+        text == null -> 1f
+        text.length >= 26 -> 0.84f
+        text.length >= 20 -> 0.90f
+        text.length >= 16 -> 0.95f
+        else -> 1f
+    }
+    return (baseSp * widthScale * lengthScale).coerceIn(minSp, maxSp).sp
+}
+
+/**
+ * Composable wrapper around [calculateResponsiveTitleSize] using the current configuration width.
+ */
+@Composable
+fun responsiveTitleSize(
+    baseSp: Float,
+    text: String? = null,
+    minSp: Float = baseSp * 0.74f,
+    maxSp: Float = baseSp * 1.08f
+): TextUnit {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    return calculateResponsiveTitleSize(
+        screenWidthDp = screenWidthDp,
+        baseSp = baseSp,
+        text = text,
+        minSp = minSp,
+        maxSp = maxSp
+    )
+}
+

@@ -3,6 +3,7 @@ package com.oryno.piggy_ledger.ui
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,11 +97,15 @@ fun FeedbackSettingsView(
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
+            val feedbackTitle = stringResource(R.string.tell_us_problem)
             Text(
-                text = stringResource(R.string.tell_us_problem),
-                fontSize = 19.sp,
+                text = feedbackTitle,
+                fontSize = responsiveTitleSize(19f, feedbackTitle),
                 fontWeight = FontWeight.Bold,
-                color = NavyDark
+                color = NavyDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
         }
 

@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -264,6 +265,11 @@ fun StraightenRulerScrubber(
                 )
             }
 
+            val currentDegrees by rememberUpdatedState(degrees)
+            val currentOnDragStart by rememberUpdatedState(onDragStart)
+            val currentOnDegreesChange by rememberUpdatedState(onDegreesChange)
+            val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+
             Canvas(
                 modifier = Modifier
                     .weight(1f)
@@ -271,24 +277,24 @@ fun StraightenRulerScrubber(
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
-                                onDragStart()
-                                onDegreesChange(0f)
-                                onDragEnd()
+                                currentOnDragStart()
+                                currentOnDegreesChange(0f)
+                                currentOnDragEnd()
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         )
                     }
-                    .pointerInput(degrees) {
-                        var accumDeg = degrees
-                        var lastInt = degrees.roundToInt()
+                    .pointerInput(Unit) {
+                        var accumDeg = currentDegrees
+                        var lastInt = currentDegrees.roundToInt()
                         detectDragGestures(
                             onDragStart = {
-                                accumDeg = degrees
-                                lastInt = degrees.roundToInt()
-                                onDragStart()
+                                accumDeg = currentDegrees
+                                lastInt = currentDegrees.roundToInt()
+                                currentOnDragStart()
                             },
-                            onDragEnd = { onDragEnd() },
-                            onDragCancel = { onDragEnd() },
+                            onDragEnd = { currentOnDragEnd() },
+                            onDragCancel = { currentOnDragEnd() },
                             onDrag = { change, dragAmount ->
                                 change.consume()
                                 val rawNext = (accumDeg - dragAmount.x / pxPerDegree).coerceIn(-45f, 45f)
@@ -299,7 +305,7 @@ fun StraightenRulerScrubber(
                                     lastInt = newInt
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                onDegreesChange(snapped)
+                                currentOnDegreesChange(snapped)
                             }
                         )
                     }

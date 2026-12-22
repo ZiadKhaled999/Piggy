@@ -2,6 +2,8 @@ package com.oryno.piggy_ledger.ui.paywall
 
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.ui.text.style.TextOverflow
+import com.oryno.piggy_ledger.ui.responsiveTitleSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -519,12 +521,15 @@ internal fun RevenueCatRemotePaywallErrorView(
                         )
                     }
 
+                    val proTitle = stringResource(R.string.piggy_ledger_pro)
                     Text(
-                        text = stringResource(R.string.piggy_ledger_pro),
-                        fontSize = 20.sp,
+                        text = proTitle,
+                        fontSize = responsiveTitleSize(20f, proTitle),
                         fontWeight = FontWeight.Bold,
                         color = NavyDark,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Text(

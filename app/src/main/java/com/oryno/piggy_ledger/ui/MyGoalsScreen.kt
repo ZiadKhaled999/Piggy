@@ -110,10 +110,11 @@ fun MyGoalsScreen(
                         contentScale = ContentScale.Fit
                     )
                     Spacer(modifier = Modifier.height(12.dp))
+                    val noGoalsTitle = stringResource(R.string.no_goals_yet)
                     Text(
-                        text = stringResource(R.string.no_goals_yet),
+                        text = noGoalsTitle,
                         fontFamily = plusJakartaFamily,
-                        fontSize = 21.sp,
+                        fontSize = responsiveTitleSize(21f, noGoalsTitle),
                         fontWeight = FontWeight.ExtraBold,
                         color = HiveDarkInk,
                         textAlign = TextAlign.Center

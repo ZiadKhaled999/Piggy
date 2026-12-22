@@ -74,6 +74,8 @@ import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.data.PiggyLedgerRepository
@@ -608,6 +610,8 @@ private fun SubscriptionsSearchView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("sub_full_search_input")
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore()
                     )
                 }
 
@@ -862,7 +866,8 @@ private fun SubscriptionsUpcomingView(
                                 fontWeight = FontWeight.Black,
                                 color = NavyDark,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
 
@@ -933,7 +938,9 @@ private fun SubscriptionsUpcomingView(
                                     color = RedAlertText,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .piggyReplayMask()
                                 )
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,
@@ -1722,7 +1729,8 @@ private fun SubscriptionsCalendarView(
                                     fontWeight = FontWeight.Bold,
                                     color = NavyDark,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -1745,7 +1753,8 @@ private fun SubscriptionsCalendarView(
                                     fontWeight = FontWeight.Black,
                                     color = NavyDark,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                                 Text(
                                     text = cycleSuffix,
@@ -2083,7 +2092,8 @@ private fun SubscriptionCardItem(
                         fontWeight = FontWeight.Bold,
                         color = NavyDark,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -2103,7 +2113,8 @@ private fun SubscriptionCardItem(
                         fontWeight = FontWeight.Black,
                         color = NavyDark,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     val cardCycleSuffix = when (subscription.billingCycle.uppercase()) {
                         "YEARLY" -> stringResource(R.string.sub_cycle_per_year)
@@ -2155,7 +2166,8 @@ private fun SubscriptionCardItem(
                             fontWeight = FontWeight.SemiBold,
                             color = if (linkedAccount != null) NavyDark else RedDanger,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask(linkedAccount != null)
                         )
                     }
                 }
@@ -2175,7 +2187,8 @@ private fun SubscriptionCardItem(
                             fontWeight = FontWeight.Bold,
                             color = TextLight,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     } else {
                         Text(
@@ -2322,14 +2335,16 @@ private fun SubscriptionOptionsBottomSheet(
                             fontWeight = FontWeight.Bold,
                             color = NavyDark,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         Text(
                             text = "${formatSubAmount(subscription.amount)} ${subscription.currency} • ${subscription.billingCycle.lowercase().replaceFirstChar { it.uppercase() }}",
                             fontSize = spec.sp(12f, min = 10.5f),
                             color = TextLight,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }
@@ -2492,6 +2507,8 @@ private fun BottomSheetOptionCard(
     subtitle: String? = null,
     isSelected: Boolean,
     spec: SubResponsiveSpec? = null,
+    maskTitle: Boolean = false,
+    maskSubtitle: Boolean = false,
     leadingContent: @Composable (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -2536,7 +2553,8 @@ private fun BottomSheetOptionCard(
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     color = NavyDark,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask(maskTitle)
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
@@ -2545,7 +2563,8 @@ private fun BottomSheetOptionCard(
                         fontSize = spec?.sp(12f, min = 10f) ?: 12.sp,
                         color = if (isSelected) NavyDark.copy(alpha = 0.7f) else TextLight,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask(maskSubtitle)
                     )
                 }
             }
@@ -3133,7 +3152,8 @@ private fun AddSubscriptionSlideScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = NavyDark,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask(customProviderName.isNotBlank())
                                         )
                                         if (customProviderDomain.isNotBlank()) {
                                             Text(
@@ -3169,7 +3189,10 @@ private fun AddSubscriptionSlideScreen(
                                     )
                                 },
                                 textStyle = TextStyle(fontSize = spec.sp(14.5f, min = 12.5f), color = NavyDark),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .piggyReplayMask()
+                                    .piggyAutocaptureIgnore(),
                                 shape = RoundedCornerShape(16.dp),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -3200,7 +3223,10 @@ private fun AddSubscriptionSlideScreen(
                                     )
                                 },
                                 textStyle = TextStyle(fontSize = spec.sp(14.5f, min = 12.5f), color = NavyDark),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .piggyReplayMask()
+                                    .piggyAutocaptureIgnore(),
                                 shape = RoundedCornerShape(16.dp),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -3332,7 +3358,9 @@ private fun AddSubscriptionSlideScreen(
                                                     color = NavyDark,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false)
+                                                    modifier = Modifier
+                                                        .weight(1f, fill = false)
+                                                        .piggyReplayMask(name.isNotBlank())
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Surface(
@@ -3398,6 +3426,8 @@ private fun AddSubscriptionSlideScreen(
                                                 modifier = Modifier
                                                     .widthIn(min = 56.dp, max = 96.dp)
                                                     .padding(end = spec.dp(10f, min = 6f))
+                                                    .piggyReplayMask()
+                                                    .piggyAutocaptureIgnore()
                                             )
 
                                             // Currency Pill Badge
@@ -3789,7 +3819,9 @@ private fun AddSubscriptionSlideScreen(
                                                         fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.padding(horizontal = spec.dp(16f, min = 11f), vertical = 6.dp)
+                                                        modifier = Modifier
+                                                            .padding(horizontal = spec.dp(16f, min = 11f), vertical = 6.dp)
+                                                            .piggyReplayMask(selectedAccount != null)
                                                     )
                                                 }
                                             }
@@ -3814,6 +3846,8 @@ private fun AddSubscriptionSlideScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .padding(vertical = 4.dp)
+                                                    .piggyReplayMask()
+                                                    .piggyAutocaptureIgnore()
                                             )
                                         }
                                     }
@@ -4154,6 +4188,8 @@ private fun AddSubscriptionSlideScreen(
                                         subtitle = "${formatSubAmount(acc.current_balance)} ${acc.currency}",
                                         isSelected = selectedAccountId == acc.id,
                                         spec = spec,
+                                        maskTitle = true,
+                                        maskSubtitle = true,
                                         leadingContent = {
                                             Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = PinkPrimary, modifier = Modifier.size(20.dp))
                                         },
@@ -4409,7 +4445,7 @@ private fun PayNowConfirmationBottomSheet(
     }
 
     val chosenAccount = accounts.find { it.id == chosenAccountId }
-    val amountInAccountCurrency = if (chosenAccount != null) {
+    val convertedAmount = if (chosenAccount != null) {
         CurrencyConverter.convert(
             amount = subscription.amount,
             fromCurrency = subscription.currency,
@@ -4418,8 +4454,13 @@ private fun PayNowConfirmationBottomSheet(
     } else {
         subscription.amount
     }
-    val prospectiveBalance = (chosenAccount?.current_balance ?: 0.0) - amountInAccountCurrency
-    val isInsufficient = prospectiveBalance < 0
+    val fxUnavailable = chosenAccount != null && convertedAmount == null
+    val prospectiveBalance = if (convertedAmount != null) {
+        (chosenAccount?.current_balance ?: 0.0) - convertedAmount
+    } else {
+        chosenAccount?.current_balance ?: 0.0
+    }
+    val isInsufficient = !fxUnavailable && prospectiveBalance < 0
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -4472,7 +4513,8 @@ private fun PayNowConfirmationBottomSheet(
                         fontWeight = FontWeight.Bold,
                         color = NavyDark,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -4480,7 +4522,8 @@ private fun PayNowConfirmationBottomSheet(
                         fontSize = spec.sp(24f, min = 19f),
                         fontWeight = FontWeight.Black,
                         color = PinkPrimary,
-                        maxLines = 1
+                        maxLines = 1,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
 
@@ -4523,14 +4566,16 @@ private fun PayNowConfirmationBottomSheet(
                                             fontWeight = FontWeight.Bold,
                                             color = NavyDark,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                         Text(
                                             text = "Current: ${formatSubAmount(acc.current_balance)} ${acc.currency}",
                                             fontSize = spec.sp(11.5f, min = 10f),
                                             color = TextLight,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                     }
                                 }
@@ -4567,10 +4612,23 @@ private fun PayNowConfirmationBottomSheet(
                                     fontWeight = FontWeight.Bold,
                                     color = if (isInsufficient) Color(0xFFDC2626) else Color(0xFF059669),
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
-                            if (isInsufficient) {
+                            if (fxUnavailable) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(
+                                        R.string.fx_rate_unavailable,
+                                        subscription.currency,
+                                        chosenAccount.currency
+                                    ),
+                                    fontSize = spec.sp(11f, min = 9.5f),
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFDC2626)
+                                )
+                            } else if (isInsufficient) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = stringResource(R.string.sub_insufficient_balance),
@@ -4591,7 +4649,7 @@ private fun PayNowConfirmationBottomSheet(
                         .testTag("sub_confirm_pay_btn"),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
-                    enabled = chosenAccountId.isNotBlank() && !isSubmitting
+                    enabled = chosenAccountId.isNotBlank() && !isSubmitting && !fxUnavailable
                 ) {
                     Text(
                         text = stringResource(R.string.sub_confirm_payment),

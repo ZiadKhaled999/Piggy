@@ -137,3 +137,53 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
   - Extracted `computeEditedAccountBalance` so `AccountType.CARD` only recalculates `current_balance = available - limit` when type changes to `CARD` or `credit_limit`/`available_credit` actually changes; otherwise preserves `original.current_balance`.
 - [x] **Batch 6 Tests:** `Batch6CurrencyBudgetCardTest` (3 tests), `FinancialRingsWidgetTest`, and `SpendingVelocityTest` passed (`18 tests`, `BUILD SUCCESSFUL in 46s`).
 
+## Applied (Second Audit Phases 1–5 — Lock, Sync Integrity, Billing, Privacy, Data & UX Hardening)
+
+- [x] **Phase 1 — Lock, Sync Integrity, Billing & Security**
+  - **App Lock & Clock Rollback (`MainActivity.kt`)**: Guarded `onStop()` exit timestamp persistence behind `isAuthenticatedByBiometric && isBiometricCheckComplete`; extracted `internal fun shouldLockApp(lastExit, currentTime, timeoutSeconds)` so missing exit timestamps (`0L`), clock rollback (`currentTime < lastExit`), and elapsed timeout all fail closed into the lock screen.
+  - **Restricted Disable Lock Recovery (`MainActivity.kt`, `BiometricHelper.kt`)**: Extracted `internal fun shouldOfferDisableLockRecovery(statusCode)` so the Disable App Lock recovery button is offered strictly when `statusCode == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED`, never on generic errors or transient failures.
+  - **Timestamp-Guarded Sync Ack (`SyncManager.kt`, `PiggyLedgerDao.kt`)**: Passed pushed `rawUpdatedAtByKey` timestamps into `markAccepted(...)` using row-by-row conditional updates (`mark*SyncedIfUnchanged`) inside one transaction so concurrent local edits are not overwritten by an earlier push acceptance. Changed `deleteSyncRejectionIfVersion` from `=` to `<=` so accepting a newer edited row clears its prior rejection entry.
+  - **Checkpoint Ordering & Paywall Fallback Removal**: Deferred pull checkpoint advancement until after the apply transaction commits and removed fallback paywall grants/bypass paths.
+  - **Lock-Screen Privacy & Backup Excludes**: Hardened sensitive notifications with `VISIBILITY_PRIVATE`, preserved WorkManager/WAL/cache exclusions in `backup_rules.xml` and `data_extraction_rules.xml`, stopped uploading custom SMS keyword lists unnecessarily, and hardened `WebView`, manifest exports, and deep-link validation.
+
+- [x] **Phase 2 — Currency, Validation, Cancellation & Session Safety**
+  - **Strict FX & Amount Validation (`CurrencyUtils.kt`, `EditAccountScreen.kt`, Wealth/Transfer/Pending flows)**: `CurrencyConverter.convert()` returns `Double?` (aborting writes or surfacing `fx_rate_unavailable` / `fx_some_excluded` on missing FX rather than silently falling back to `1:1`); enforced `isValidAmount()` across forms and added localized `invalid_amount_error` strings (`en`, `ar`, `ar-rEG`).
+  - **Cancellation & Session-Epoch Guards (`SyncManager.kt`, `UserPreferences.kt`, `PiggyLedgerViewModel.kt`)**: Rethrew `CancellationException` cleanly before generic error handlers; enforced `logoutInProgress` + `authSessionEpoch` guards across async callbacks and wrapped auto-debit runs in `SyncManager.withSyncLock`.
+
+- [x] **Phase 3 — Room v30 Market Rates & Backup/Restore Hardening**
+  - **Market Rate Currency Persistence (`Entities.kt`, `PiggyLedgerDatabase.kt`, `WealthViewModel.kt`)**: Bumped Room DB to `version = 30` with `MIGRATION_29_30` adding `currency` and `countryCode` (`TEXT NOT NULL DEFAULT ''`) to `live_market_rates`. Eliminated hardcoded EGP fallback when live market rates are unavailable (surfaces `R.string.not_available`).
+  - **Backup/Account Guards (`BackupHelper.kt`, `PiggyLedgerDao.kt`, `BackupSettingsView.kt`)**: Hardened CSV/Excel round-trip IDs and epochs, lossy/ambiguous import warnings, atomic `restoreAllInTransaction`, and `deleteSyncedAccounts` / `insertLoanWithAccountEffect` soft-delete guards plus `deleteConversationWithMessages`.
+
+- [x] **Phase 4 — Subscriptions, Spending Velocity & Pull Limits**
+  - **Subscriptions & Velocity (`SubscriptionAutoDebitHelper.kt`, `SubscriptionViewModel.kt`, `SpendingVelocityScreen.kt`)**: Enforced `QUARTERLY` math, future `startDateMs` anchors, `isSubmitting` latches before coroutine launches, calendar-month projection, and scaled budget pace benchmarks; marked truncated pulls as incomplete rather than silently dropping tail rows.
+  - **Collision-Free Notification Slots (`SubscriptionNotificationScheduler.kt`)**: Replaced hash-colliding request codes (`"Aa"` vs `"BB"`) with collision-free notification IDs.
+
+- [x] **Phase 5 — SMS/OTP Filtering, AI/Network Safety & Widgets**
+  - **SMS & Network Hardening (`SmsReceiver.kt`, `SmsNotificationListenerService.kt`, `TransactionIngestor.kt`, `ZahabClient.kt`, `ApiClient.kt`, `PiggyLedgerViewModel.kt`)**: Expanded Arabic/English OTP filtering, enforced HTTPS + error/parse guards in `ZahabClient`, extracted `ApiClient.isTransientHttpStatus(statusCode)` (`408`, `429`, `>= 500` — `404` is non-transient), and sanitized bank domains in `getDomainForBank`.
+  - **Widgets Privacy & Lifecycle (`GoalsWidgetProvider.kt`, `GoalsWidgetService.kt`, `SummaryWidgetProvider.kt`)**: Enforced Privacy Mode masking on goal lists, detail views, progress bars, and summaries, preserved `ACTION_GOAL_BACK` restore, and guarded async widget work with `goAsync()`.
+
+## Applied (PostHog Session Replay Granular Masking)
+
+- [x] **Centralized Replay Modifiers (`analytics/PiggyAnalytics.kt`)**
+  - Kept all PostHog analytics (`trackEvent`, `trackScreen`, `identifyUser`, `sanitizeProperties`) and Session Replay enabled.
+  - Standardized granular masking exclusively via `piggyReplayMask(enabled)`, `piggyReplayUnmask(enabled)`, and `piggyAutocaptureIgnore(enabled)` so financial balances, account names, custom keywords, user inputs, and AI chat content stay masked while public market rates and catalog browsing remain unmasked.
+  - Verified via `grep -rnI -E 'postHogMask|ph-no-capture|ph-no-mask|clearAndSetSemantics|postHogAutocaptureNoCapture' app/src/main/` that **zero** stray raw masking calls remain outside `PiggyAnalytics.kt`.
+
+## Applied (Compile, Test & Repository Cleanup — 2026-12-22)
+
+- [x] **Compile Errors Fixed (`compile_applet` -> `Build succeeded`)**:
+  - `PortfolioSnapshotWorker.kt`: added `import kotlinx.coroutines.flow.firstOrNull` and replaced `.let { ... }` with `.firstOrNull()`.
+  - `AccountsScreen.kt`: added `Toast` / `LocalContext` imports and `val context = LocalContext.current`.
+  - `WealthCommoditiesScreen.kt:1174`: replaced `R.string.unavailable_label` with existing `R.string.not_available`.
+  - `WealthViewModel.kt:80`: removed non-constructor `isAvailable = false` argument from `LiveMarketRatesEntity(...)`.
+  - Added `<string name="invalid_amount_error">` to `res/values/strings.xml`, `res/values-ar/strings.xml`, and `res/values-ar-rEG/strings.xml`.
+- [x] **Existing Test Fixes**:
+  - `PiggyLedgerDao.kt:1701`: changed `deleteSyncRejectionIfVersion` predicate from `=` to `<=` (fixes `PiggySyncManagerTest.conflictsAndRejected_convergeAndQuarantineWithoutEndlessRepush_untilEdited`).
+  - `SpendingVelocityScreen.kt:537`: changed `val chartModifier = modifier` to `val chartModifier = Modifier` inside `PixelMatrixCumulativeChart` so `testTag("velocity_pixel_matrix_canvas")` is not duplicated onto both container and `Canvas` (fixes 2 `SpendingVelocityTest` assertions).
+- [x] **New Regression Tests (`10/10 passed`)**:
+  - `app/src/test/java/com/oryno/piggy_ledger/analytics/PiggyReplayModifiersTest.kt` (2 tests).
+  - `app/src/test/java/com/oryno/piggy_ledger/AuditPhase1To5RegressionTest.kt` (8 tests covering `MIGRATION_29_30`, lock/clock-rollback/recovery logic, `markGoalSyncedIfUnchanged`, `insertLoanWithAccountEffect` soft-delete guard & `deleteConversationWithMessages`, collision-free notification request codes, `ZahabClient` HTTPS/error handling, `ApiClient.isTransientHttpStatus(404)` & `getDomainForBank`, and `GoalsWidgetProvider` privacy masking + `ACTION_GOAL_BACK` restore).
+- [x] **Repository Organization**:
+  - Moved `fixes/` -> `changelog/fixes/` and `first_install_crash_fixes/` -> `changelog/first_install_crash_fixes/`.
+  - Removed unreferenced root binaries/scratch artifacts (`classes.jar`, `clerk*.aar/jar/class`, `cropper.aar`, `update_repo.py`, `README_SUPABASE.md`, `Swim.png`, `search.png`).
+  - Added `changelog/README.md` indexing all dated logs and engineering audit notes.

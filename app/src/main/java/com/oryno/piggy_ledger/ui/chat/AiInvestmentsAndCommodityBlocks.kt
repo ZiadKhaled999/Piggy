@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ai.UiBlock
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.ui.responsiveTextSize
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
@@ -168,7 +169,9 @@ fun InvestmentsTableCard(block: UiBlock.InvestmentsTableBlock) {
                                 color = if (block.isProfit) WealthProfitGreen else WealthLossRed,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                modifier = Modifier
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    .piggyReplayMask()
                             )
                         }
                     }
@@ -195,7 +198,8 @@ fun InvestmentsTableCard(block: UiBlock.InvestmentsTableBlock) {
                                 fontSize = responsiveTextSize(baseSp = 19f, text = block.totalValueFormatted, minSp = 15f),
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
 
@@ -216,7 +220,8 @@ fun InvestmentsTableCard(block: UiBlock.InvestmentsTableBlock) {
                                 fontSize = responsiveTextSize(baseSp = 14f, text = block.netGainLossFormatted, minSp = 11.5f),
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                     }
@@ -251,7 +256,9 @@ fun InvestmentsTableCard(block: UiBlock.InvestmentsTableBlock) {
                                         color = WealthInkPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        modifier = Modifier
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                            .piggyReplayMask()
                                     )
                                 }
                             }
@@ -342,13 +349,14 @@ fun InvestmentsTableCard(block: UiBlock.InvestmentsTableBlock) {
                 HorizontalDivider(color = WealthCardBorder)
 
                 InvestmentDetailRow(stringResource(R.string.ai_invest_col_spec), asset.purityOrRate)
-                InvestmentDetailRow(stringResource(R.string.ai_invest_col_qty), asset.qtyOrPrincipal)
-                InvestmentDetailRow(stringResource(R.string.cost_basis), asset.costFormatted)
-                InvestmentDetailRow(stringResource(R.string.current_market_value), asset.liveValueFormatted)
+                InvestmentDetailRow(stringResource(R.string.ai_invest_col_qty), asset.qtyOrPrincipal, maskValue = true)
+                InvestmentDetailRow(stringResource(R.string.cost_basis), asset.costFormatted, maskValue = true)
+                InvestmentDetailRow(stringResource(R.string.current_market_value), asset.liveValueFormatted, maskValue = true)
                 InvestmentDetailRow(
                     label = stringResource(R.string.ai_invest_net_return),
                     value = "${asset.gainLossFormatted} (${asset.gainLossPct})",
-                    valueColor = if (asset.isProfit) WealthProfitGreen else WealthLossRed
+                    valueColor = if (asset.isProfit) WealthProfitGreen else WealthLossRed,
+                    maskValue = true
                 )
                 InvestmentDetailRow(stringResource(R.string.acquisition_date), asset.startDateLabel)
             }
@@ -499,7 +507,8 @@ private fun InvestmentsSwipeableBody(
                                 lineHeight = 17.sp,
                                 fontWeight = weight,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask(colIdx in setOf(2, 3, 4, 5))
                             )
                         }
                     }
@@ -577,7 +586,8 @@ private fun InvestmentsSwipeableBody(
 private fun InvestmentDetailRow(
     label: String,
     value: String,
-    valueColor: Color = NavyDark
+    valueColor: Color = NavyDark,
+    maskValue: Boolean = false
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -594,7 +604,8 @@ private fun InvestmentDetailRow(
             text = value,
             color = valueColor,
             fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.piggyReplayMask(maskValue)
         )
     }
 }

@@ -2943,7 +2943,6 @@ fun ChatMessageItem(
                     shadowElevation = 0.5.dp,
                     modifier = Modifier
                         .widthIn(max = 300.dp)
-                        .piggyReplayMask()
                 ) {
                     Text(
                         text = message.content,
@@ -2951,7 +2950,9 @@ fun ChatMessageItem(
                         fontSize = 15.5.sp,
                         lineHeight = 22.sp,
                         fontWeight = FontWeight.Normal,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 11.dp)
+                            .piggyReplayMask()
                     )
                 }
             }
@@ -3063,7 +3064,7 @@ fun ChatMessageItem(
                         Modifier
                     }
                 ) {
-                    Column(modifier = Modifier.piggyReplayMask()) {
+                    Column {
                         if (displayedText.isNotBlank()) {
                             FormattedMarkdownText(displayedText)
                             Spacer(modifier = Modifier.height(6.dp))
@@ -3158,7 +3159,8 @@ fun ChatMessageItem(
                                             )
                                             blockExpandedMap[index] = nextExpanded
                                         },
-                                        testTagKey = "${message.id}_block_${meta.key}"
+                                        testTagKey = "${message.id}_block_${meta.key}",
+                                        maskSummary = meta.maskSummary
                                     ) {
                                         when (block) {
                                             is UiBlock.KpiCardBlock -> KpiCard(block)
@@ -3397,7 +3399,8 @@ fun FormattedMarkdownText(text: String) {
                             icon = UiMarkdownStatIcon,
                             accentColor = Color(0xFF4338CA),
                             defaultExpanded = true,
-                            testTagKey = "md_stat_$index"
+                            testTagKey = "md_stat_$index",
+                            maskSummary = true
                         ) {
                             RenderStatCard(block)
                         }
@@ -3440,7 +3443,9 @@ fun FormattedMarkdownText(text: String) {
                                 letterSpacing = (-0.6).sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                                modifier = Modifier
+                                    .padding(top = 2.dp, bottom = 2.dp)
+                                    .piggyReplayMask()
                             )
                         } else {
                             Markdown(
@@ -3490,7 +3495,9 @@ fun FormattedMarkdownText(text: String) {
                     is MarkdownBlock.StandardMarkdown -> {
                         Markdown(
                             content = block.rawMarkdown,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .piggyReplayMask(),
                             colors = markdownColor(
                                 text = AiTextPrimary,
                                 codeText = Color(0xFF1F1E1C),
@@ -3503,7 +3510,9 @@ fun FormattedMarkdownText(text: String) {
                     is MarkdownBlock.Paragraph -> {
                         Markdown(
                             content = block.text,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .piggyReplayMask(),
                             colors = markdownColor(
                                 text = AiTextPrimary,
                                 codeText = Color(0xFF1F1E1C),
@@ -3516,7 +3525,9 @@ fun FormattedMarkdownText(text: String) {
                     is MarkdownBlock.BulletItem -> {
                         Markdown(
                             content = "- " + block.text,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .piggyReplayMask(),
                             colors = markdownColor(
                                 text = AiTextPrimary,
                                 codeText = Color(0xFF1F1E1C),
@@ -3733,14 +3744,16 @@ fun RenderStatCard(block: MarkdownBlock.CustomStat) {
                 text = block.mainValue,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Black,
-                color = Color(0xFF312E81)
+                color = Color(0xFF312E81),
+                modifier = Modifier.piggyReplayMask()
             )
             if (!block.subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = block.subtitle,
                     fontSize = 12.sp,
-                    color = Color(0xFF6366F1)
+                    color = Color(0xFF6366F1),
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
         }
@@ -3770,7 +3783,8 @@ fun StandardQuoteBlock(quoteText: String) {
                 color = Color(0xFF374151),
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
-                fontWeight = FontWeight.Normal
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.piggyReplayMask()
             )
         }
     }
@@ -4021,7 +4035,8 @@ fun SwipeableLedgerTable(
                                         lineHeight = 18.sp,
                                         fontWeight = cellWeight,
                                         maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                 }
                             }
@@ -4319,9 +4334,21 @@ fun KpiCard(block: UiBlock.KpiCardBlock) {
         Column(modifier = Modifier.padding(18.dp)) {
             Text(block.title, color = AiTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Spacer(modifier = Modifier.height(6.dp))
-            Text(block.primaryValue, color = AiTextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+            Text(
+                block.primaryValue,
+                color = AiTextPrimary,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                modifier = Modifier.piggyReplayMask()
+            )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(block.subValue, color = AiTextSecondary, fontSize = 13.sp)
+            Text(
+                block.subValue,
+                color = AiTextSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.piggyReplayMask()
+            )
         }
     }
 }
@@ -4389,7 +4416,13 @@ fun MetricGrid(block: UiBlock.MetricGridBlock) {
                         ) {
                             Text(metric.label, color = AiTextSecondary, fontSize = 12.sp)
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text(metric.value, color = AiTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                metric.value,
+                                color = AiTextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.piggyReplayMask()
+                            )
                         }
                     }
                 }
@@ -4478,15 +4511,32 @@ fun LedgerItem(block: UiBlock.LedgerItemBlock) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(block.merchant, color = AiTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    block.merchant,
+                    color = AiTextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.piggyReplayMask()
+                )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(block.flagReason, color = AiTextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
             }
             Spacer(modifier = Modifier.width(16.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(block.amount, color = AiTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    block.amount,
+                    color = AiTextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.piggyReplayMask()
+                )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(block.impactOnRunway, color = AiTextSecondary, fontSize = 11.sp)
+                Text(
+                    block.impactOnRunway,
+                    color = AiTextSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.piggyReplayMask()
+                )
             }
         }
     }
@@ -4659,7 +4709,9 @@ fun HighlightedText(block: UiBlock.HighlightTextBlock) {
             color = Color(0xFFDB2777),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            modifier = Modifier
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .piggyReplayMask()
         )
     }
 }
@@ -4692,7 +4744,7 @@ fun GroupBlockRenderer(block: UiBlock.GroupBlock) {
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(item.value, fontSize = 11.sp, textAlign = TextAlign.Center)
+                        Text(item.value, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.piggyReplayMask())
                     }
                 }
             }
@@ -4710,7 +4762,7 @@ fun GroupBlockRenderer(block: UiBlock.GroupBlock) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(item.title, fontWeight = FontWeight.Medium)
-                        Text(item.value, fontWeight = FontWeight.Bold, color = AiPiggyPink)
+                        Text(item.value, fontWeight = FontWeight.Bold, color = AiPiggyPink, modifier = Modifier.piggyReplayMask())
                     }
                 }
             }

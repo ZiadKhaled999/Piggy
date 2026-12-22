@@ -8,6 +8,7 @@ import com.oryno.piggy_ledger.data.JournalType
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.data.PiggyLedgerRepository
 import com.oryno.piggy_ledger.domain.usecase.CreateTransferUseCase
+import com.oryno.piggy_ledger.ui.isValidAmount
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,18 @@ class TransferViewModel(
 
     private val createTransferUseCase = CreateTransferUseCase(dao)
 
+    private fun resolveAccountSelection(
+        userAccounts: List<Account>,
+        currentFromId: String?,
+        currentToId: String?
+    ): Pair<String?, String?> {
+        val validIds = userAccounts.map { it.id }.toSet()
+        val resolvedFrom = currentFromId?.takeIf { it in validIds } ?: userAccounts.firstOrNull()?.id
+        val resolvedTo = currentToId?.takeIf { it in validIds && it != resolvedFrom }
+            ?: userAccounts.firstOrNull { it.id != resolvedFrom }?.id
+        return resolvedFrom to resolvedTo
+    }
+
     private val _uiState = MutableStateFlow(TransferUiState())
     val uiState: StateFlow<TransferUiState> = combine(
         _uiState,
@@ -43,11 +56,7 @@ class TransferViewModel(
     ) { state, allAccounts, allJournalEntries ->
         val userAccounts = allAccounts.filter { !it.isSystemAccount && !it.is_deleted }
         val transfers = allJournalEntries.filter { it.type == JournalType.TRANSFER && !it.is_deleted }
-
-        val validIds = userAccounts.map { it.id }.toSet()
-        val resolvedFrom = state.fromAccountId?.takeIf { it in validIds } ?: userAccounts.firstOrNull()?.id
-        val resolvedTo = state.toAccountId?.takeIf { it in validIds && it != resolvedFrom }
-            ?: userAccounts.firstOrNull { it.id != resolvedFrom }?.id
+        val (resolvedFrom, resolvedTo) = resolveAccountSelection(userAccounts, state.fromAccountId, state.toAccountId)
 
         state.copy(
             accounts = userAccounts,
@@ -65,11 +74,12 @@ class TransferViewModel(
         viewModelScope.launch {
             repository.allAccounts.collect { allAccounts ->
                 val userAccounts = allAccounts.filter { !it.isSystemAccount && !it.is_deleted }
-                val validIds = userAccounts.map { it.id }.toSet()
                 _uiState.update { state ->
-                    val resolvedFrom = state.fromAccountId?.takeIf { it in validIds } ?: userAccounts.firstOrNull()?.id
-                    val resolvedTo = state.toAccountId?.takeIf { it in validIds && it != resolvedFrom }
-                        ?: userAccounts.firstOrNull { it.id != resolvedFrom }?.id
+                    val (resolvedFrom, resolvedTo) = resolveAccountSelection(
+                        userAccounts,
+                        state.fromAccountId,
+                        state.toAccountId
+                    )
                     state.copy(
                         accounts = userAccounts,
                         fromAccountId = resolvedFrom,
@@ -163,7 +173,7 @@ class TransferViewModel(
             _uiState.update { it.copy(errorMessage = "Source and destination accounts must be different.") }
             return
         }
-        if (amount <= 0) {
+        if (!amount.isValidAmount()) {
             _uiState.update { it.copy(errorMessage = "Please enter a valid transfer amount greater than 0.") }
             return
         }

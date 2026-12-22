@@ -4,11 +4,13 @@ import android.util.Log
 import com.clerk.api.Clerk
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.oryno.piggy_ledger.BuildConfig
 import com.oryno.piggy_ledger.data.NotificationRemoteManager
 import com.oryno.piggy_ledger.data.UserPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -16,6 +18,11 @@ import java.util.UUID
 class PiggyFirebaseMessagingService : FirebaseMessagingService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onDestroy() {
+        super.onDestroy()
+        serviceScope.cancel()
+    }
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
@@ -52,7 +59,9 @@ class PiggyFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         if (title.isBlank() && body.isBlank()) {
-            Log.w(TAG, "Ignoring empty FCM campaign message: id=$campaignId type=$type")
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "Ignoring empty FCM campaign message: id=$campaignId type=$type")
+            }
             return
         }
 

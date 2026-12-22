@@ -97,7 +97,8 @@ class Batch1DataLossAndCrashTest {
             val recovered = PiggyLedgerDatabase.openOrRecoverDatabase(context, dbName, factory)
             try {
                 assertTrue(recovered.openHelper.writableDatabase.isOpen)
-                val firstMainBackups = parent.listFiles { _, name -> name.startsWith("$dbName.corrupt.") }?.toList().orEmpty()
+                val backupDir = File(context.noBackupFilesDir, "corrupt_db_backups")
+                val firstMainBackups = backupDir.listFiles { _, name -> name.startsWith("$dbName.corrupt.") }?.toList().orEmpty()
                 assertEquals(1, firstMainBackups.size)
                 assertTrue(firstMainBackups.first().readText().contains("not a sqlite file"))
             } finally {
@@ -106,6 +107,7 @@ class Batch1DataLossAndCrashTest {
 
             // 2. Quarantine all sidecar files (-wal, -shm, -journal) with an explicit fixed timestamp,
             //    and verify a second quarantine at the exact same timestamp does not overwrite the first.
+            val backupDir = File(context.noBackupFilesDir, "corrupt_db_backups")
             dbFile.writeText("first corrupt copy")
             File(parent, "$dbName-wal").writeBytes(byteArrayOf(1, 2, 3))
             File(parent, "$dbName-shm").writeBytes(byteArrayOf(4, 5, 6))
@@ -117,9 +119,9 @@ class Batch1DataLossAndCrashTest {
             assertFalse(File(parent, "$dbName-wal").exists())
             assertFalse(File(parent, "$dbName-shm").exists())
             assertFalse(File(parent, "$dbName-journal").exists())
-            assertTrue(File(parent, "$dbName-wal.corrupt.42000").exists())
-            assertTrue(File(parent, "$dbName-shm.corrupt.42000").exists())
-            assertTrue(File(parent, "$dbName-journal.corrupt.42000").exists())
+            assertTrue(File(backupDir, "$dbName-wal.corrupt.42000").exists())
+            assertTrue(File(backupDir, "$dbName-shm.corrupt.42000").exists())
+            assertTrue(File(backupDir, "$dbName-journal.corrupt.42000").exists())
 
             dbFile.writeText("second corrupt copy")
             val backup2 = PiggyLedgerDatabase.quarantineCorruptDatabaseFiles(context, dbName, timestampMs = 42_000L)
@@ -131,6 +133,9 @@ class Batch1DataLossAndCrashTest {
             assertEquals("second corrupt copy", backup2.readText())
         } finally {
             parent.listFiles { _, name -> name.startsWith(dbName) }?.forEach { it.delete() }
+            File(context.noBackupFilesDir, "corrupt_db_backups")
+                .listFiles { _, name -> name.startsWith(dbName) }
+                ?.forEach { it.delete() }
         }
     }
 

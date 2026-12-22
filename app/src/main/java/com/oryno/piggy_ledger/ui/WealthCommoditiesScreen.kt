@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.AssetEntity
 import com.oryno.piggy_ledger.data.AssetType
@@ -301,7 +303,8 @@ fun WealthCommoditiesScreen(
                                 text = if (isPrivacyMode) "••••" else "${String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue)} ${uiState.marketCurrency}",
                                 fontSize = 28.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = NavyDark
+                                color = NavyDark,
+                                modifier = Modifier.piggyReplayMask()
                             )
 
                             Spacer(modifier = Modifier.height(6.dp))
@@ -332,7 +335,8 @@ fun WealthCommoditiesScreen(
                                         text = if (isPrivacyMode) "••••" else "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", uiState.overallGainLossPercentage)}% | ${String.format(Locale.getDefault(), "%,.2f", uiState.overallGainLoss)} ${uiState.marketCurrency}",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = badgeFg
+                                        color = badgeFg,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                 }
                             }
@@ -561,7 +565,8 @@ fun WealthCommoditiesScreen(
                         assets = uiState.assets,
                         assetValuations = uiState.assetValuations,
                         onNavigateToAssetDetail = onNavigateToAssetDetail,
-                        onMenuClick = { assetForMenu = it }
+                        onMenuClick = { assetForMenu = it },
+                        isPrivacyMode = isPrivacyMode
                     )
                 }
             }
@@ -1092,7 +1097,9 @@ private fun RealDynamicPortfolioChart(
                                     color = Color.White,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .piggyReplayMask()
                                 )
                             }
                         }
@@ -1161,15 +1168,20 @@ private fun ModernRateCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val formattedRate = if (rate.isFinite() && rate > 0.0 && currency.isNotBlank()) {
+                "${String.format(Locale.getDefault(), "%,.0f", rate)} $currency"
+            } else {
+                stringResource(R.string.not_available)
+            }
             Text(
-                text = "${String.format(Locale.getDefault(), "%,.0f", rate)} $currency",
+                text = formattedRate,
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Black,
                 color = NavyDark
             )
 
             Text(
-                text = stringResource(R.string.per_gram_label),
+                text = if (rate > 0.0) stringResource(R.string.per_gram_label) else "",
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextLight
@@ -1415,14 +1427,17 @@ private fun SwipeableAssetCard(
                     color = Color.White.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask()
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
 
                 // Big Number with "EG" (Strictly centered horizontally)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .piggyReplayMask(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.Bottom
                 ) {
@@ -1472,7 +1487,9 @@ private fun SwipeableAssetCard(
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .piggyReplayMask()
                     )
                 }
             }
@@ -1681,8 +1698,11 @@ private fun DeleteAssetConfirmationBottomSheet(
                 value = confirmName,
                 onValueChange = { confirmName = it },
                 label = { Text(stringResource(R.string.confirm_delete_asset_hint)) },
-                placeholder = { Text(assetName) },
-                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(assetName, modifier = Modifier.piggyReplayMask()) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 shape = RoundedCornerShape(14.dp)
             )
 
@@ -1813,7 +1833,10 @@ private fun MultiStepAssetWizardBottomSheet(
                                     onValueChange = { name = it },
                                     label = { Text(stringResource(R.string.bank_name_label)) },
                                     placeholder = { Text(stringResource(R.string.e_g_cib_nbe)) },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .piggyReplayMask()
+                                        .piggyAutocaptureIgnore(),
                                     shape = RoundedCornerShape(12.dp)
                                 )
 
@@ -1822,7 +1845,10 @@ private fun MultiStepAssetWizardBottomSheet(
                                     onValueChange = { gramsText = it },
                                     label = { Text(stringResource(R.string.principal_amount_label)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .piggyReplayMask()
+                                        .piggyAutocaptureIgnore(),
                                     shape = RoundedCornerShape(12.dp)
                                 )
 
@@ -1831,7 +1857,10 @@ private fun MultiStepAssetWizardBottomSheet(
                                     onValueChange = { interestText = it },
                                     label = { Text(stringResource(R.string.annual_interest_rate_label)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .piggyReplayMask()
+                                        .piggyAutocaptureIgnore(),
                                     shape = RoundedCornerShape(12.dp),
                                     trailingIcon = { Text("%", fontWeight = FontWeight.Bold) }
                                 )
@@ -1841,7 +1870,10 @@ private fun MultiStepAssetWizardBottomSheet(
                                     onValueChange = { name = it },
                                     label = { Text(stringResource(R.string.asset_name_label)) },
                                     placeholder = { Text(stringResource(R.string.e_g_my_gold_coins)) },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .piggyReplayMask()
+                                        .piggyAutocaptureIgnore(),
                                     shape = RoundedCornerShape(12.dp)
                                 )
 
@@ -1850,7 +1882,10 @@ private fun MultiStepAssetWizardBottomSheet(
                                     onValueChange = { gramsText = it },
                                     label = { Text(stringResource(R.string.weight_grams_label)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .piggyReplayMask()
+                                        .piggyAutocaptureIgnore(),
                                     shape = RoundedCornerShape(12.dp)
                                 )
 
@@ -1983,12 +2018,15 @@ private fun MultiStepAssetWizardBottomSheet(
                                 color = NavyDark
                             )
 
-                            val grams = gramsText.toDoubleOrNull() ?: 0.0
-                            val estimatedPrice = when (type) {
-                                AssetType.GOLD -> grams * (if (karat == 24) liveRates.gold24k else if (karat == 18) liveRates.gold18k else liveRates.gold21k)
-                                AssetType.SILVER -> grams * (if (purity == "925") liveRates.silver925 else if (purity == "900") liveRates.silver900 else liveRates.silver999)
-                                AssetType.CERTIFICATE -> grams
+                            val grams = gramsText.toDoubleOrNull()?.takeIf { it.isValidAmount() } ?: 0.0
+                            val unitRate = when (type) {
+                                AssetType.GOLD -> if (!liveRates.isAvailable) 0.0 else if (karat == 24) liveRates.gold24k else if (karat == 18) liveRates.gold18k else liveRates.gold21k
+                                AssetType.SILVER -> if (!liveRates.isAvailable) 0.0 else if (purity == "925") liveRates.silver925 else if (purity == "900") liveRates.silver900 else liveRates.silver999
+                                AssetType.CERTIFICATE -> 1.0
                             }
+                            val hasValidLiveRate = type == AssetType.CERTIFICATE || (liveRates.isAvailable && unitRate.isValidAmount())
+                            val estimatedPrice = if (hasValidLiveRate) grams * unitRate else 0.0
+                            val marketCurr = liveRates.currency.ifBlank { stringResource(R.string.currency_egp) }
 
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1999,24 +2037,45 @@ private fun MultiStepAssetWizardBottomSheet(
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(stringResource(R.string.estimated_live_cost), fontSize = 12.sp, color = TextLight)
                                     Text(
-                                        text = "${String.format(Locale.getDefault(), "%,.2f", estimatedPrice)} ${stringResource(R.string.currency_egp)}",
+                                        text = if (hasValidLiveRate) {
+                                            "${String.format(Locale.getDefault(), "%,.2f", estimatedPrice)} $marketCurr"
+                                        } else {
+                                            stringResource(R.string.not_available)
+                                        },
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = NavyDark
+                                        color = if (hasValidLiveRate) NavyDark else RedError,
+                                        modifier = Modifier.piggyReplayMask(hasValidLiveRate)
                                     )
                                 }
                             }
 
                             val parsedOverride = priceOverrideText.trim().toDoubleOrNull()
-                            val isOverrideValid = priceOverrideText.isBlank() || (parsedOverride != null && parsedOverride > 0.0)
+                            val isOverrideValid = if (hasValidLiveRate) {
+                                priceOverrideText.isBlank() || (parsedOverride != null && parsedOverride.isValidAmount())
+                            } else {
+                                parsedOverride != null && parsedOverride.isValidAmount()
+                            }
                             OutlinedTextField(
                                 value = priceOverrideText,
                                 onValueChange = { priceOverrideText = it },
                                 label = { Text(stringResource(R.string.actual_price_paid)) },
-                                placeholder = { Text(stringResource(R.string.leave_blank_live_rate, String.format(Locale.getDefault(), "%.0f", estimatedPrice))) },
+                                placeholder = {
+                                    Text(
+                                        if (hasValidLiveRate) {
+                                            stringResource(R.string.leave_blank_live_rate, String.format(Locale.getDefault(), "%.0f", estimatedPrice))
+                                        } else {
+                                            stringResource(R.string.actual_price_paid)
+                                        },
+                                        modifier = Modifier.piggyReplayMask(hasValidLiveRate)
+                                    )
+                                },
                                 isError = !isOverrideValid,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .piggyReplayMask()
+                                    .piggyAutocaptureIgnore(),
                                 shape = RoundedCornerShape(14.dp)
                             )
 
@@ -2108,7 +2167,8 @@ private fun MultiStepAssetWizardBottomSheet(
                                                     text = "${acc.name} (${String.format(Locale.getDefault(), "%,.0f", acc.current_balance)} ${acc.currency})",
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = NavyDark
+                                                    color = NavyDark,
+                                                    modifier = Modifier.piggyReplayMask()
                                                 )
                                             }
                                         }
@@ -2215,7 +2275,8 @@ private fun SellAssetBottomSheet(
             Text(
                 text = stringResource(R.string.liquidate_desc, asset.name),
                 fontSize = 14.sp,
-                color = TextLight
+                color = TextLight,
+                modifier = Modifier.piggyReplayMask()
             )
 
             if (asset.type != AssetType.CERTIFICATE) {
@@ -2225,7 +2286,10 @@ private fun SellAssetBottomSheet(
                     label = { Text(stringResource(R.string.amount_to_sell_grams)) },
                     isError = !isGramsValid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore(),
                     shape = RoundedCornerShape(14.dp)
                 )
             }
@@ -2236,7 +2300,10 @@ private fun SellAssetBottomSheet(
                 label = { Text(stringResource(R.string.expected_cash_proceeds)) },
                 isError = !isSaleAmountValid,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 shape = RoundedCornerShape(14.dp)
             )
 
@@ -2266,7 +2333,12 @@ private fun SellAssetBottomSheet(
                                 onClick = { selectedAccountId = acc.id }
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("${acc.name} (${getCurrencySymbol(acc.currency)})", fontSize = 14.sp, color = NavyDark)
+                            Text(
+                                "${acc.name} (${getCurrencySymbol(acc.currency)})",
+                                fontSize = 14.sp,
+                                color = NavyDark,
+                                modifier = Modifier.piggyReplayMask()
+                            )
                         }
                     }
                 }
@@ -2360,7 +2432,8 @@ private fun DiversityIndicator(
                     fontSize = 12.sp,
                     color = TextLight,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
         }

@@ -43,6 +43,8 @@ import com.oryno.piggy_ledger.data.AccountType
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,6 +131,7 @@ fun EditAccountScreen(
     
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var confirmNameInput by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
 
 
     val packageAccountMap by viewModel.packageAccountMap.collectAsState()
@@ -303,49 +306,90 @@ fun EditAccountScreen(
                 actions = {
                     Button(
                         onClick = {
+                            if (isSaving) return@Button
                             if (name.isNotBlank() && account != null) {
-                                val limit = creditLimit.toDoubleOrNull()
-                                val available = availableCredit.toDoubleOrNull() ?: limit
-                                val initialBalance = if (type == AccountType.CARD) {
-                                    account.starting_balance
-                                } else {
-                                    startingBalance.toDoubleOrNull() ?: 0.0
+                                val parsedLimit = creditLimit.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                                val parsedAvailable = availableCredit.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+                                val parsedStarting = startingBalance.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+                                val parsedCurrent = currentBalance.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+                                if (type == AccountType.CARD && creditLimit.isNotBlank() && parsedLimit == null) {
+                                    ToastUtil.show(context, context.getString(R.string.invalid_amount_error), Toast.LENGTH_SHORT)
+                                    return@Button
                                 }
-                                val currentBalanceVal = computeEditedAccountBalance(
-                                    original = account,
-                                    newType = type,
-                                    newLimit = limit,
-                                    newAvailable = available,
-                                    parsedCurrentBalance = currentBalance.toDoubleOrNull(),
-                                    fallbackInitialBalance = initialBalance
-                                )
+                                if (type == AccountType.CARD && availableCredit.isNotBlank() && parsedAvailable == null) {
+                                    ToastUtil.show(context, context.getString(R.string.invalid_amount_error), Toast.LENGTH_SHORT)
+                                    return@Button
+                                }
+                                if (type != AccountType.CARD && currentBalance.isNotBlank() && parsedCurrent == null) {
+                                    ToastUtil.show(context, context.getString(R.string.invalid_amount_error), Toast.LENGTH_SHORT)
+                                    return@Button
+                                }
 
-                                viewModel.updateAccount(
-                                    account.copy(
-                                        name = name,
+                                isSaving = true
+                                val currentEdited = parsedCurrent != null && parsedCurrent != account.current_balance
+                                val startingEdited = parsedStarting != null && parsedStarting != account.starting_balance
+                                val clampedDueDay = paymentDueDay.trim().toIntOrNull()?.coerceIn(1, 31)
+                                val trimmedName = name.trim()
+                                val trimmedProvider = provider.trim()
+                                val updatedLogo = if (trimmedProvider.isNotBlank()) {
+                                    getOnlineProviderLogoUrl(trimmedProvider) ?: account.logo_url
+                                } else {
+                                    account.logo_url
+                                }
+                                val snapshot = account
+
+                                viewModel.updateAccountEdits(
+                                    accountId = accountId,
+                                    analyticsType = type.name,
+                                    analyticsProvider = trimmedProvider.takeIf { it.isNotBlank() },
+                                    analyticsCurrency = currency
+                                ) { latest ->
+                                    val resolvedLimit = if (creditLimit.isBlank()) null else parsedLimit ?: latest.credit_limit
+                                    val resolvedAvailable = if (availableCredit.isBlank()) {
+                                        if (latest.type != AccountType.CARD && type == AccountType.CARD) resolvedLimit else latest.available_credit
+                                    } else {
+                                        parsedAvailable
+                                    }
+                                    val initialBalance = if (type == AccountType.CARD) {
+                                        latest.starting_balance
+                                    } else if (startingEdited) {
+                                        parsedStarting ?: latest.starting_balance
+                                    } else {
+                                        latest.starting_balance
+                                    }
+                                    val currentBalanceVal = computeEditedAccountBalance(
+                                        original = latest,
+                                        newType = type,
+                                        newLimit = resolvedLimit,
+                                        newAvailable = resolvedAvailable,
+                                        parsedCurrentBalance = if (currentEdited) parsedCurrent else null,
+                                        fallbackInitialBalance = latest.current_balance
+                                    )
+                                    latest.copy(
+                                        name = trimmedName,
                                         type = type,
                                         icon_color = selectedColorHex,
                                         icon_name = selectedIconName,
-                                        logo_url = if (provider.isNotBlank()) getOnlineProviderLogoUrl(provider) ?: account.logo_url else account.logo_url,
+                                        logo_url = updatedLogo,
                                         currency = currency,
                                         starting_balance = initialBalance,
                                         current_balance = currentBalanceVal,
                                         exclude_from_all = excludeFromAll,
-                                        credit_limit = limit,
-                                        available_credit = available,
-                                        payment_due_day = paymentDueDay.toIntOrNull(),
-                                        card_numbers = cardNumbers.takeIf { it.isNotBlank() },
-                                        bank_account_no = bankAccountNo.takeIf { it.isNotBlank() },
-                                        provider = provider.takeIf { it.isNotBlank() },
-                                        insta_pay_fee = instaPayFee,
-                                        label = accountLabel.takeIf { it.isNotBlank() }
+                                        credit_limit = resolvedLimit,
+                                        available_credit = resolvedAvailable,
+                                        payment_due_day = clampedDueDay,
+                                        card_numbers = cardNumbers.trim().takeIf { it.isNotBlank() },
+                                        bank_account_no = bankAccountNo.trim().takeIf { it.isNotBlank() },
+                                        provider = trimmedProvider.takeIf { it.isNotBlank() },
+                                        insta_pay_fee = if (currency == "EGP") instaPayFee else false,
+                                        label = accountLabel.trim().takeIf { it.isNotBlank() }
                                     )
-                                )
+                                }
                                 viewModel.setAccountNotificationPackage(
                                     accountId = accountId,
                                     packageName = if (type != AccountType.CASH) linkedNotificationPackage else null
                                 )
-                                val keywordKey = provider.takeIf { it.isNotBlank() } ?: name.trim()
+                                val keywordKey = trimmedProvider.takeIf { it.isNotBlank() } ?: trimmedName
                                 val parsedKeywords = customKeywordsInput
                                     .split(',', ';', '\n')
                                     .map { it.trim() }
@@ -362,7 +406,7 @@ fun EditAccountScreen(
                             .testTag("save_account_button"),
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary, disabledContainerColor = PinkPrimary.copy(alpha = 0.5f)),
-                        enabled = name.isNotBlank()
+                        enabled = name.isNotBlank() && !isSaving
                     ) {
                         Text(stringResource(R.string.save), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
                     }
@@ -393,7 +437,10 @@ fun EditAccountScreen(
                         placeholder = { Text(stringResource(R.string.account_name_placeholder), color = TextLight) },
                         singleLine = true,
                         textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Medium, color = NavyDark, fontSize = 16.sp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore(),
                         shape = RoundedCornerShape(12.dp),
                         colors = textFieldColors
                     )
@@ -408,7 +455,10 @@ fun EditAccountScreen(
                         placeholder = { Text(stringResource(R.string.account_label_placeholder), color = TextLight) },
                         singleLine = true,
                         textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Medium, color = NavyDark, fontSize = 16.sp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore(),
                         shape = RoundedCornerShape(12.dp),
                         colors = textFieldColors
                     )
@@ -562,7 +612,10 @@ fun EditAccountScreen(
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Medium, color = NavyDark, fontSize = 16.sp),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .piggyReplayMask()
+                                .piggyAutocaptureIgnore(),
                             shape = RoundedCornerShape(12.dp),
                             colors = textFieldColors,
                             leadingIcon = {
@@ -630,6 +683,10 @@ fun EditAccountScreen(
                                 onValueChange = { creditLimit = it },
                                 placeholder = { Text("0.00", color = TextLight) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .piggyReplayMask()
+                                    .piggyAutocaptureIgnore(),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = textFieldColors
                             )
@@ -641,6 +698,10 @@ fun EditAccountScreen(
                                 onValueChange = { availableCredit = it },
                                 placeholder = { Text("0.00", color = TextLight) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .piggyReplayMask()
+                                    .piggyAutocaptureIgnore(),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = textFieldColors
                             )
@@ -668,6 +729,10 @@ fun EditAccountScreen(
                                 onValueChange = { cardNumbers = it },
                                 placeholder = { Text(stringResource(R.string.eg_card_numbers), color = TextLight) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .piggyReplayMask()
+                                    .piggyAutocaptureIgnore(),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = textFieldColors
                             )
@@ -691,7 +756,10 @@ fun EditAccountScreen(
                             onValueChange = { bankAccountNo = it },
                             placeholder = { Text(stringResource(R.string.eg_account_number), color = TextLight) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .piggyReplayMask()
+                                .piggyAutocaptureIgnore(),
                             shape = RoundedCornerShape(12.dp),
                             colors = textFieldColors
                         )
@@ -853,7 +921,9 @@ fun EditAccountScreen(
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .piggyReplayMask()
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(

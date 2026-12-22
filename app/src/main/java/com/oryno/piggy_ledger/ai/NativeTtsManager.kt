@@ -60,37 +60,47 @@ class NativeTtsManager(private val context: Context) : TextToSpeech.OnInitListen
 
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        _speakingMessageId.value = utteranceId
-                        _isPaused.value = false
-                        startTicker()
+                        scope.launch(Dispatchers.Main.immediate) {
+                            _speakingMessageId.value = utteranceId
+                            _isPaused.value = false
+                            startTicker()
+                        }
                     }
 
                     override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                        currentSpeakingOffset = start
+                        scope.launch(Dispatchers.Main.immediate) {
+                            currentSpeakingOffset = start
+                        }
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        if (_speakingMessageId.value == utteranceId) {
-                            _speakingMessageId.value = null
-                            _isPaused.value = false
-                            stopTicker()
+                        scope.launch(Dispatchers.Main.immediate) {
+                            if (!_isPaused.value && _speakingMessageId.value == utteranceId) {
+                                _speakingMessageId.value = null
+                                _isPaused.value = false
+                                stopTicker()
+                            }
                         }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        if (_speakingMessageId.value == utteranceId) {
-                            _speakingMessageId.value = null
-                            _isPaused.value = false
-                            stopTicker()
+                        scope.launch(Dispatchers.Main.immediate) {
+                            if (_speakingMessageId.value == utteranceId) {
+                                _speakingMessageId.value = null
+                                _isPaused.value = false
+                                stopTicker()
+                            }
                         }
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        if (_speakingMessageId.value == utteranceId) {
-                            _speakingMessageId.value = null
-                            _isPaused.value = false
-                            stopTicker()
+                        scope.launch(Dispatchers.Main.immediate) {
+                            if (_speakingMessageId.value == utteranceId) {
+                                _speakingMessageId.value = null
+                                _isPaused.value = false
+                                stopTicker()
+                            }
                         }
                     }
                 })

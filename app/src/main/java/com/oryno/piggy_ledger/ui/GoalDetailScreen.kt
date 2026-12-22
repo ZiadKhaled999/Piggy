@@ -92,7 +92,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -199,14 +200,16 @@ fun GoalDetailScreen(
                         fontSize = if (isScrolledPast) 16.sp else 13.sp,
                         letterSpacing = if (isScrolledPast) 0.sp else 1.sp,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask(isScrolledPast)
                     )
                     if (isScrolledPast) {
                         Text(
                             text = if (isPrivacyMode) "$currencySymbol••••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", savedAmount)} / $currencySymbol${String.format(Locale.getDefault(), "%,.0f", goal.targetAmount)}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PinkPrimary
+                            color = PinkPrimary,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }
@@ -273,7 +276,8 @@ fun GoalDetailScreen(
                                        else stringResource(R.string.amount_extra_simple, "$currencySymbol${String.format(Locale.getDefault(), "%,.2f", savedAmount - goal.targetAmount)}"),
                                 color = PinkPrimary,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                     }
@@ -471,7 +475,8 @@ fun GoalDetailScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = PinkPrimary,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
@@ -516,6 +521,8 @@ fun GoalDetailScreen(
                     onValueChange = { confirmDeleteNameInput = it },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore()
                         .testTag("delete_goal_confirm_input"),
                     placeholder = { Text(stringResource(R.string.delete_goal_confirm_placeholder)) },
                     shape = RoundedCornerShape(12.dp),
@@ -616,7 +623,8 @@ fun LazyListScope.overviewContent(
                 )
                 GoalOverviewInfoRow(
                     label = stringResource(R.string.avg_daily_saving_label),
-                    value = avgDailyValue
+                    value = avgDailyValue,
+                    maskValue = true
                 )
                 HorizontalDivider(
                     color = Color(0xFFE2E8F0).copy(alpha = 0.65f),
@@ -636,7 +644,8 @@ fun LazyListScope.overviewContent(
 private fun GoalOverviewInfoRow(
     label: String,
     value: String,
-    valueColor: Color = Color(0xFF111827)
+    valueColor: Color = Color(0xFF111827),
+    maskValue: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -663,7 +672,9 @@ private fun GoalOverviewInfoRow(
             textAlign = TextAlign.End,
             maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.54f)
+            modifier = Modifier
+                .weight(0.54f)
+                .piggyReplayMask(maskValue)
         )
     }
 }
@@ -729,7 +740,8 @@ fun ProgressContent(
                     fontWeight = FontWeight.Black,
                     color = NavyDark,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
             
@@ -965,7 +977,8 @@ fun LazyListScope.transactionsContent(transactions: List<Transaction>, isPrivacy
                         color = NavyDark,
                         fontSize = 15.sp,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask(tx.note.isNotBlank())
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     val txDate = remember(tx.timestamp) {
@@ -995,7 +1008,8 @@ fun LazyListScope.transactionsContent(transactions: List<Transaction>, isPrivacy
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }
@@ -1198,7 +1212,8 @@ fun CircularGoalProgress(
                     letterSpacing = (-0.5).sp,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.piggyReplayMask()
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(

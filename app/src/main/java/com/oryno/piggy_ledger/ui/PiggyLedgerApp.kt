@@ -124,16 +124,20 @@ fun PiggyLedgerApp(
                 .substringBefore('?')
                 .lowercase(java.util.Locale.ROOT)
             when {
-                cleaned.startsWith("http://") || cleaned.startsWith("https://") ||
-                    rawLink.trim().startsWith("http://", ignoreCase = true) ||
-                    rawLink.trim().startsWith("https://", ignoreCase = true) -> {
-                    try {
-                        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(rawLink.trim())).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                rawLink.trim().startsWith("https://", ignoreCase = true) -> {
+                    val parsed = android.net.Uri.parse(rawLink.trim())
+                    val host = parsed.host?.lowercase(java.util.Locale.ROOT)
+                    if (host == "piggyapp.top" || host == "www.piggyapp.top") {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, parsed).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            appContext.startActivity(intent)
+                        } catch (e: Exception) {
+                            android.util.Log.w("PiggyLedgerApp", "Failed opening deep link URL", e)
                         }
-                        appContext.startActivity(intent)
-                    } catch (e: Exception) {
-                        android.util.Log.w("PiggyLedgerApp", "Failed opening deep link URL: $rawLink", e)
+                    } else {
+                        navController.navigate(Screen.Notifications) { launchSingleTop = true }
                     }
                 }
                 cleaned in setOf("goals", "savings_goals", "my_goals", "loans", "accounts", "analytics", "dashboard", "home") -> {
@@ -192,6 +196,8 @@ fun PiggyLedgerApp(
                 onConsumeOpenDeepLink()
                 routeDeepLink(targetDeepLink)
             } else if (openNotificationId != null) {
+                com.oryno.piggy_ledger.data.NotificationRemoteManager.markAsRead(appContext, openNotificationId)
+                onConsumeOpenNotificationId()
                 onConsumeOpenDeepLink()
                 navController.navigate(Screen.Notifications) {
                     launchSingleTop = true

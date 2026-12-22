@@ -143,10 +143,16 @@ object TransactionIngestor {
                     val matchedTable = dedup.matchedTable ?: ""
                     val matchedId = dedup.matchedRowId
 
-                    if (matchedTable == "pending_transactions" && matchedAccount != null) {
-                        dao.processSmsTransaction(
+                    if (matchedTable == "pending_transactions" && matchedAccount != null && matchedId != null) {
+                        val sourceCurrency = com.oryno.piggy_ledger.ui.inferCurrencyFromPendingBody(
+                            rawBody,
+                            matchedAccount.currency.ifBlank { "EGP" }
+                        )
+                        val mergedTxId = dao.mergeSmsIntoPendingTransaction(
+                            pendingId = matchedId,
                             accountId = matchedAccount.id,
-                            amount = amount,
+                            rawAmount = amount,
+                            sourceCurrency = sourceCurrency,
                             merchant = merchant,
                             applyInstaPayFee = matchedAccount.insta_pay_fee && isInstaPay,
                             isIncome = isIncome,
@@ -154,8 +160,11 @@ object TransactionIngestor {
                             sourceKey = sourceKey,
                             reference = parsed.reference,
                             userId = activeUserId
-                        ) ?: return@withContext
-                        matchedId?.let { dao.deletePendingTransactionById(it) }
+                        )
+                        if (mergedTxId == null) {
+                            dao.flagPendingDuplicate(matchedId, dedup.groupId ?: matchedId)
+                            return@withContext
+                        }
                         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
                         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
                         SyncWorker.scheduleOneTime(context)
@@ -179,9 +188,37 @@ object TransactionIngestor {
             }
 
             if (matchedAccount != null) {
+                val accountCurrency = matchedAccount.currency.ifBlank { "EGP" }
+                val sourceCurrency = com.oryno.piggy_ledger.ui.inferCurrencyFromPendingBody(
+                    rawBody,
+                    accountCurrency
+                )
+                val convertedAmount = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
+                    amount,
+                    sourceCurrency,
+                    accountCurrency
+                )
+                if (convertedAmount == null) {
+                    dao.insertPendingTransaction(
+                        PendingTransaction(
+                            userId = activeUserId,
+                            amount = if (isIncome) amount else -amount,
+                            merchant = merchant,
+                            raw_sms_body = rawBody,
+                            sender = senderLabel,
+                            source = source,
+                            notificationPackage = notificationPackage,
+                            sourceKey = sourceKey,
+                            reference = parsed.reference,
+                            needsReview = true
+                        )
+                    )
+                    SyncWorker.scheduleOneTime(context)
+                    return@withContext
+                }
                 dao.processSmsTransaction(
                     accountId = matchedAccount.id,
-                    amount = amount,
+                    amount = convertedAmount,
                     merchant = merchant,
                     applyInstaPayFee = matchedAccount.insta_pay_fee && isInstaPay,
                     isIncome = isIncome,
@@ -194,8 +231,8 @@ object TransactionIngestor {
                 try {
                     NotificationHelper(context).showTransactionProcessedNotification(
                         accountName = matchedAccount.name,
-                        currency = matchedAccount.currency.ifBlank { "EGP" },
-                        amount = amount,
+                        currency = accountCurrency,
+                        amount = convertedAmount,
                         actionType = actionType
                     )
                 } catch (e: Exception) {

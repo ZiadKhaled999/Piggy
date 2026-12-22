@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.SimpleDateFormat
 import java.util.Date
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.AccountTransaction
 import com.oryno.piggy_ledger.data.Goal
@@ -192,10 +193,12 @@ fun AnalyticsScreenContent(
             !tx.is_deleted &&
                 validAccountIds.contains(tx.account_id) &&
                 (selectedAccountId == null || tx.account_id == selectedAccountId)
-        }.map { tx ->
+        }.mapNotNull { tx ->
             val srcCurrency = accountCurrencyMap[tx.account_id]
             if (srcCurrency != null && !srcCurrency.equals(displayCurrency, ignoreCase = true)) {
-                tx.copy(amount = CurrencyConverter.convert(tx.amount, srcCurrency, displayCurrency))
+                CurrencyConverter.convert(tx.amount, srcCurrency, displayCurrency)?.let { converted ->
+                    tx.copy(amount = converted)
+                }
             } else {
                 tx
             }
@@ -333,9 +336,10 @@ fun AnalyticsScreenContent(
     }
     val monthlySubsTotal = remember(activeSubs, displayCurrency) {
         activeSubs.sumOf { sub ->
-            val converted = CurrencyConverter.convert(sub.amount, sub.currency, displayCurrency)
+            val converted = CurrencyConverter.convert(sub.amount, sub.currency, displayCurrency) ?: 0.0
             when (sub.billingCycle.uppercase()) {
                 "YEARLY" -> converted / 12.0
+                "QUARTERLY" -> converted / 3.0
                 "WEEKLY" -> converted * 4.33
                 else -> converted
             }
@@ -343,12 +347,12 @@ fun AnalyticsScreenContent(
     }
     val activeGoals = remember(goals) { goals.filter { !it.is_deleted } }
     val totalGoalTarget = remember(activeGoals, appCurrency, displayCurrency) {
-        CurrencyConverter.convert(activeGoals.sumOf { it.targetAmount }, appCurrency, displayCurrency)
+        CurrencyConverter.convert(activeGoals.sumOf { it.targetAmount }, appCurrency, displayCurrency) ?: 0.0
     }
     val totalGoalSaved = remember(activeGoals, goalTransactions, appCurrency, displayCurrency) {
         val ids = activeGoals.map { it.id }.toSet()
         val rawSaved = goalTransactions.filter { !it.is_deleted && ids.contains(it.goalId) }.sumOf { it.amount }
-        CurrencyConverter.convert(rawSaved, appCurrency, displayCurrency)
+        CurrencyConverter.convert(rawSaved, appCurrency, displayCurrency) ?: 0.0
     }
     val activeLoans = remember(loans) { loans.filter { !it.is_deleted && !it.isPaidOff } }
     val totalLent = remember(activeLoans, loanPayments, accountCurrencyMap, appCurrency, displayCurrency) {
@@ -356,7 +360,7 @@ fun AnalyticsScreenContent(
             .sumOf { loan ->
                 val rem = DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, loanPayments)
                 val loanCurrency = loan.accountId?.let { accountCurrencyMap[it] } ?: appCurrency
-                CurrencyConverter.convert(rem, loanCurrency, displayCurrency)
+                CurrencyConverter.convert(rem, loanCurrency, displayCurrency) ?: 0.0
             }
     }
     val totalBorrowed = remember(activeLoans, loanPayments, accountCurrencyMap, appCurrency, displayCurrency) {
@@ -364,7 +368,7 @@ fun AnalyticsScreenContent(
             .sumOf { loan ->
                 val rem = DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, loanPayments)
                 val loanCurrency = loan.accountId?.let { accountCurrencyMap[it] } ?: appCurrency
-                CurrencyConverter.convert(rem, loanCurrency, displayCurrency)
+                CurrencyConverter.convert(rem, loanCurrency, displayCurrency) ?: 0.0
             }
     }
 
@@ -456,7 +460,9 @@ fun AnalyticsScreenContent(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .piggyReplayMask(selectedAccount != null)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
@@ -531,7 +537,9 @@ fun AnalyticsScreenContent(
                                         fontSize = (10.5f * fontScale).sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        modifier = Modifier
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                            .piggyReplayMask()
                                     )
                                 }
                             }
@@ -1078,7 +1086,8 @@ private fun CurrencyAmountText(
         },
         maxLines = 1,
         softWrap = false,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.piggyReplayMask()
     )
 }
 
@@ -1168,14 +1177,16 @@ private fun MonthlyBudgetAnalyticsCard(
             fontSize = (24f * fontScale).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.piggyReplayMask()
         )
         Text(
             text = stringResource(R.string.insights_budget_of, budgetStr),
             color = InsightsPalette.SecondaryText,
             fontSize = (12.5f * fontScale).sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.piggyReplayMask()
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -1201,6 +1212,7 @@ private fun MonthlyBudgetAnalyticsCard(
                 value = if (isPrivacyMode) "•••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", dailySafe)}",
                 valueColor = InsightsPalette.PrimaryText,
                 fontScale = fontScale,
+                maskValue = true,
                 modifier = Modifier.weight(1f)
             )
             BudgetMetricPill(
@@ -1208,6 +1220,7 @@ private fun MonthlyBudgetAnalyticsCard(
                 value = if (isPrivacyMode) "•••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", dailyAvg)}",
                 valueColor = InsightsPalette.PrimaryText,
                 fontScale = fontScale,
+                maskValue = true,
                 modifier = Modifier.weight(1f)
             )
             BudgetMetricPill(
@@ -1218,6 +1231,7 @@ private fun MonthlyBudgetAnalyticsCard(
                     if (isProjectedOver) stringResource(R.string.insights_over_pace) else stringResource(R.string.insights_on_track)
                 } else null,
                 fontScale = fontScale,
+                maskValue = true,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1231,6 +1245,7 @@ private fun BudgetMetricPill(
     valueColor: Color,
     subtitle: String? = null,
     fontScale: Float = 1f,
+    maskValue: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1256,7 +1271,8 @@ private fun BudgetMetricPill(
             fontSize = (14f * fontScale).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.piggyReplayMask(maskValue)
         )
         if (subtitle != null) {
             Text(
@@ -1422,7 +1438,8 @@ private fun CategoryBudgetsAnalyticsCard(
                                 fontSize = (12.5f * fontScale).sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
@@ -1491,7 +1508,8 @@ private fun SpendingByAccountCard(
                             fontSize = (14.5f * fontScale).sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         Text(
                             text = stringResource(R.string.insights_tx_count_format, item.txCount),
@@ -1518,7 +1536,8 @@ private fun SpendingByAccountCard(
                         color = InsightsPalette.PrimaryText,
                         fontSize = (14.5f * fontScale).sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
             }
@@ -1596,7 +1615,8 @@ private fun CommitmentsAndGoalsAnalyticsCard(
                     color = InsightsPalette.PrimaryText,
                     fontSize = (15f * fontScale).sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
 
@@ -1636,7 +1656,8 @@ private fun CommitmentsAndGoalsAnalyticsCard(
                         color = InsightsPalette.SecondaryText,
                         fontSize = (12f * fontScale).sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1686,7 +1707,8 @@ private fun CommitmentsAndGoalsAnalyticsCard(
                         color = InsightsPalette.SecondaryText,
                         fontSize = (12f * fontScale).sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1700,7 +1722,8 @@ private fun CommitmentsAndGoalsAnalyticsCard(
                     color = if (netLoans >= 0) InsightsPalette.TrendGreen else InsightsPalette.TrendRed,
                     fontSize = (14.5f * fontScale).sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
         }

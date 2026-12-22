@@ -107,7 +107,7 @@ class SummaryWidgetProvider : AppWidgetProvider() {
                     appWidgetManager.updateAppWidget(appWidgetId, views)
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("SummaryWidgetProvider", "onUpdate failed", e)
             } finally {
                 pendingResult.finish()
             }

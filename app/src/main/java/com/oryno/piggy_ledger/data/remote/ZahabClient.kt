@@ -1,14 +1,17 @@
 package com.oryno.piggy_ledger.data.remote
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.IOException
 import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -40,7 +43,7 @@ sealed class ZahabError(message: String, cause: Throwable? = null) : Exception(m
 
 class ZahabClient(
     private val mode: Mode = Mode.DIRECT_MCP,
-    private val baseUrl: String = "http://10.0.2.2:8080",
+    private val baseUrl: String = "https://www.zahabprice.com",
     httpClient: OkHttpClient? = null,
 ) {
     enum class Mode { DIRECT_MCP, REST_SERVER }
@@ -97,51 +100,80 @@ class ZahabClient(
             .header("Content-Type", "application/json")
             .header("Accept", "application/json, text/event-stream")
             .header("MCP-Protocol-Version", "2024-11-05")
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0")
+            .header("User-Agent", "PiggyLedger-Android/1.0")
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
 
-        http.newCall(request).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw ZahabError.Http(resp.code, raw.take(200))
+        try {
+            http.newCall(request).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw ZahabError.Http(resp.code, raw.take(200))
 
-            val root = try { JSONObject(raw) } catch (e: Exception) {
-                throw ZahabError.Parse("bad JSON from MCP: ${raw.take(200)}")
-            }
-            if (root.has("error")) throw ZahabError.Parse("rpc error: ${root.get("error")}")
-            val result = root.optJSONObject("result")
-                ?: throw ZahabError.Parse("missing result")
-            if (result.optBoolean("isError")) {
-                throw ZahabError.UpstreamTool(result.optJSONArray("content")?.let { arr ->
-                    (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("text") }
-                        .joinToString("\n")
-                } ?: "unknown tool error")
-            }
-            val content = result.optJSONArray("content")
-                ?: throw ZahabError.Parse("missing content")
-            return buildString {
-                for (i in 0 until content.length()) {
-                    val part = content.optJSONObject(i) ?: continue
-                    if (part.optString("type") == "text") {
-                        if (isNotEmpty()) append('\n')
-                        append(part.optString("text"))
+                val root = try { JSONObject(raw) } catch (e: Exception) {
+                    throw ZahabError.Parse("bad JSON from MCP: ${raw.take(200)}")
+                }
+                if (root.has("error")) throw ZahabError.Parse("rpc error: ${root.get("error")}")
+                val result = root.optJSONObject("result")
+                    ?: throw ZahabError.Parse("missing result")
+                if (result.optBoolean("isError")) {
+                    throw ZahabError.UpstreamTool(result.optJSONArray("content")?.let { arr ->
+                        (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("text") }
+                            .joinToString("\n")
+                    } ?: "unknown tool error")
+                }
+                val content = result.optJSONArray("content")
+                    ?: throw ZahabError.Parse("missing content")
+                return buildString {
+                    for (i in 0 until content.length()) {
+                        val part = content.optJSONObject(i) ?: continue
+                        if (part.optString("type") == "text") {
+                            if (isNotEmpty()) append('\n')
+                            append(part.optString("text"))
+                        }
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ZahabError) {
+            throw e
+        } catch (e: IOException) {
+            throw ZahabError.Network("Network failure calling MCP: ${e.message}", e)
         }
     }
 
     private suspend fun fetchFromServer(country: String): MetalPriceSnapshot =
         withContext(Dispatchers.IO) {
+            val parsedBase = baseUrl.trimEnd('/').toHttpUrlOrNull()
+                ?: throw ZahabError.Parse("Invalid market server URL")
+            val isLoopback = parsedBase.host in setOf("localhost", "127.0.0.1", "::1")
+            if (parsedBase.scheme != "https" && !isLoopback) {
+                throw ZahabError.Network("Insecure market server URL scheme rejected", null)
+            }
+            val targetUrl = parsedBase.newBuilder()
+                .addPathSegment("api")
+                .addPathSegment("prices")
+                .addPathSegment(country)
+                .build()
+
             val request = Request.Builder()
-                .url("${baseUrl.trimEnd('/')}/api/prices/$country")
+                .url(targetUrl)
+                .header("User-Agent", "PiggyLedger-Android/1.0")
                 .get()
                 .build()
 
-            http.newCall(request).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw ZahabError.Http(resp.code, raw.take(200))
-                parseServerJson(raw)
+            try {
+                http.newCall(request).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) throw ZahabError.Http(resp.code, raw.take(200))
+                    parseServerJson(raw)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ZahabError) {
+                throw e
+            } catch (e: IOException) {
+                throw ZahabError.Network("Network failure calling market server: ${e.message}", e)
             }
         }
 
@@ -153,10 +185,18 @@ class ZahabClient(
         val silverObj = root.optJSONObject("silver") ?: JSONObject()
 
         val gold = buildMap {
-            goldObj.keys().forEach { k -> put(k.toIntOrNull() ?: return@forEach, goldObj.optDouble(k)) }
+            goldObj.keys().forEach { k ->
+                val karat = k.toIntOrNull() ?: return@forEach
+                val v = goldObj.optDouble(k, Double.NaN)
+                if (v.isFinite() && v > 0.0) put(karat, v)
+            }
         }
         val silver = buildMap {
-            silverObj.keys().forEach { k -> put(k.toIntOrNull() ?: return@forEach, silverObj.optDouble(k)) }
+            silverObj.keys().forEach { k ->
+                val purity = k.toIntOrNull() ?: return@forEach
+                val v = silverObj.optDouble(k, Double.NaN)
+                if (v.isFinite() && v > 0.0) put(purity, v)
+            }
         }
 
         return MetalPriceSnapshot(
@@ -246,5 +286,8 @@ class ZahabClient(
 private fun JSONObject.optStringOrNull(key: String): String? =
     if (isNull(key) || !has(key)) null else optString(key).ifEmpty { null }
 
-private fun JSONObject.optDoubleOrNull(key: String): Double? =
-    if (isNull(key) || !has(key)) null else optDouble(key)
+private fun JSONObject.optDoubleOrNull(key: String): Double? {
+    if (isNull(key) || !has(key)) return null
+    val value = optDouble(key, Double.NaN)
+    return value.takeIf { it.isFinite() && it > 0.0 }
+}

@@ -2,6 +2,9 @@ package com.oryno.piggy_ledger.data
 
 import android.content.Context
 import com.oryno.piggy_ledger.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +20,7 @@ import java.util.Locale
 object StreakManager {
     private const val PREFS_NAME = "piggy_streak_prefs"
     private const val KEY_ACTION_DATES = "action_dates"
+    private val streakScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _streakUpdates = MutableStateFlow(0)
     val streakUpdates: StateFlow<Int> = _streakUpdates.asStateFlow()
@@ -221,18 +225,30 @@ object StreakManager {
     }
 
     fun syncStreakToDb(context: Context) {
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        if (UserPreferences.isLogoutInProgress()) return
+        val startEpoch = UserPreferences.authSessionEpoch.get()
+        val appContext = context.applicationContext
+        streakScope.launch {
             try {
+                if (UserPreferences.isLogoutInProgress() || UserPreferences.authSessionEpoch.get() != startEpoch) {
+                    return@launch
+                }
                 val user = com.clerk.api.Clerk.userFlow.value
                 val userId = user?.id ?: "local_user"
-                val dates = getActionDates(context)
-                val dao = PiggyLedgerDatabase.getInstance(context.applicationContext).piggyLedgerDao()
+                val dates = getActionDates(appContext)
+                val dao = PiggyLedgerDatabase.getInstance(appContext).piggyLedgerDao()
+
+                if (UserPreferences.isLogoutInProgress() || UserPreferences.authSessionEpoch.get() != startEpoch) {
+                    return@launch
+                }
+
+                val existingRows = dao.getAllStreakDatesSync()
+                val existingForUser = existingRows.filter { it.userId == userId }
 
                 // GUARD: prefs empty + Room has active rows = pull hasn't populated prefs yet.
                 // Wiping here would tombstone everything and push to the server. Bail out.
                 if (dates.isEmpty()) {
-                    val activeInRoom = dao.getAllStreakDatesSync()
-                        .filter { !it.is_deleted && it.userId == userId }
+                    val activeInRoom = existingForUser.filter { !it.is_deleted }
                     if (activeInRoom.isNotEmpty()) {
                         android.util.Log.w(
                             "StreakManager",
@@ -242,28 +258,41 @@ object StreakManager {
                     }
                 }
 
-                val entities = dates.map { dateStr ->
-                    StreakDateEntity(
-                        id = "${userId}_$dateStr",
-                        userId = userId,
-                        dateStr = dateStr,
-                        updatedAt = System.currentTimeMillis(),
-                        isSynced = false
-                    )
+                val now = System.currentTimeMillis()
+                val existingById = existingForUser.associateBy { it.id }
+                val toUpsert = dates.mapNotNull { dateStr ->
+                    val id = "${userId}_$dateStr"
+                    val existing = existingById[id]
+                    if (existing == null || existing.is_deleted) {
+                        StreakDateEntity(
+                            id = id,
+                            userId = userId,
+                            dateStr = dateStr,
+                            createdAt = existing?.createdAt ?: now,
+                            updatedAt = now,
+                            isSynced = false,
+                            is_deleted = false
+                        )
+                    } else {
+                        null
+                    }
                 }
-                dao.insertStreakDates(entities)
+                if (toUpsert.isNotEmpty()) {
+                    dao.insertStreakDates(toUpsert)
+                }
 
                 // Tombstone Room rows whose dateStr left the prefs set.
                 try {
-                    val now = System.currentTimeMillis()
-                    for (row in dao.getAllStreakDatesSync()) {
-                        if (row.userId == userId && !row.is_deleted && !dates.contains(row.dateStr)) {
+                    for (row in existingForUser) {
+                        if (!row.is_deleted && !dates.contains(row.dateStr)) {
                             dao.deleteStreakDateById(row.id, now)
                         }
                     }
                 } catch (_e: Exception) {}
 
-                com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(context.applicationContext)
+                if (!UserPreferences.isLogoutInProgress() && UserPreferences.authSessionEpoch.get() == startEpoch) {
+                    com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(appContext)
+                }
             } catch (e: Exception) {
                 android.util.Log.e("StreakManager", "Failed to sync streak dates to Room", e)
             }

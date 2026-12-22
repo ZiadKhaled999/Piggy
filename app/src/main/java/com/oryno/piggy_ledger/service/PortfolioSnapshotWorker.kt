@@ -10,6 +10,7 @@ import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.data.PortfolioHistoryEntity
 import com.oryno.piggy_ledger.data.repository.MarketRatesRepository
 import com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase
+import kotlinx.coroutines.flow.firstOrNull
 import java.util.concurrent.TimeUnit
 
 class PortfolioSnapshotWorker(
@@ -21,9 +22,22 @@ class PortfolioSnapshotWorker(
         return try {
             val dao = PiggyLedgerDatabase.getInstance(applicationContext).piggyLedgerDao()
             val marketRatesRepository = MarketRatesRepository(dao)
+            val countryCode = try {
+                com.oryno.piggy_ledger.data.UserPreferences(applicationContext)
+                    .marketCountryCode
+                    .firstOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: "EG"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                "EG"
+            }
 
             val assets = dao.getAllAssetsSync()
-            val rates = marketRatesRepository.getOrFetchMarketRates()
+            val rates = marketRatesRepository.getOrFetchMarketRates(countryCode = countryCode)
+            if (!rates.isAvailable && assets.any { !it.is_deleted && it.type != com.oryno.piggy_ledger.data.AssetType.CERTIFICATE }) {
+                return Result.retry()
+            }
 
             val calculatePortfolioValue = CalculatePortfolioValueUseCase()
             val valuation = calculatePortfolioValue(assets, rates)
@@ -35,6 +49,8 @@ class PortfolioSnapshotWorker(
 
             dao.insertPortfolioSnapshot(snapshot)
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.retry()
         }

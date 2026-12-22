@@ -18,6 +18,8 @@ class HeatmapWidgetWorker(
         return try {
             HeatmapWidgetProvider.updateAllWidgetsNow(applicationContext)
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Heatmap widget periodic refresh failed", e)
             Result.retry()

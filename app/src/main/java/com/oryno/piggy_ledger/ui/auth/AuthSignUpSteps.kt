@@ -178,7 +178,10 @@ internal fun SignUpNameStep(
                 }
             ),
             inputTestTag = "auth_signup_name_input",
-            isError = state.errorMessage != null
+            isError = state.errorMessage != null,
+            modifier = Modifier
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
         )
     }
 }
@@ -263,7 +266,10 @@ internal fun SignUpEmailStep(
                 }
             ),
             inputTestTag = "auth_signup_email_input",
-            isError = state.errorMessage != null
+            isError = state.errorMessage != null,
+            modifier = Modifier
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
         )
     }
 }
@@ -321,10 +327,21 @@ internal fun SignUpPasswordStep(
                         val sid = su.createdSessionId
                         if (!sid.isNullOrBlank()) {
                             Clerk.auth.setActive(sid)
+                                .onSuccess {
+                                    state.isLoading = false
+                                    PiggyAnalytics.trackAuthAction("signup", "password", "instant_complete")
+                                    onNavigateToAvatarDirectly()
+                                }
+                                .onFailure { setActiveErr ->
+                                    state.isLoading = false
+                                    PiggyAnalytics.trackAuthError("signup", "password", "set_active_failed")
+                                    state.errorMessage = getClerkAuthErrorMessage(context, setActiveErr)
+                                }
+                        } else {
+                            state.isLoading = false
+                            PiggyAnalytics.trackAuthError("signup", "password", "missing_session_id")
+                            state.errorMessage = context.getString(R.string.auth_error_signin_incomplete)
                         }
-                        state.isLoading = false
-                        PiggyAnalytics.trackAuthAction("signup", "password", "instant_complete")
-                        onNavigateToAvatarDirectly()
                     } else {
                         su.sendEmailCode()
                             .onSuccess {
@@ -610,7 +627,8 @@ internal fun SignUpAvatarStep(
                         PiggyAnalytics.trackAuthAction("signup", "avatar", "choose_camera")
                         showPhotoSourceSheet = false
                         try {
-                            val tempFile = File(context.cacheDir, "camera_signup_${System.currentTimeMillis()}.jpg")
+                            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+                            val tempFile = File(sharedDir, "camera_signup_${System.currentTimeMillis()}.jpg")
                             val uri = FileProvider.getUriForFile(
                                 context,
                                 "${context.packageName}.fileprovider",
@@ -971,6 +989,7 @@ internal fun SignUpBirthDateStep(
                         color = PinkPrimary,
                         modifier = Modifier
                             .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .piggyReplayMask()
                             .testTag("auth_birthdate_preview")
                     )
                 }
@@ -979,13 +998,20 @@ internal fun SignUpBirthDateStep(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        AuthInlineBirthDateWheel(
-            birthDateIso = state.suBirthDate,
-            onBirthDateChanged = { iso, display ->
-                state.suBirthDate = iso
-                formattedBirthDisplay = display
-            },
-            onWheelInteracted = { wheelIconTrigger++ }
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
+        ) {
+            AuthInlineBirthDateWheel(
+                birthDateIso = state.suBirthDate,
+                onBirthDateChanged = { iso, display ->
+                    state.suBirthDate = iso
+                    formattedBirthDisplay = display
+                },
+                onWheelInteracted = { wheelIconTrigger++ }
+            )
+        }
     }
 }

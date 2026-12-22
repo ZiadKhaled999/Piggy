@@ -1269,4 +1269,5 @@
     <string name="biometric_unavailable_error">البصمة مش متاحة دلوقتي. جرب تاني أو راجع إعدادات القفل.</string>
     <string name="biometric_open_security_settings">إعداد قفل الشاشة</string>
     <string name="biometric_disable_lock_recovery">إيقاف قفل التطبيق</string>
+    <string name="invalid_amount_error">اكتب مبلغ صح.</string>
 </resources>

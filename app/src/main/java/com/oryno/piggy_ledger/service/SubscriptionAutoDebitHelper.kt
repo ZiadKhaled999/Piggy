@@ -16,13 +16,33 @@ object SubscriptionAutoDebitHelper {
     private val debitMutex = Mutex()
     private const val MAX_CATCHUP_CYCLES = 24
 
-    fun calculateNextCycleTimestamp(baseTime: Long, billingCycle: String, steps: Int = 1): Long {
+    fun calculateNextCycleTimestamp(
+        baseTime: Long,
+        billingCycle: String,
+        steps: Int = 1,
+        anchorDayOfMonth: Int? = null
+    ): Long {
+        if (steps <= 0) return baseTime
+        val baseCal = Calendar.getInstance().apply { timeInMillis = baseTime }
+        val anchorDay = (anchorDayOfMonth ?: baseCal.get(Calendar.DAY_OF_MONTH)).coerceIn(1, 31)
         val cal = Calendar.getInstance().apply { timeInMillis = baseTime }
         when (billingCycle.uppercase()) {
-            "YEARLY" -> cal.add(Calendar.YEAR, steps)
-            "QUARTERLY" -> cal.add(Calendar.MONTH, 3 * steps)
+            "YEARLY" -> {
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                cal.add(Calendar.YEAR, steps)
+                cal.set(Calendar.DAY_OF_MONTH, anchorDay.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+            }
+            "QUARTERLY" -> {
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                cal.add(Calendar.MONTH, 3 * steps)
+                cal.set(Calendar.DAY_OF_MONTH, anchorDay.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+            }
             "WEEKLY" -> cal.add(Calendar.DAY_OF_YEAR, 7 * steps)
-            else -> cal.add(Calendar.MONTH, steps)
+            else -> {
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                cal.add(Calendar.MONTH, steps)
+                cal.set(Calendar.DAY_OF_MONTH, anchorDay.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+            }
         }
         return cal.timeInMillis
     }
@@ -63,9 +83,12 @@ object SubscriptionAutoDebitHelper {
             val anchor = sub.nextRenewalDate
             if (anchor > monthEnd) return@forEach
 
+            val anchorDay = Calendar.getInstance().apply {
+                timeInMillis = sub.createdAt.takeIf { it > 0L } ?: anchor
+            }.get(Calendar.DAY_OF_MONTH)
             var step = 0
             while (step <= maxProjectionSteps) {
-                val occMs = calculateNextCycleTimestamp(anchor, sub.billingCycle, steps = step)
+                val occMs = calculateNextCycleTimestamp(anchor, sub.billingCycle, steps = step, anchorDayOfMonth = anchorDay)
                 if (occMs > monthEnd) break
                 if (occMs >= monthStart) {
                     val occCal = Calendar.getInstance().apply { timeInMillis = occMs }
@@ -83,27 +106,35 @@ object SubscriptionAutoDebitHelper {
         return result
     }
 
-    suspend fun processDueAutoDebits(context: Context, dao: PiggyLedgerDao): Int = debitMutex.withLock {
-        var processedCount = 0
-        try {
-            val now = System.currentTimeMillis()
-            val subs = dao.getAllSubscriptionsSync()
-            subs.filter {
-                !it.is_deleted &&
-                    it.autoDebit &&
-                    it.isActive &&
-                    it.status.equals("ACTIVE", ignoreCase = true) &&
-                    it.accountId.isNotBlank() &&
-                    it.nextRenewalDate <= now
-            }.forEach { sub ->
-                val account = dao.getAccountByIdSync(sub.accountId) ?: return@forEach
-                val amountInAccountCurr = CurrencyConverter.convert(sub.amount, sub.currency, account.currency)
-                var cycleDue = sub.nextRenewalDate
-                var cycles = 0
-                var subCharged = false
+    suspend fun processDueAutoDebits(context: Context, dao: PiggyLedgerDao): Int =
+        SyncManager.withSyncLock {
+            debitMutex.withLock {
+                if (com.oryno.piggy_ledger.data.UserPreferences.isLogoutInProgress()) return@withLock 0
+                var processedCount = 0
+                try {
+                    val now = System.currentTimeMillis()
+                    val subs = dao.getAllSubscriptionsSync()
+                    subs.filter {
+                        !it.is_deleted &&
+                            it.autoDebit &&
+                            it.isActive &&
+                            it.status.equals("ACTIVE", ignoreCase = true) &&
+                            it.accountId.isNotBlank() &&
+                            it.nextRenewalDate <= now
+                    }.forEach { sub ->
+                        if (com.oryno.piggy_ledger.data.UserPreferences.isLogoutInProgress()) return@withLock processedCount
+                        val account = dao.getAccountByIdSync(sub.accountId) ?: return@forEach
+                        val amountInAccountCurr = CurrencyConverter.convert(sub.amount, sub.currency, account.currency)
+                            ?: return@forEach
+                        var cycleDue = sub.nextRenewalDate
+                        var cycles = 0
+                        var subCharged = false
 
+                val anchorDay = Calendar.getInstance().apply {
+                    timeInMillis = sub.createdAt.takeIf { it > 0L } ?: sub.nextRenewalDate
+                }.get(Calendar.DAY_OF_MONTH)
                 while (cycleDue <= now && cycles < MAX_CATCHUP_CYCLES) {
-                    val nextCycle = calculateNextCycleTimestamp(cycleDue, sub.billingCycle)
+                    val nextCycle = calculateNextCycleTimestamp(cycleDue, sub.billingCycle, anchorDayOfMonth = anchorDay)
                     val charged = dao.executeSubscriptionPayment(
                         subscriptionId = sub.id,
                         targetAccountId = account.id,
@@ -129,15 +160,18 @@ object SubscriptionAutoDebitHelper {
                 }
             }
 
-            if (processedCount > 0) {
-                SummaryWidgetProvider.triggerUpdate(context)
-                HeatmapWidgetProvider.triggerUpdate(context)
-                FinancialRingsWidgetProvider.triggerUpdate(context)
-                SyncWorker.scheduleOneTime(context)
+                if (processedCount > 0) {
+                    SummaryWidgetProvider.triggerUpdate(context)
+                    HeatmapWidgetProvider.triggerUpdate(context)
+                    FinancialRingsWidgetProvider.triggerUpdate(context)
+                    SyncWorker.scheduleOneTime(context)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error running subscription auto-debits", e)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error running subscription auto-debits", e)
+            processedCount
         }
-        processedCount
     }
 }

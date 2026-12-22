@@ -100,6 +100,8 @@ class SubscriptionReminderWorker(
             }
 
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error running SubscriptionReminderWorker", e)
             Result.success()

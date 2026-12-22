@@ -40,8 +40,8 @@ class Batch6CurrencyBudgetCardTest {
             AccountTransaction(id = "t3", account_id = "acc-usd", amount = 5.0, merchant = "Refund", timestamp = now)
         )
 
-        val expectedSpend = 100.0 + CurrencyConverter.convert(10.0, "USD", "EGP")
-        val expectedIncome = CurrencyConverter.convert(5.0, "USD", "EGP")
+        val expectedSpend = 100.0 + CurrencyConverter.convert(10.0, "USD", "EGP")!!
+        val expectedIncome = CurrencyConverter.convert(5.0, "USD", "EGP")!!
 
         val snapshot = FinancialRingsWidgetData.buildFinancialRingsMetrics(
             accounts = listOf(egpAcc, usdAcc),

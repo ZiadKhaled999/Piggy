@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.oryno.piggy_ledger.BuildConfig
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.data.SubscriptionEntity
 import com.oryno.piggy_ledger.ui.NotificationHelper
@@ -20,21 +21,57 @@ import java.util.concurrent.TimeUnit
 
 object SubscriptionNotificationScheduler {
     private const val TAG = "SubNotifScheduler"
+    private const val PREFS_NAME = "piggy_deadline_reminder_prefs"
+    private const val KEY_NEXT_BASE = "sub_req_next_base"
+    private const val KEY_SUB_BASE_PREFIX = "sub_req_base_"
+    private const val SLOT_STRIDE = 10_000
+    private const val INITIAL_SLOT_BASE = 100_000
     private val KNOWN_LEAD_DAYS = listOf(0, 1, 2, 3, 7, 14, 30)
     private val REPEAT_ALARM_HOURS = listOf(9, 14, 20)
 
-    private fun renewalLeadRequestCode(subscriptionId: String, leadDays: Int): Int {
-        return (subscriptionId.hashCode() * 31) + leadDays
+    @Synchronized
+    internal fun getOrAllocateSlotBase(context: Context, subscriptionId: String): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val key = "$KEY_SUB_BASE_PREFIX$subscriptionId"
+        val existing = prefs.getInt(key, -1)
+        if (existing >= INITIAL_SLOT_BASE) return existing
+
+        val nextBase = prefs.getInt(KEY_NEXT_BASE, INITIAL_SLOT_BASE)
+            .coerceAtLeast(INITIAL_SLOT_BASE)
+        prefs.edit()
+            .putInt(key, nextBase)
+            .putInt(KEY_NEXT_BASE, if (nextBase > Int.MAX_VALUE - SLOT_STRIDE * 2) INITIAL_SLOT_BASE else nextBase + SLOT_STRIDE)
+            .apply()
+        return nextBase
     }
 
-    private fun trialLeadRequestCode(subscriptionId: String, leadDays: Int): Int {
-        return (subscriptionId.hashCode() * 31) + 1000 + leadDays
+    internal fun getExistingSlotBase(context: Context, subscriptionId: String): Int? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getInt("$KEY_SUB_BASE_PREFIX$subscriptionId", -1)
+        return existing.takeIf { it >= INITIAL_SLOT_BASE }
     }
 
-    private fun repeatSlotRequestCode(subscriptionId: String, hour: Int, isTrial: Boolean): Int {
-        val base = if (isTrial) 4000 else 3000
-        return (subscriptionId.hashCode() * 31) + base + hour
+    internal fun renewalLeadRequestCode(context: Context, subscriptionId: String, leadDays: Int): Int {
+        return getOrAllocateSlotBase(context, subscriptionId) + leadDays.coerceIn(0, 999)
     }
+
+    internal fun trialLeadRequestCode(context: Context, subscriptionId: String, leadDays: Int): Int {
+        return getOrAllocateSlotBase(context, subscriptionId) + 1000 + leadDays.coerceIn(0, 999)
+    }
+
+    internal fun repeatSlotRequestCode(context: Context, subscriptionId: String, hour: Int, isTrial: Boolean): Int {
+        val offset = if (isTrial) 4000 else 3000
+        return getOrAllocateSlotBase(context, subscriptionId) + offset + hour.coerceIn(0, 23)
+    }
+
+    private fun legacyRenewalLeadRequestCode(subscriptionId: String, leadDays: Int): Int =
+        (subscriptionId.hashCode() * 31) + leadDays
+
+    private fun legacyTrialLeadRequestCode(subscriptionId: String, leadDays: Int): Int =
+        (subscriptionId.hashCode() * 31) + 1000 + leadDays
+
+    private fun legacyRepeatSlotRequestCode(subscriptionId: String, hour: Int, isTrial: Boolean): Int =
+        (subscriptionId.hashCode() * 31) + (if (isTrial) 4000 else 3000) + hour
 
     fun schedule(context: Context, subscription: SubscriptionEntity) {
         if (subscription.is_deleted ||
@@ -74,7 +111,7 @@ object SubscriptionNotificationScheduler {
                         context = context,
                         alarmManager = alarmManager,
                         subscription = subscription,
-                        requestCode = renewalLeadRequestCode(subscription.id, leadDays),
+                        requestCode = renewalLeadRequestCode(context, subscription.id, leadDays),
                         triggerTimeMs = targetCal.timeInMillis,
                         isTrial = false
                     )
@@ -128,7 +165,7 @@ object SubscriptionNotificationScheduler {
                             context = context,
                             alarmManager = alarmManager,
                             subscription = subscription,
-                            requestCode = trialLeadRequestCode(subscription.id, leadDays),
+                            requestCode = trialLeadRequestCode(context, subscription.id, leadDays),
                             triggerTimeMs = targetCal.timeInMillis,
                             isTrial = true
                         )
@@ -147,7 +184,11 @@ object SubscriptionNotificationScheduler {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to schedule subscription reminder for ${subscription.name}", e)
+            if (BuildConfig.DEBUG) {
+                Log.e(TAG, "Failed to schedule subscription reminder for ${subscription.name}", e)
+            } else {
+                Log.e(TAG, "Failed to schedule subscription reminder", e)
+            }
         }
     }
 
@@ -178,7 +219,7 @@ object SubscriptionNotificationScheduler {
             context = context,
             alarmManager = alarmManager,
             subscription = subscription,
-            requestCode = repeatSlotRequestCode(subscription.id, nextSlot.first, isTrial),
+            requestCode = repeatSlotRequestCode(context, subscription.id, nextSlot.first, isTrial),
             triggerTimeMs = nextSlot.second,
             isTrial = isTrial
         )
@@ -209,25 +250,31 @@ object SubscriptionNotificationScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerTimeMs,
-                pendingIntent
-            )
-        } else {
-            alarmManager.set(
-                AlarmManager.RTC_WAKEUP,
-                triggerTimeMs,
-                pendingIntent
-            )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerTimeMs,
+                    pendingIntent
+                )
+            } else {
+                alarmManager.set(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerTimeMs,
+                    pendingIntent
+                )
+            }
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    TAG,
+                    "Scheduled sub reminder (${if (isTrial) "trial" else "renewal"}) for ${subscription.name} at ${
+                        Calendar.getInstance().apply { timeInMillis = triggerTimeMs }.time
+                    }"
+                )
+            }
+        } catch (se: SecurityException) {
+            Log.w(TAG, "Permission missing when scheduling subscription reminder", se)
         }
-        Log.d(
-            TAG,
-            "Scheduled sub reminder (${if (isTrial) "trial" else "renewal"}) for ${subscription.name} at ${
-                Calendar.getInstance().apply { timeInMillis = triggerTimeMs }.time
-            }"
-        )
     }
 
     private fun cancelAlarmsOnly(context: Context, subscriptionId: String) {
@@ -235,22 +282,41 @@ object SubscriptionNotificationScheduler {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val codes = mutableSetOf<Int>()
             codes.add(subscriptionId.hashCode()) // Legacy request code
-            KNOWN_LEAD_DAYS.forEach { lead ->
-                codes.add(renewalLeadRequestCode(subscriptionId, lead))
-                codes.add(trialLeadRequestCode(subscriptionId, lead))
+
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val savedRenewalLeads = prefs.getString("sub_renewal_leads_$subscriptionId", null)
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                .orEmpty()
+            val savedTrialLeads = prefs.getString("sub_trial_leads_$subscriptionId", null)
+                ?.split(",")
+                ?.mapNotNull { it.trim().toIntOrNull() }
+                .orEmpty()
+
+            val existingBase = getExistingSlotBase(context, subscriptionId)
+            if (existingBase != null) {
+                KNOWN_LEAD_DAYS.forEach { lead ->
+                    codes.add(existingBase + lead.coerceIn(0, 999))
+                    codes.add(existingBase + 1000 + lead.coerceIn(0, 999))
+                }
+                savedRenewalLeads.forEach { lead -> codes.add(existingBase + lead.coerceIn(0, 999)) }
+                savedTrialLeads.forEach { lead -> codes.add(existingBase + 1000 + lead.coerceIn(0, 999)) }
+                REPEAT_ALARM_HOURS.forEach { hour ->
+                    codes.add(existingBase + 3000 + hour.coerceIn(0, 23))
+                    codes.add(existingBase + 4000 + hour.coerceIn(0, 23))
+                }
             }
-            val prefs = context.getSharedPreferences("piggy_deadline_reminder_prefs", Context.MODE_PRIVATE)
-            prefs.getString("sub_renewal_leads_$subscriptionId", null)
-                ?.split(",")
-                ?.mapNotNull { it.trim().toIntOrNull() }
-                ?.forEach { lead -> codes.add(renewalLeadRequestCode(subscriptionId, lead)) }
-            prefs.getString("sub_trial_leads_$subscriptionId", null)
-                ?.split(",")
-                ?.mapNotNull { it.trim().toIntOrNull() }
-                ?.forEach { lead -> codes.add(trialLeadRequestCode(subscriptionId, lead)) }
+
+            // Legacy hash-based codes (pre-slot-allocator upgrade cleanup)
+            KNOWN_LEAD_DAYS.forEach { lead ->
+                codes.add(legacyRenewalLeadRequestCode(subscriptionId, lead))
+                codes.add(legacyTrialLeadRequestCode(subscriptionId, lead))
+            }
+            savedRenewalLeads.forEach { lead -> codes.add(legacyRenewalLeadRequestCode(subscriptionId, lead)) }
+            savedTrialLeads.forEach { lead -> codes.add(legacyTrialLeadRequestCode(subscriptionId, lead)) }
             REPEAT_ALARM_HOURS.forEach { hour ->
-                codes.add(repeatSlotRequestCode(subscriptionId, hour, isTrial = false))
-                codes.add(repeatSlotRequestCode(subscriptionId, hour, isTrial = true))
+                codes.add(legacyRepeatSlotRequestCode(subscriptionId, hour, isTrial = false))
+                codes.add(legacyRepeatSlotRequestCode(subscriptionId, hour, isTrial = true))
             }
 
             codes.forEach { reqCode ->
@@ -267,7 +333,7 @@ object SubscriptionNotificationScheduler {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to cancel alarms for $subscriptionId", e)
+            Log.e(TAG, "Failed to cancel subscription alarms", e)
         }
     }
 
@@ -276,7 +342,9 @@ object SubscriptionNotificationScheduler {
         try {
             NotificationHelper(context).cancelSubscriptionNotification(subscriptionId)
         } catch (_: Exception) { }
-        Log.d(TAG, "Cancelled subscription reminder for $subscriptionId")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Cancelled subscription reminder for $subscriptionId")
+        }
     }
 
     suspend fun checkAndNotifyIfDueNow(context: Context, subscription: SubscriptionEntity) {

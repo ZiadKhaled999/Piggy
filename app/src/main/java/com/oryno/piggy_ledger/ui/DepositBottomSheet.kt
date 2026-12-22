@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.Goal
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import kotlinx.coroutines.delay
@@ -177,7 +179,8 @@ fun DepositBottomSheet(
                             color = Color.White,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -188,7 +191,8 @@ fun DepositBottomSheet(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Medium,
                             color = Color.White.copy(alpha = 0.9f),
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.piggyReplayMask()
                         )
 
                         if (note.isNotBlank()) {
@@ -198,7 +202,8 @@ fun DepositBottomSheet(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = Color.White.copy(alpha = 0.8f),
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
 
@@ -242,7 +247,8 @@ fun DepositBottomSheet(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF64748B),
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.piggyReplayMask()
                     )
 
                     Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 10.dp else 18.dp))
@@ -259,7 +265,8 @@ fun DepositBottomSheet(
                         textAlign = TextAlign.Center,
                         letterSpacing = (-0.5).sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -316,7 +323,9 @@ fun DepositBottomSheet(
                                 singleLine = true,
                                 modifier = Modifier
                                     .focusRequester(noteFocusRequester)
-                                    .onFocusChanged { isNoteFocused = it.isFocused },
+                                    .onFocusChanged { isNoteFocused = it.isFocused }
+                                    .piggyReplayMask()
+                                    .piggyAutocaptureIgnore(),
                                 textStyle = TextStyle(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,

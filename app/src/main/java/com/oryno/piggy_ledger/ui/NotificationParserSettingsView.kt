@@ -36,6 +36,7 @@ import com.oryno.piggy_ledger.data.NotificationParserPrefs
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -440,7 +441,8 @@ fun NotificationParserSettingsView(
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = NavyDark,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.piggyReplayMask(linkedAccounts.isNotEmpty())
                                             )
                                         }
                                         Icon(

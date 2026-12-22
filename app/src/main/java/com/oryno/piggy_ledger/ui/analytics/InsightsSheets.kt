@@ -53,6 +53,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.ui.BrandLogo
 import com.oryno.piggy_ledger.ui.TransactionCategory
@@ -225,7 +227,8 @@ fun CategoryBreakdownRow(
                         color = if (over) InsightsPalette.TrendRed else InsightsPalette.TrendGreen,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
             }
@@ -243,7 +246,8 @@ fun CategoryBreakdownRow(
                 }
             },
             fontSize = 15.sp,
-            maxLines = 1
+            maxLines = 1,
+            modifier = Modifier.piggyReplayMask()
         )
     }
 }
@@ -364,7 +368,8 @@ fun AccountSelectorSheet(
                                 fontSize = 15.sp,
                                 color = InsightsPalette.PrimaryText,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask()
                             )
                             Text(
                                 text = "${acc.type.name} • ${acc.currency}",
@@ -479,7 +484,10 @@ fun EditMonthlyBudgetSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore()
             )
             Button(
                 onClick = {
@@ -596,7 +604,10 @@ fun CategoryLimitEditorSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore()
             )
 
             Button(

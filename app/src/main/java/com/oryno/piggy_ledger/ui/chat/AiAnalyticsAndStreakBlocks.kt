@@ -63,6 +63,7 @@ import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ai.UiBlock
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.ui.analytics.CategoryBreakdownItem
 import com.oryno.piggy_ledger.ui.analytics.IncomeNetDualBarChart
 import com.oryno.piggy_ledger.ui.analytics.IncomeNetPoint
@@ -166,7 +167,8 @@ fun InsightsChartCard(block: UiBlock.InsightsChartBlock) {
                                 },
                                 color = InsightsPalette.PrimaryText,
                                 fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                         if (block.avgPerSlot > 0.0) {
@@ -179,7 +181,9 @@ fun InsightsChartCard(block: UiBlock.InsightsChartBlock) {
                                     color = InsightsPalette.SecondaryText,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    modifier = Modifier
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .piggyReplayMask()
                                 )
                             }
                         }
@@ -239,7 +243,8 @@ fun InsightsChartCard(block: UiBlock.InsightsChartBlock) {
                                 text = formatChartAmount(block.totalIncome, block.currencySymbol),
                                 color = InsightsPalette.TrendGreen,
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                         Column {
@@ -252,7 +257,8 @@ fun InsightsChartCard(block: UiBlock.InsightsChartBlock) {
                                 text = formatChartAmount(block.netAmount, block.currencySymbol),
                                 color = if (block.netAmount >= 0) InsightsPalette.TrendGreen else InsightsPalette.TrendRed,
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                     }
@@ -316,7 +322,8 @@ fun InsightsChartCard(block: UiBlock.InsightsChartBlock) {
                                     text = "${formatChartAmount(cat.amount, block.currencySymbol)} (${cat.percentage.roundToInt()}%)",
                                     color = InsightsPalette.SecondaryText,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
                         }
@@ -463,12 +470,14 @@ fun ScenarioForecastCard(block: UiBlock.ScenarioForecastBlock) {
                     label = stringResource(R.string.ai_scenario_liquid_cash),
                     value = block.liquidCashFormatted,
                     valueColor = Color(0xFF0F172A),
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
                     label = stringResource(R.string.ai_scenario_monthly_burn),
                     value = block.monthlyBurnFormatted,
                     valueColor = Color(0xFF0F172A),
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -481,12 +490,14 @@ fun ScenarioForecastCard(block: UiBlock.ScenarioForecastBlock) {
                     label = stringResource(R.string.ai_scenario_monthly_subs),
                     value = block.monthlySubsFormatted,
                     valueColor = Color(0xFF0F172A),
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
                     label = stringResource(R.string.ai_scenario_loans_exposure),
                     value = block.loansExposureFormatted,
                     valueColor = Color(0xFF0F172A),
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -497,7 +508,8 @@ fun ScenarioForecastCard(block: UiBlock.ScenarioForecastBlock) {
                     text = block.narrativeSummary,
                     color = Color(0xFF334155),
                     fontSize = 12.5.sp,
-                    lineHeight = 18.sp
+                    lineHeight = 18.sp,
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
 

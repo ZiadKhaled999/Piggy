@@ -6,6 +6,7 @@ import com.oryno.piggy_ledger.data.JournalType
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.data.PostingEntity
 import com.oryno.piggy_ledger.ui.CurrencyConverter
+import com.oryno.piggy_ledger.ui.isValidAmount
 import java.util.UUID
 
 class InsufficientFundsException(message: String) : Exception(message)
@@ -25,7 +26,7 @@ class CreateTransferUseCase(private val dao: PiggyLedgerDao) {
         description: String = "",
         date: Long = System.currentTimeMillis()
     ): Result<JournalEntryEntity> {
-        if (amount <= 0) {
+        if (!amount.isValidAmount()) {
             return Result.failure(IllegalArgumentException("Transfer amount must be greater than zero."))
         }
         if (fromAccountId == toAccountId) {

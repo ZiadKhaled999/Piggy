@@ -284,9 +284,6 @@ class PiggyLedgerViewModel(
                 )
             )
 
-            // Upload identifier keywords to central repository post endpoint
-            uploadIdentifierKeywordsToPost(providerName, existingKeywords)
-
             onComplete()
         }
     }
@@ -335,28 +332,6 @@ class PiggyLedgerViewModel(
         }
     }
 
-    private fun uploadIdentifierKeywordsToPost(providerName: String, keywords: List<String>) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            try {
-                val url = java.net.URL("https://api.piggyledger.com/v1/community-identifiers")
-                val conn = url.openConnection() as java.net.HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.doOutput = true
-                conn.connectTimeout = 3000
-                conn.readTimeout = 3000
-                val payload = """{"provider":"$providerName","keywords":${json.encodeToString(keywords)}}"""
-                conn.outputStream.use { os ->
-                    os.write(payload.toByteArray(Charsets.UTF_8))
-                }
-                conn.responseCode
-                conn.disconnect()
-            } catch (e: Exception) {
-                // Silently handle offline/mock server exception
-            }
-        }
-    }
-
     fun exportData(
         options: com.oryno.piggy_ledger.data.BackupExportOptions = com.oryno.piggy_ledger.data.BackupExportOptions(),
         onResult: (String) -> Unit
@@ -401,7 +376,11 @@ class PiggyLedgerViewModel(
                 accounts = backup.accounts,
                 accountTransactions = backup.accountTransactions,
                 pendingTransactions = backup.pendingTransactions,
-                streakDates = backup.streakDates
+                streakDates = backup.streakDates,
+                assets = backup.assets,
+                subscriptions = backup.subscriptions,
+                journalEntries = backup.journalEntries,
+                postings = backup.postings
             )
             PiggyAnalytics.trackEvent(
                 "csv_data_exported",
@@ -439,7 +418,11 @@ class PiggyLedgerViewModel(
                 accounts = backup.accounts,
                 accountTransactions = backup.accountTransactions,
                 pendingTransactions = backup.pendingTransactions,
-                streakDates = backup.streakDates
+                streakDates = backup.streakDates,
+                assets = backup.assets,
+                subscriptions = backup.subscriptions,
+                journalEntries = backup.journalEntries,
+                postings = backup.postings
             )
             PiggyAnalytics.trackEvent(
                 "excel_data_exported",
@@ -571,8 +554,9 @@ class PiggyLedgerViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5000), 0
     )
 
-    fun setPremiumStatus(isPremium: Boolean) {
+    fun setPremiumStatus(isPremium: Boolean, expectedSessionEpoch: Long? = UserPreferences.authSessionEpoch.get()) {
         viewModelScope.launch {
+            if (UserPreferences.isWriteBlockedForSession(expectedSessionEpoch)) return@launch
             userPreferences.savePremiumStatus(isPremium)
             val planType = if (isPremium) "pro" else "free"
             PiggyAnalytics.registerSuperProperties(mapOf("is_pro" to isPremium, "plan_type" to planType))
@@ -693,7 +677,7 @@ class PiggyLedgerViewModel(
                                 ) {
                                     if (!UserPreferences.isWriteBlockedForSession(sessionEpoch)) {
                                         val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true || customerInfo.entitlements.all.values.any { it.isActive }
-                                        setPremiumStatus(isProActive)
+                                        setPremiumStatus(isProActive, expectedSessionEpoch = sessionEpoch)
                                     }
                                 }
                                 override fun onError(error: com.revenuecat.purchases.PurchasesError) {
@@ -753,9 +737,12 @@ class PiggyLedgerViewModel(
         _logoutState.value = LogoutState.Idle
     }
 
+    private val logoutInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun performSyncAndLogout(forceDeleteIfOffline: Boolean = false, onSuccess: () -> Unit = {}) {
+        if (!logoutInFlight.compareAndSet(false, true)) return
+        _logoutState.value = LogoutState.Syncing
         viewModelScope.launch {
-            _logoutState.value = LogoutState.Syncing
             try {
                 val initialUnsyncedCount = repository.getPendingUploadCount()
                 val networkAvailable = isNetworkAvailable(context)
@@ -823,9 +810,14 @@ class PiggyLedgerViewModel(
                 com.oryno.piggy_ledger.ui.NotificationHelper(context).showAuthNotification(false)
 
                 _logoutState.value = LogoutState.Success
+                onSuccess()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 android.util.Log.e("PiggyLedgerViewModel", "Perform sync and logout failed", e)
                 _logoutState.value = LogoutState.Error(e.localizedMessage ?: "Logout failed")
+            } finally {
+                logoutInFlight.set(false)
             }
         }
     }
@@ -983,8 +975,8 @@ class PiggyLedgerViewModel(
     )
 
     fun getDomainForBank(bankName: String): String {
-        val clean = bankName.trim().lowercase()
-        return when {
+        val clean = bankName.trim().lowercase(java.util.Locale.ROOT)
+        val fromKnown = when {
             clean.contains("cib") || clean.contains("commercial international bank") -> "cibeg.com"
             clean.contains("qnb") -> "qnbalahli.com"
             clean.contains("misr") || clean.contains("banque misr") -> "banquemisr.com"
@@ -1015,41 +1007,70 @@ class PiggyLedgerViewModel(
             clean.contains("telda") -> "telda.app"
             clean.contains("klivvr") -> "klivvr.com"
             clean.contains("instapay") -> "instapay.eg"
-            clean.contains(".") -> bankName.trim()
-            else -> "$clean.com"
+            else -> null
+        }
+        if (fromKnown != null) return fromKnown
+
+        val sanitized = clean
+            .replace(Regex("[^a-z0-9.-]"), "")
+            .replace(Regex("\\.{2,}"), ".")
+            .trim('.', '-')
+        return when {
+            sanitized.isBlank() -> "bank.com"
+            sanitized.contains(".") -> sanitized
+            else -> "$sanitized.com"
         }
     }
 
     private suspend fun downloadAndSaveLogo(context: Context, domain: String): String? {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val logoUrlSpec = "https://www.google.com/s2/favicons?sz=128&domain=$domain"
+                val safeDomain = domain.trim()
+                    .lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^a-z0-9.-]"), "")
+                    .replace(Regex("\\.{2,}"), ".")
+                    .trim('.', '-')
+                if (safeDomain.isBlank()) return@withContext null
+
+                val encodedDomain = java.net.URLEncoder.encode(safeDomain, "UTF-8")
+                val logoUrlSpec = "https://www.google.com/s2/favicons?sz=128&domain=$encodedDomain"
                 val url = java.net.URL(logoUrlSpec)
-                val connection = url.openConnection() as java.net.HttpURLConnection
-                connection.doInput = true
-                connection.connectTimeout = 5000
-                connection.readTimeout = 5000
-                connection.connect()
-                
-                if (connection.responseCode == java.net.HttpURLConnection.HTTP_OK) {
-                    val directory = java.io.File(context.filesDir, "bank_logos")
-                    if (!directory.exists()) {
-                        directory.mkdirs()
-                    }
-                    val filename = "logo_${domain.replace(".", "_")}.png"
-                    val file = java.io.File(directory, filename)
-                    
-                    connection.inputStream.use { input ->
-                        java.io.FileOutputStream(file).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    file.absolutePath
-                } else {
-                    null
+                val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    doInput = true
+                    connectTimeout = 5000
+                    readTimeout = 5000
                 }
+                try {
+                    connection.connect()
+                    if (connection.responseCode == java.net.HttpURLConnection.HTTP_OK) {
+                        val directory = java.io.File(context.filesDir, "bank_logos")
+                        if (!directory.exists()) {
+                            directory.mkdirs()
+                        }
+                        val filename = ("logo_${safeDomain.replace(".", "_")}.png")
+                            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                        val file = java.io.File(directory, filename)
+                        val canonicalDir = directory.canonicalPath
+                        if (!file.canonicalPath.startsWith(canonicalDir + java.io.File.separator)) {
+                            return@withContext null
+                        }
+
+                        connection.inputStream.use { input ->
+                            java.io.FileOutputStream(file).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        file.absolutePath
+                    } else {
+                        null
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("PiggyLedgerViewModel", "Failed to download bank logo", e)
                 null
             }
         }
@@ -1130,6 +1151,26 @@ class PiggyLedgerViewModel(
                     "account_type" to account.type.name,
                     "provider" to (account.provider ?: ""),
                     "currency" to account.currency
+                )
+            )
+        }
+    }
+
+    fun updateAccountEdits(
+        accountId: String,
+        analyticsType: String,
+        analyticsProvider: String?,
+        analyticsCurrency: String,
+        transform: (com.oryno.piggy_ledger.data.Account) -> com.oryno.piggy_ledger.data.Account
+    ) {
+        viewModelScope.launch {
+            repository.updateAccountEdits(accountId, transform)
+            PiggyAnalytics.trackEvent(
+                "account_updated",
+                mapOf(
+                    "account_type" to analyticsType,
+                    "provider" to (analyticsProvider ?: ""),
+                    "currency" to analyticsCurrency
                 )
             )
         }

@@ -67,7 +67,7 @@ class PaywallBillingController(
                             it.packageType == PackageType.MONTHLY ||
                                 it.identifier.contains("month", ignoreCase = true) ||
                                 it.product.id.contains("month", ignoreCase = true)
-                        } ?: packagesList.getOrNull(0)
+                        }
 
                         yearlyPackage = packagesList.find {
                             it.packageType == PackageType.ANNUAL ||
@@ -75,7 +75,7 @@ class PaywallBillingController(
                                 it.identifier.contains("annual", ignoreCase = true) ||
                                 it.product.id.contains("year", ignoreCase = true) ||
                                 it.product.id.contains("annual", ignoreCase = true)
-                        } ?: packagesList.find { it != monthlyPackage }
+                        }
 
                         _state.value = _state.value.copy(
                             plans = buildPlanOptions(offerings),
@@ -152,8 +152,8 @@ class PaywallBillingController(
         val packageToBuy = when (current.selectedPlanId) {
             PaywallBillingUiState.PLAN_ID_MONTHLY -> monthlyPackage
             PaywallBillingUiState.PLAN_ID_YEARLY -> yearlyPackage
-            else -> yearlyPackage
-        } ?: cachedPackages.firstOrNull()
+            else -> null
+        }
 
         val activity: Activity? = context.findActivity()
         if (packageToBuy != null && activity != null && Purchases.isConfigured) {

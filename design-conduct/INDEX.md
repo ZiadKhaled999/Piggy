@@ -30,7 +30,7 @@
 - [Responsive & Touch Targets](conduct/responsive.md) | [Navigation & Back](conduct/navigation.md) | [Empty, Loading & Error](conduct/empty-loading-error.md) | [Inputs & Forms](conduct/inputs-and-forms.md)
 
 ## Layer 3: Architecture & Design Decisions (`decisions/`)
-- [ADR Template](decisions/_template.md) (`[git: NOT FOUND]` logged; reconstructed from `changelog/`, `fixes/`, `first_install_crash_fixes/`)
+- [ADR Template](decisions/_template.md) (`[git: NOT FOUND]` logged; reconstructed from `changelog/`, `changelog/fixes/`, `changelog/first_install_crash_fixes/`)
 - [ADR-001: Light-Only Rose on Slate](decisions/ADR-001-light-only-rose-on-slate.md) | [ADR-002: Spending Velocity Redesign](decisions/ADR-002-spending-velocity-redesign.md) | [ADR-003: GPU Drawer & Security Cards](decisions/ADR-003-gpu-drawer-and-security-responsive-cards.md)
 - [ADR-004: Auth 3D Wheel & UseAnimations](decisions/ADR-004-auth-3d-wheel-and-multistep-useanimations.md) | [ADR-005: Delight vs Scarcity & Bubbles](decisions/ADR-005-signature-delight-vs-scarcity-and-bubbles.md) | [ADR-006: Resilient Storage & PiggySync](decisions/ADR-006-resilient-storage-sync-and-diagnostics.md)
 

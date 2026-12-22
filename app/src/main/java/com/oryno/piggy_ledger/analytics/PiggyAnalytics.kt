@@ -516,6 +516,17 @@ fun Modifier.piggyReplayMask(masked: Boolean = true): Modifier =
     }
 
 /**
+ * Explicitly unmasks non-sensitive structural Compose UI labels or containers
+ * inside PostHog Session Replay screenshots when [unmasked] is true.
+ */
+fun Modifier.piggyReplayUnmask(unmasked: Boolean = true): Modifier =
+    if (unmasked) {
+        with(PostHogMaskModifier) { postHogUnmask(true) }
+    } else {
+        this
+    }
+
+/**
  * Excludes sensitive or noisy Compose nodes (such as PIN/password/OTP inputs)
  * from PostHog element autocapture.
  */

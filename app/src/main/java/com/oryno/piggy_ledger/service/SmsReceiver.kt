@@ -65,11 +65,11 @@ class SmsReceiver : BroadcastReceiver() {
         "InstaPay", "SmartWallet", "Telda", "Nexta"            // 40. National Instant Payment Switch (InstaPay) & Financial Apps
     )
 
-    private fun normalize(token: String): List<String> {
+    private fun normalize(token: String, minLen: Int = 3): List<String> {
         val clean = token.trim()
         val noSpaces = clean.replace(" ", "").replace("-", "").replace("_", "")
-        val words = clean.split(" ", "-", "_").filter { it.length >= 2 }
-        return (listOf(clean, noSpaces) + words).filter { it.length >= 2 }
+        val words = clean.split(" ", "-", "_").filter { it.length >= minLen }
+        return (listOf(clean, noSpaces) + words).filter { it.length >= minLen }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -90,8 +90,9 @@ class SmsReceiver : BroadcastReceiver() {
                 try {
                     val db = PiggyLedgerDatabase.getInstance(context)
                     val accounts = db.piggyLedgerDao().getAllAccountsSync()
+                        .filter { !it.is_deleted && !it.isSystemAccount }
 
-                    // Gather dynamic identifiers from user's configured accounts
+                    // Gather dynamic identifiers from active non-system user accounts
                     val dynamicIdentifiers = mutableListOf<String>()
                     accounts.forEach { account ->
                         account.provider?.takeIf { it.isNotBlank() }?.let { dynamicIdentifiers.add(it) }
@@ -112,18 +113,23 @@ class SmsReceiver : BroadcastReceiver() {
                         Log.e("SmsReceiver", "Error parsing custom keywords in SmsReceiver", e)
                     }
 
-                    // Build comprehensive list of keywords to match sender against
-                    val allTrustedTokens = (
-                        defaultProviders +
-                        BankProviderRegistry.getAllKnownSmsTokens() +
-                        dynamicIdentifiers +
-                        customKeywordsList
-                    ).flatMap { normalize(it) }.distinct()
+                    val exactTwoCharProviders = (defaultProviders + BankProviderRegistry.getAllKnownSmsTokens())
+                        .map { it.trim() }
+                        .filter { it.length == 2 }
+                        .distinct()
+
+                    val substringTokens = (
+                        (defaultProviders + BankProviderRegistry.getAllKnownSmsTokens()).flatMap { normalize(it, minLen = 3) } +
+                        dynamicIdentifiers.flatMap { normalize(it, minLen = 3) } +
+                        customKeywordsList.flatMap { normalize(it, minLen = 3) }
+                    ).distinct()
 
                     val cleanSender = sender.replace(" ", "").replace("-", "").replace("_", "")
 
-                    val isTrusted = allTrustedTokens.any { token ->
-                        token.length >= 2 && (
+                    val isTrusted = exactTwoCharProviders.any { token ->
+                        cleanSender.equals(token, ignoreCase = true) || sender.equals(token, ignoreCase = true)
+                    } || substringTokens.any { token ->
+                        token.length >= 3 && (
                             cleanSender.contains(token, ignoreCase = true) ||
                             sender.contains(token, ignoreCase = true)
                         )

@@ -77,7 +77,11 @@ object BackupHelper {
         accounts: List<Account>,
         accountTransactions: List<AccountTransaction>,
         pendingTransactions: List<PendingTransaction>,
-        streakDates: Set<String>
+        streakDates: Set<String>,
+        assets: List<AssetEntity> = emptyList(),
+        subscriptions: List<SubscriptionEntity> = emptyList(),
+        journalEntries: List<JournalEntryEntity> = emptyList(),
+        postings: List<PostingEntity> = emptyList()
     ): String {
         val sb = java.lang.StringBuilder()
         
@@ -90,7 +94,8 @@ object BackupHelper {
                 .append(escapeCsv(g.id)).append(",")
                 .append(escapeCsv(g.name)).append(",")
                 .append(escapeCsv(g.targetAmount)).append(",")
-                .append(escapeCsv(g.createdAt))
+                .append(escapeCsv(g.createdAt)).append(",")
+                .append(escapeCsv(g.backedByAssetId ?: ""))
                 .append("\n")
         }
         
@@ -120,7 +125,8 @@ object BackupHelper {
                 .append(escapeCsv(l.note)).append(",")
                 .append(escapeCsv(l.isPaidOff)).append(",")
                 .append(escapeCsv(l.timestamp)).append(",")
-                .append(escapeCsv(l.deadline ?: ""))
+                .append(escapeCsv(l.deadline ?: "")).append(",")
+                .append(escapeCsv(l.accountId ?: ""))
                 .append("\n")
         }
 
@@ -190,8 +196,76 @@ object BackupHelper {
                 .append(escapeCsv(sd))
                 .append("\n")
         }
+
+        // 8. Assets
+        for (asset in assets) {
+            sb.append("ASSET,")
+                .append(escapeCsv(asset.id)).append(",")
+                .append(escapeCsv(asset.type.name)).append(",")
+                .append(escapeCsv(asset.name)).append(",")
+                .append(escapeCsv(asset.weightGrams)).append(",")
+                .append(escapeCsv(asset.purity)).append(",")
+                .append(escapeCsv(asset.principalAmount)).append(",")
+                .append(escapeCsv(asset.annualRate)).append(",")
+                .append(escapeCsv(asset.purchasePrice)).append(",")
+                .append(escapeCsv(asset.startDate)).append(",")
+                .append(escapeCsv(asset.maturityDate ?: ""))
+                .append("\n")
+        }
+
+        // 9. Subscriptions
+        for (sub in subscriptions) {
+            sb.append("SUBSCRIPTION,")
+                .append(escapeCsv(sub.id)).append(",")
+                .append(escapeCsv(sub.name)).append(",")
+                .append(escapeCsv(sub.logoUrl ?: "")).append(",")
+                .append(escapeCsv(sub.amount)).append(",")
+                .append(escapeCsv(sub.currency)).append(",")
+                .append(escapeCsv(sub.billingCycle)).append(",")
+                .append(escapeCsv(sub.nextRenewalDate)).append(",")
+                .append(escapeCsv(sub.accountId)).append(",")
+                .append(escapeCsv(sub.autoDebit)).append(",")
+                .append(escapeCsv(sub.isActive)).append(",")
+                .append(escapeCsv(sub.category)).append(",")
+                .append(escapeCsv(sub.status)).append(",")
+                .append(escapeCsv(sub.hasFreeTrial)).append(",")
+                .append(escapeCsv(sub.trialDays)).append(",")
+                .append(escapeCsv(sub.trialEndsAt)).append(",")
+                .append(escapeCsv(sub.totalPaidCount)).append(",")
+                .append(escapeCsv(sub.totalSpent)).append(",")
+                .append(escapeCsv(sub.reminderEnabled)).append(",")
+                .append(escapeCsv(sub.reminderLeadDays)).append(",")
+                .append(escapeCsv(sub.reminderDailyRepeat))
+                .append("\n")
+        }
+
+        // 10. Journal Entries
+        for (je in journalEntries) {
+            sb.append("JOURNAL_ENTRY,")
+                .append(escapeCsv(je.id)).append(",")
+                .append(escapeCsv(je.date)).append(",")
+                .append(escapeCsv(je.description)).append(",")
+                .append(escapeCsv(je.type.name))
+                .append("\n")
+        }
+
+        // 11. Postings
+        for (p in postings) {
+            sb.append("POSTING,")
+                .append(escapeCsv(p.id)).append(",")
+                .append(escapeCsv(p.journalEntryId)).append(",")
+                .append(escapeCsv(p.accountId)).append(",")
+                .append(escapeCsv(p.amount)).append(",")
+                .append(escapeCsv(p.isDebit))
+                .append("\n")
+        }
         
         return sb.toString()
+    }
+
+    private fun safeBackupDouble(raw: String?, fallback: Double = 0.0): Double {
+        val parsed = raw?.toDoubleOrNull() ?: return fallback
+        return if (parsed.isFinite()) parsed else fallback
     }
 
     fun parseFullCsv(csvString: String): FullBackupData {
@@ -203,6 +277,10 @@ object BackupHelper {
         val accountTransactions = mutableListOf<AccountTransaction>()
         val pendingTransactions = mutableListOf<PendingTransaction>()
         val streakDates = mutableSetOf<String>()
+        val assets = mutableListOf<AssetEntity>()
+        val subscriptions = mutableListOf<SubscriptionEntity>()
+        val journalEntries = mutableListOf<JournalEntryEntity>()
+        val postings = mutableListOf<PostingEntity>()
         
         val rows = parseCsvContent(csvString)
         for (rawRow in rows) {
@@ -217,8 +295,9 @@ object BackupHelper {
                                 Goal(
                                     id = row[1],
                                     name = row[2],
-                                    targetAmount = row[3].toDoubleOrNull() ?: 0.0,
-                                    createdAt = row[4].toLongOrNull() ?: System.currentTimeMillis()
+                                    targetAmount = safeBackupDouble(row[3]),
+                                    createdAt = row.getOrNull(4)?.toLongOrNull() ?: System.currentTimeMillis(),
+                                    backedByAssetId = row.getOrNull(5)?.takeIf { it.isNotEmpty() }
                                 )
                             )
                         }
@@ -229,7 +308,7 @@ object BackupHelper {
                                 Transaction(
                                     id = row[1],
                                     goalId = row[2],
-                                    amount = row[3].toDoubleOrNull() ?: 0.0,
+                                    amount = safeBackupDouble(row[3]),
                                     note = row[4],
                                     timestamp = row[5].toLongOrNull() ?: System.currentTimeMillis(),
                                     deadline = row.getOrNull(6)?.toLongOrNull()
@@ -243,7 +322,7 @@ object BackupHelper {
                                 Loan(
                                     id = row[1],
                                     type = if (row[2] == "LENT") LoanType.LENT else LoanType.BORROWED,
-                                    amount = row[3].toDoubleOrNull() ?: 0.0,
+                                    amount = safeBackupDouble(row[3]),
                                     contactName = row[4],
                                     phone = row[5].takeIf { it.isNotEmpty() },
                                     email = row[6].takeIf { it.isNotEmpty() },
@@ -252,7 +331,8 @@ object BackupHelper {
                                     note = row[9],
                                     isPaidOff = row[10].toBooleanStrictOrNull() ?: false,
                                     timestamp = row[11].toLongOrNull() ?: System.currentTimeMillis(),
-                                    deadline = row.getOrNull(12)?.toLongOrNull()
+                                    deadline = row.getOrNull(12)?.toLongOrNull(),
+                                    accountId = row.getOrNull(13)?.takeIf { it.isNotEmpty() }
                                 )
                             )
                         }
@@ -330,6 +410,79 @@ object BackupHelper {
                             streakDates.add(row[1])
                         }
                     }
+                    "ASSET" -> {
+                        if (row.size >= 10) {
+                            val assetType = try { AssetType.valueOf(row[2]) } catch (_: Exception) { AssetType.GOLD }
+                            assets.add(
+                                AssetEntity(
+                                    id = row[1],
+                                    type = assetType,
+                                    name = row[3],
+                                    weightGrams = safeBackupDouble(row[4]),
+                                    purity = row[5].ifBlank { "21k" },
+                                    principalAmount = safeBackupDouble(row[6]),
+                                    annualRate = safeBackupDouble(row[7]),
+                                    purchasePrice = safeBackupDouble(row[8]),
+                                    startDate = row[9].toLongOrNull() ?: System.currentTimeMillis(),
+                                    maturityDate = row.getOrNull(10)?.toLongOrNull()
+                                )
+                            )
+                        }
+                    }
+                    "SUBSCRIPTION" -> {
+                        if (row.size >= 10) {
+                            subscriptions.add(
+                                SubscriptionEntity(
+                                    id = row[1],
+                                    name = row[2],
+                                    logoUrl = row[3].takeIf { it.isNotEmpty() },
+                                    amount = safeBackupDouble(row[4]),
+                                    currency = row[5].ifBlank { "EGP" },
+                                    billingCycle = row[6].ifBlank { "MONTHLY" },
+                                    nextRenewalDate = row[7].toLongOrNull() ?: System.currentTimeMillis(),
+                                    accountId = row[8],
+                                    autoDebit = row[9].toBooleanStrictOrNull() ?: false,
+                                    isActive = row.getOrNull(10)?.toBooleanStrictOrNull() ?: true,
+                                    category = row.getOrNull(11)?.ifBlank { "subscriptions" } ?: "subscriptions",
+                                    status = row.getOrNull(12)?.ifBlank { "ACTIVE" } ?: "ACTIVE",
+                                    hasFreeTrial = row.getOrNull(13)?.toBooleanStrictOrNull() ?: false,
+                                    trialDays = row.getOrNull(14)?.toIntOrNull() ?: 0,
+                                    trialEndsAt = row.getOrNull(15)?.toLongOrNull() ?: 0L,
+                                    totalPaidCount = row.getOrNull(16)?.toIntOrNull() ?: 0,
+                                    totalSpent = safeBackupDouble(row.getOrNull(17)),
+                                    reminderEnabled = row.getOrNull(18)?.toBooleanStrictOrNull() ?: true,
+                                    reminderLeadDays = row.getOrNull(19)?.toIntOrNull() ?: 2,
+                                    reminderDailyRepeat = row.getOrNull(20)?.toBooleanStrictOrNull() ?: false
+                                )
+                            )
+                        }
+                    }
+                    "JOURNAL_ENTRY" -> {
+                        if (row.size >= 5) {
+                            val jType = try { JournalType.valueOf(row[4]) } catch (_: Exception) { JournalType.EXPENSE }
+                            journalEntries.add(
+                                JournalEntryEntity(
+                                    id = row[1],
+                                    date = row[2].toLongOrNull() ?: System.currentTimeMillis(),
+                                    description = row[3],
+                                    type = jType
+                                )
+                            )
+                        }
+                    }
+                    "POSTING" -> {
+                        if (row.size >= 6) {
+                            postings.add(
+                                PostingEntity(
+                                    id = row[1],
+                                    journalEntryId = row[2],
+                                    accountId = row[3],
+                                    amount = safeBackupDouble(row[4]),
+                                    isDebit = row[5].toBooleanStrictOrNull() ?: true
+                                )
+                            )
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 // Ignore corrupt rows gracefully
@@ -344,7 +497,11 @@ object BackupHelper {
             accounts = accounts,
             accountTransactions = accountTransactions,
             pendingTransactions = pendingTransactions,
-            streakDates = streakDates
+            streakDates = streakDates,
+            assets = assets,
+            subscriptions = subscriptions,
+            journalEntries = journalEntries,
+            postings = postings
         )
     }
 
@@ -366,7 +523,11 @@ object BackupHelper {
         accounts: List<Account>,
         accountTransactions: List<AccountTransaction>,
         pendingTransactions: List<PendingTransaction>,
-        streakDates: Set<String>
+        streakDates: Set<String>,
+        assets: List<AssetEntity> = emptyList(),
+        subscriptions: List<SubscriptionEntity> = emptyList(),
+        journalEntries: List<JournalEntryEntity> = emptyList(),
+        postings: List<PostingEntity> = emptyList()
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         
@@ -804,6 +965,133 @@ object BackupHelper {
  </Worksheet>
 """)
 
+        // SHEET 8: Assets
+        sb.append(""" <Worksheet ss:Name="Assets">
+   <Table x:FullColumns="1" x:FullRows="1" ss:DefaultRowHeight="20">
+     <Column ss:Width="80"/><Column ss:Width="90"/><Column ss:Width="150"/><Column ss:Width="80"/>
+     <Column ss:Width="70"/><Column ss:Width="110"/><Column ss:Width="80"/><Column ss:Width="110"/>
+     <Column ss:Width="120"/><Column ss:Width="120"/>
+     <Row ss:Height="25">
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">ID</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Type</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Name</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Weight (g)</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Purity</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Principal</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Annual Rate</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Purchase Price</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Start Date (Epoch ms)</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Maturity Date (Epoch ms)</Data></Cell>
+     </Row>
+""")
+        for (asset in assets) {
+            sb.append("     <Row>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(asset.id)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(asset.type.name)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellBold\"><Data ss:Type=\"String\">${escapeXml(asset.name)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${asset.weightGrams}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(asset.purity)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${asset.principalAmount}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${asset.annualRate}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${asset.purchasePrice}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${asset.startDate}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${asset.maturityDate?.toString() ?: ""}</Data></Cell>\n")
+            sb.append("     </Row>\n")
+        }
+        sb.append("   </Table>\n </Worksheet>\n")
+
+        // SHEET 9: Subscriptions
+        sb.append(""" <Worksheet ss:Name="Subscriptions">
+   <Table x:FullColumns="1" x:FullRows="1" ss:DefaultRowHeight="20">
+     <Row ss:Height="25">
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">ID</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Name</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Amount</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Currency</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Billing Cycle</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Next Renewal (Epoch ms)</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Account ID</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Auto Debit</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Active</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Category</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Status</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Trial Days</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Logo URL</Data></Cell>
+     </Row>
+""")
+        for (sub in subscriptions) {
+            sb.append("     <Row>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sub.id)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellBold\"><Data ss:Type=\"String\">${escapeXml(sub.name)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${sub.amount}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sub.currency)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sub.billingCycle)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${sub.nextRenewalDate}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sub.accountId)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${if (sub.autoDebit) "Yes" else "No"}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${if (sub.isActive) "Yes" else "No"}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sub.category)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sub.status)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${sub.trialDays}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sub.logoUrl ?: "")}</Data></Cell>\n")
+            sb.append("     </Row>\n")
+        }
+        sb.append("   </Table>\n </Worksheet>\n")
+
+        // SHEET 10: Journal Entries
+        sb.append(""" <Worksheet ss:Name="Journal Entries">
+   <Table x:FullColumns="1" x:FullRows="1" ss:DefaultRowHeight="20">
+     <Row ss:Height="25">
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">ID</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Date (Epoch ms)</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Description</Data></Cell>
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Type</Data></Cell>
+     </Row>
+""")
+        for (je in journalEntries) {
+            sb.append("     <Row>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(je.id)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"Number\">${je.date}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(je.description)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(je.type.name)}</Data></Cell>\n")
+            sb.append("     </Row>\n")
+        }
+        sb.append("   </Table>\n </Worksheet>\n")
+
+        // SHEET 11: Postings
+        sb.append(""" <Worksheet ss:Name="Postings">
+   <Table x:FullColumns="1" x:FullRows="1" ss:DefaultRowHeight="20">
+     <Row ss:Height="25">
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">ID</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Journal Entry ID</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Account ID</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Amount</Data></Cell>
+       <Cell ss:StyleID="HeaderPink"><Data ss:Type="String">Is Debit</Data></Cell>
+     </Row>
+""")
+        for (p in postings) {
+            sb.append("     <Row>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(p.id)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(p.journalEntryId)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(p.accountId)}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCellNumber\"><Data ss:Type=\"Number\">${p.amount}</Data></Cell>\n")
+            sb.append("       <Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${if (p.isDebit) "Yes" else "No"}</Data></Cell>\n")
+            sb.append("     </Row>\n")
+        }
+        sb.append("   </Table>\n </Worksheet>\n")
+
+        // SHEET 12: Streak Dates
+        sb.append(""" <Worksheet ss:Name="Streak Dates">
+   <Table x:FullColumns="1" x:FullRows="1" ss:DefaultRowHeight="20">
+     <Row ss:Height="25">
+       <Cell ss:StyleID="HeaderNavy"><Data ss:Type="String">Date</Data></Cell>
+     </Row>
+""")
+        for (sd in streakDates) {
+            sb.append("     <Row><Cell ss:StyleID=\"DataCell\"><Data ss:Type=\"String\">${escapeXml(sd)}</Data></Cell></Row>\n")
+        }
+        sb.append("   </Table>\n </Worksheet>\n")
+
         sb.append("</Workbook>\n")
         return sb.toString()
     }
@@ -817,6 +1105,10 @@ object BackupHelper {
         val accountTransactions = mutableListOf<AccountTransaction>()
         val pendingTransactions = mutableListOf<PendingTransaction>()
         val streakDates = mutableSetOf<String>()
+        val assets = mutableListOf<AssetEntity>()
+        val subscriptions = mutableListOf<SubscriptionEntity>()
+        val journalEntries = mutableListOf<JournalEntryEntity>()
+        val postings = mutableListOf<PostingEntity>()
 
         try {
             val root = org.json.JSONObject(jsonString)
@@ -829,7 +1121,8 @@ object BackupHelper {
                         Goal(
                             id = obj.optString("id", java.util.UUID.randomUUID().toString()),
                             name = obj.optString("name", "Goal"),
-                            targetAmount = obj.optDouble("targetAmount", 0.0),
+                            targetAmount = obj.optDouble("targetAmount", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            backedByAssetId = obj.optString("backedByAssetId", "").takeIf { it.isNotEmpty() },
                             createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                         )
                     )
@@ -871,7 +1164,8 @@ object BackupHelper {
                             note = obj.optString("note", ""),
                             isPaidOff = obj.optBoolean("isPaidOff", false),
                             timestamp = obj.optLong("timestamp", System.currentTimeMillis()),
-                            deadline = if (obj.has("deadline") && !obj.isNull("deadline")) obj.optLong("deadline") else null
+                            deadline = if (obj.has("deadline") && !obj.isNull("deadline")) obj.optLong("deadline") else null,
+                            accountId = obj.optString("accountId", "").takeIf { it.isNotEmpty() }
                         )
                     )
                 }
@@ -965,6 +1259,91 @@ object BackupHelper {
                     streakDates.add(arr.getString(i))
                 }
             }
+
+            if (root.has("assets")) {
+                val arr = root.getJSONArray("assets")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val assetType = try { AssetType.valueOf(obj.optString("type", "GOLD")) } catch (_: Exception) { AssetType.GOLD }
+                    assets.add(
+                        AssetEntity(
+                            id = obj.optString("id", java.util.UUID.randomUUID().toString()),
+                            type = assetType,
+                            name = obj.optString("name", "Asset"),
+                            weightGrams = obj.optDouble("weightGrams", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            purity = obj.optString("purity", "21k"),
+                            principalAmount = obj.optDouble("principalAmount", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            annualRate = obj.optDouble("annualRate", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            purchasePrice = obj.optDouble("purchasePrice", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            startDate = obj.optLong("startDate", System.currentTimeMillis()),
+                            maturityDate = if (obj.has("maturityDate") && !obj.isNull("maturityDate")) obj.optLong("maturityDate") else null
+                        )
+                    )
+                }
+            }
+
+            if (root.has("subscriptions")) {
+                val arr = root.getJSONArray("subscriptions")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    subscriptions.add(
+                        SubscriptionEntity(
+                            id = obj.optString("id", java.util.UUID.randomUUID().toString()),
+                            name = obj.optString("name", "Subscription"),
+                            logoUrl = obj.optString("logoUrl", "").takeIf { it.isNotEmpty() },
+                            amount = obj.optDouble("amount", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            currency = obj.optString("currency", "EGP"),
+                            billingCycle = obj.optString("billingCycle", "MONTHLY"),
+                            nextRenewalDate = obj.optLong("nextRenewalDate", System.currentTimeMillis()),
+                            accountId = obj.optString("accountId", ""),
+                            autoDebit = obj.optBoolean("autoDebit", false),
+                            isActive = obj.optBoolean("isActive", true),
+                            category = obj.optString("category", "subscriptions"),
+                            status = obj.optString("status", "ACTIVE"),
+                            hasFreeTrial = obj.optBoolean("hasFreeTrial", false),
+                            trialDays = obj.optInt("trialDays", 0),
+                            trialEndsAt = obj.optLong("trialEndsAt", 0L),
+                            totalPaidCount = obj.optInt("totalPaidCount", 0),
+                            totalSpent = obj.optDouble("totalSpent", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            reminderEnabled = obj.optBoolean("reminderEnabled", true),
+                            reminderLeadDays = obj.optInt("reminderLeadDays", 2),
+                            reminderDailyRepeat = obj.optBoolean("reminderDailyRepeat", false)
+                        )
+                    )
+                }
+            }
+
+            if (root.has("journalEntries")) {
+                val arr = root.getJSONArray("journalEntries")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val jType = try { JournalType.valueOf(obj.optString("type", "EXPENSE")) } catch (_: Exception) { JournalType.EXPENSE }
+                    journalEntries.add(
+                        JournalEntryEntity(
+                            id = obj.optString("id", java.util.UUID.randomUUID().toString()),
+                            date = obj.optLong("date", System.currentTimeMillis()),
+                            description = obj.optString("description", ""),
+                            type = jType
+                        )
+                    )
+                }
+            }
+
+            if (root.has("postings")) {
+                val arr = root.getJSONArray("postings")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    postings.add(
+                        PostingEntity(
+                            id = obj.optString("id", java.util.UUID.randomUUID().toString()),
+                            journalEntryId = obj.optString("journalEntryId", ""),
+                            accountId = obj.optString("accountId", ""),
+                            amount = obj.optDouble("amount", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                            isDebit = obj.optBoolean("isDebit", true)
+                        )
+                    )
+                }
+            }
         } catch (e: Exception) {
             // Error handling fallback
         }
@@ -977,7 +1356,11 @@ object BackupHelper {
             accounts = accounts,
             accountTransactions = accountTransactions,
             pendingTransactions = pendingTransactions,
-            streakDates = streakDates
+            streakDates = streakDates,
+            assets = assets,
+            subscriptions = subscriptions,
+            journalEntries = journalEntries,
+            postings = postings
         )
     }
 
@@ -1029,6 +1412,10 @@ object BackupHelper {
         val accountTransactions = mutableListOf<AccountTransaction>()
         val pendingTransactions = mutableListOf<PendingTransaction>()
         val streakDates = mutableSetOf<String>()
+        val assets = mutableListOf<AssetEntity>()
+        val subscriptions = mutableListOf<SubscriptionEntity>()
+        val journalEntries = mutableListOf<JournalEntryEntity>()
+        val postings = mutableListOf<PostingEntity>()
         val warnings = mutableListOf<BackupImportWarning>()
         var isLossy = false
         var ambiguousMatchCount = 0
@@ -1064,10 +1451,15 @@ object BackupHelper {
                 "Accounts",
                 "Goals",
                 "Loans",
+                "Assets",
+                "Subscriptions",
+                "Journal Entries",
                 "Account Transactions",
                 "Goal Transactions",
                 "Loan Payments",
-                "Pending SMS Queue"
+                "Postings",
+                "Pending SMS Queue",
+                "Streak Dates"
             )
             val orderedSheets = priorityOrder.filter { sheets.containsKey(it) } +
                 sheets.keys.filter { it !in priorityOrder }
@@ -1170,7 +1562,20 @@ object BackupHelper {
                             val accountName = sheetCell(r, headerIndex, "Account Name", 1)?.trim() ?: ""
                             val resolvedAccountId = when {
                                 rawAccountId != null && accountsById.containsKey(rawAccountId) -> rawAccountId
-                                rawAccountId != null -> rawAccountId
+                                rawAccountId != null && accounts.isEmpty() -> rawAccountId
+                                rawAccountId != null -> {
+                                    isLossy = true
+                                    ambiguousMatchCount++
+                                    warnings.add(
+                                        BackupImportWarning(
+                                            sheet = sheetName,
+                                            rowId = txId,
+                                            message = "Unknown account ID '$rawAccountId' skipped to prevent orphan restore",
+                                            isAmbiguous = true
+                                        )
+                                    )
+                                    null
+                                }
                                 else -> {
                                     isLossy = true
                                     val matches = accountsByName[accountName].orEmpty()
@@ -1238,7 +1643,20 @@ object BackupHelper {
                             val goalName = sheetCell(r, headerIndex, "Goal Name", 1)?.trim() ?: ""
                             val resolvedGoalId = when {
                                 rawGoalId != null && goalsById.containsKey(rawGoalId) -> rawGoalId
-                                rawGoalId != null -> rawGoalId
+                                rawGoalId != null && goals.isEmpty() -> rawGoalId
+                                rawGoalId != null -> {
+                                    isLossy = true
+                                    ambiguousMatchCount++
+                                    warnings.add(
+                                        BackupImportWarning(
+                                            sheet = sheetName,
+                                            rowId = txId,
+                                            message = "Unknown goal ID '$rawGoalId' skipped",
+                                            isAmbiguous = true
+                                        )
+                                    )
+                                    null
+                                }
                                 else -> {
                                     isLossy = true
                                     val matches = goalsByName[goalName].orEmpty()
@@ -1295,8 +1713,25 @@ object BackupHelper {
                     "Loan Payments" -> {
                         val hasEpochCol = hasHeader(headerIndex, "Timestamp (Epoch ms)")
                         if (!hasEpochCol) isLossy = true
+                        val loansById = loans.associateBy { it.id }
                         for (r in dataRows) {
                             if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val lpId = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                ?: java.util.UUID.randomUUID().toString()
+                            val loanId = sheetCell(r, headerIndex, "Loan ID", 1)?.trim() ?: ""
+                            if (loanId.isBlank() || (loans.isNotEmpty() && !loansById.containsKey(loanId))) {
+                                isLossy = true
+                                ambiguousMatchCount++
+                                warnings.add(
+                                    BackupImportWarning(
+                                        sheet = sheetName,
+                                        rowId = lpId,
+                                        message = "Unknown loan ID '$loanId' skipped",
+                                        isAmbiguous = true
+                                    )
+                                )
+                                continue
+                            }
                             val timestampMs = sheetCell(r, headerIndex, "Timestamp (Epoch ms)")?.toLongOrNull()
                                 ?: parseLegacyDateMs(sheetCell(r, headerIndex, "Timestamp", 4))
                                 ?: run {
@@ -1305,10 +1740,9 @@ object BackupHelper {
                                 }
                             loanPayments.add(
                                 LoanPayment(
-                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
-                                        ?: java.util.UUID.randomUUID().toString(),
-                                    loanId = sheetCell(r, headerIndex, "Loan ID", 1) ?: "",
-                                    amount = sheetCell(r, headerIndex, "Amount Paid", 2)?.toDoubleOrNull() ?: 0.0,
+                                    id = lpId,
+                                    loanId = loanId,
+                                    amount = safeBackupDouble(sheetCell(r, headerIndex, "Amount Paid", 2)),
                                     note = sheetCell(r, headerIndex, "Note", 3)?.takeIf { it.isNotBlank() && it != "-" },
                                     timestamp = timestampMs
                                 )
@@ -1331,12 +1765,119 @@ object BackupHelper {
                                     id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
                                         ?: java.util.UUID.randomUUID().toString(),
                                     sender = sheetCell(r, headerIndex, "Sender", 1) ?: "",
-                                    amount = sheetCell(r, headerIndex, "Amount", 2)?.toDoubleOrNull() ?: 0.0,
+                                    amount = safeBackupDouble(sheetCell(r, headerIndex, "Amount", 2)),
                                     merchant = sheetCell(r, headerIndex, "Extracted Merchant", 3) ?: "",
                                     raw_sms_body = sheetCell(r, headerIndex, "Raw SMS Body", 4) ?: "",
                                     timestamp = timestampMs
                                 )
                             )
+                        }
+                    }
+                    "Assets" -> {
+                        for (r in dataRows) {
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val assetType = try {
+                                AssetType.valueOf(sheetCell(r, headerIndex, "Type", 1) ?: "GOLD")
+                            } catch (_: Exception) {
+                                AssetType.GOLD
+                            }
+                            assets.add(
+                                AssetEntity(
+                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString(),
+                                    type = assetType,
+                                    name = sheetCell(r, headerIndex, "Name", 2) ?: "Asset",
+                                    weightGrams = safeBackupDouble(sheetCell(r, headerIndex, "Weight (g)", 3)),
+                                    purity = sheetCell(r, headerIndex, "Purity", 4)?.ifBlank { "21k" } ?: "21k",
+                                    principalAmount = safeBackupDouble(sheetCell(r, headerIndex, "Principal", 5)),
+                                    annualRate = safeBackupDouble(sheetCell(r, headerIndex, "Annual Rate", 6)),
+                                    purchasePrice = safeBackupDouble(sheetCell(r, headerIndex, "Purchase Price", 7)),
+                                    startDate = sheetCell(r, headerIndex, "Start Date (Epoch ms)", 8)?.toLongOrNull()
+                                        ?: System.currentTimeMillis(),
+                                    maturityDate = sheetCell(r, headerIndex, "Maturity Date (Epoch ms)", 9)?.toLongOrNull()
+                                )
+                            )
+                        }
+                    }
+                    "Subscriptions" -> {
+                        for (r in dataRows) {
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            subscriptions.add(
+                                SubscriptionEntity(
+                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString(),
+                                    name = sheetCell(r, headerIndex, "Name", 1) ?: "Subscription",
+                                    amount = safeBackupDouble(sheetCell(r, headerIndex, "Amount", 2)),
+                                    currency = sheetCell(r, headerIndex, "Currency", 3)?.ifBlank { "EGP" } ?: "EGP",
+                                    billingCycle = sheetCell(r, headerIndex, "Billing Cycle", 4)?.ifBlank { "MONTHLY" } ?: "MONTHLY",
+                                    nextRenewalDate = sheetCell(r, headerIndex, "Next Renewal (Epoch ms)", 5)?.toLongOrNull()
+                                        ?: System.currentTimeMillis(),
+                                    accountId = sheetCell(r, headerIndex, "Account ID", 6) ?: "",
+                                    autoDebit = sheetCell(r, headerIndex, "Auto Debit", 7)?.equals("Yes", ignoreCase = true) == true,
+                                    isActive = sheetCell(r, headerIndex, "Active", 8)?.equals("No", ignoreCase = true) != true,
+                                    category = sheetCell(r, headerIndex, "Category", 9)?.ifBlank { "subscriptions" } ?: "subscriptions",
+                                    status = sheetCell(r, headerIndex, "Status", 10)?.ifBlank { "ACTIVE" } ?: "ACTIVE",
+                                    trialDays = sheetCell(r, headerIndex, "Trial Days", 11)?.toIntOrNull() ?: 0,
+                                    logoUrl = sheetCell(r, headerIndex, "Logo URL", 12)?.takeIf { it.isNotBlank() }
+                                )
+                            )
+                        }
+                    }
+                    "Journal Entries" -> {
+                        for (r in dataRows) {
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val jType = try {
+                                JournalType.valueOf(sheetCell(r, headerIndex, "Type", 3) ?: "EXPENSE")
+                            } catch (_: Exception) {
+                                JournalType.EXPENSE
+                            }
+                            journalEntries.add(
+                                JournalEntryEntity(
+                                    id = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString(),
+                                    date = sheetCell(r, headerIndex, "Date (Epoch ms)", 1)?.toLongOrNull()
+                                        ?: System.currentTimeMillis(),
+                                    description = sheetCell(r, headerIndex, "Description", 2) ?: "",
+                                    type = jType
+                                )
+                            )
+                        }
+                    }
+                    "Postings" -> {
+                        val journalsById = journalEntries.associateBy { it.id }
+                        for (r in dataRows) {
+                            if (r.isEmpty() || r.all { it.isBlank() }) continue
+                            val pId = sheetCell(r, headerIndex, "ID", 0)?.takeIf { it.isNotBlank() }
+                                ?: java.util.UUID.randomUUID().toString()
+                            val jId = sheetCell(r, headerIndex, "Journal Entry ID", 1)?.trim() ?: ""
+                            if (jId.isBlank() || (journalEntries.isNotEmpty() && !journalsById.containsKey(jId))) {
+                                isLossy = true
+                                ambiguousMatchCount++
+                                warnings.add(
+                                    BackupImportWarning(
+                                        sheet = sheetName,
+                                        rowId = pId,
+                                        message = "Unknown journal ID '$jId' skipped",
+                                        isAmbiguous = true
+                                    )
+                                )
+                                continue
+                            }
+                            postings.add(
+                                PostingEntity(
+                                    id = pId,
+                                    journalEntryId = jId,
+                                    accountId = sheetCell(r, headerIndex, "Account ID", 2) ?: "",
+                                    amount = safeBackupDouble(sheetCell(r, headerIndex, "Amount", 3)),
+                                    isDebit = sheetCell(r, headerIndex, "Is Debit", 4)?.equals("No", ignoreCase = true) != true
+                                )
+                            )
+                        }
+                    }
+                    "Streak Dates" -> {
+                        for (r in dataRows) {
+                            val d = sheetCell(r, headerIndex, "Date", 0)?.trim()
+                            if (!d.isNullOrBlank()) streakDates.add(d)
                         }
                     }
                 }
@@ -1354,6 +1895,10 @@ object BackupHelper {
             accountTransactions = accountTransactions,
             pendingTransactions = pendingTransactions,
             streakDates = streakDates,
+            assets = assets,
+            subscriptions = subscriptions,
+            journalEntries = journalEntries,
+            postings = postings,
             isLossy = isLossy,
             warnings = warnings,
             ambiguousMatchCount = ambiguousMatchCount
@@ -1368,7 +1913,20 @@ object BackupHelper {
             }
             trimmed.contains("<Workbook") || format.equals("EXCEL", ignoreCase = true) -> {
                 val excelData = parseFullExcelXml(trimmed)
-                if (excelData.accounts.isNotEmpty() || excelData.goals.isNotEmpty() || excelData.loans.isNotEmpty() || excelData.warnings.isNotEmpty()) {
+                val hasExcelData = excelData.accounts.isNotEmpty() ||
+                    excelData.goals.isNotEmpty() ||
+                    excelData.loans.isNotEmpty() ||
+                    excelData.transactions.isNotEmpty() ||
+                    excelData.loanPayments.isNotEmpty() ||
+                    excelData.accountTransactions.isNotEmpty() ||
+                    excelData.pendingTransactions.isNotEmpty() ||
+                    excelData.assets.isNotEmpty() ||
+                    excelData.subscriptions.isNotEmpty() ||
+                    excelData.journalEntries.isNotEmpty() ||
+                    excelData.postings.isNotEmpty() ||
+                    excelData.streakDates.isNotEmpty() ||
+                    excelData.warnings.isNotEmpty()
+                if (hasExcelData) {
                     excelData
                 } else {
                     parseFullCsv(trimmed)
@@ -1432,5 +1990,12 @@ internal fun applyJsonExportFilters(
     options: BackupExportOptions
 ): BackupData = backup.copy(
     goals = if (options.includeGoals) backup.goals else emptyList(),
-    transactions = if (options.includeGoals) backup.transactions else emptyList()
+    transactions = if (options.includeGoals) backup.transactions else emptyList(),
+    accounts = if (options.includeBalances) backup.accounts else emptyList(),
+    accountTransactions = if (options.includeBalances) backup.accountTransactions else emptyList(),
+    assets = if (options.includeBalances) backup.assets else emptyList(),
+    subscriptions = if (options.includeBalances) backup.subscriptions else emptyList(),
+    journalEntries = if (options.includeBalances) backup.journalEntries else emptyList(),
+    postings = if (options.includeBalances) backup.postings else emptyList(),
+    pendingTransactions = if (options.includePending) backup.pendingTransactions else emptyList()
 )

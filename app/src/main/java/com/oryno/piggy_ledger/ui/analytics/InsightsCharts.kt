@@ -32,6 +32,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.util.Locale
 import kotlin.math.max
 
@@ -338,7 +339,8 @@ fun CategoriesHalfCircleArc(
                         append(totalStr)
                     }
                 },
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.piggyReplayMask()
             )
             Text(
                 text = countLabel,

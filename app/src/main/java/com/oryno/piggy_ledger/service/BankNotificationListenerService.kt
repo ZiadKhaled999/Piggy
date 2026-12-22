@@ -8,6 +8,7 @@ import com.oryno.piggy_ledger.data.NotificationParserPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -74,6 +75,11 @@ class BankNotificationListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        scope.cancel()
+    }
+
     private fun resolveAppLabel(pkg: String): String {
         return try {
             val ai = packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
@@ -124,15 +130,19 @@ class BankNotificationListenerService : NotificationListenerService() {
         }
 
         internal fun isOneTimeCode(text: String): Boolean {
-            val lower = text.lowercase()
-            val codeWords = listOf(
+            val normalized = SmsParser.convertArabicDigitsAndSymbols(text)
+            val lower = normalized.lowercase()
+            val explicitCodePhrase = listOf(
                 "otp", "one time", "one-time", "verification", "verify", "passcode",
-                "pin code", "security code", "cvv",
-                "code", "رمز", "كود", "تحقق", "التحقق", "كلمة المرور", "رقم سري"
-            )
-            if (codeWords.none { lower.contains(it) }) return false
+                "pin code", "security code", "auth code", "authentication code",
+                "login code", "access code", "secret code", "confirmation code", "cvv",
+                "رمز", "كود", "تحقق", "التحقق", "كلمة المرور", "رقم سري"
+            ).any { lower.contains(it) } ||
+                Regex("""\bcode\s*(?:is|:)\s*\d{4,8}\b""", RegexOption.IGNORE_CASE).containsMatchIn(normalized)
 
-            return bareNumberRegex.find(text) != null
+            if (!explicitCodePhrase) return false
+
+            return bareNumberRegex.find(normalized) != null
         }
     }
 }

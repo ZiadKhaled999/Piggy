@@ -25,28 +25,38 @@ object SmsParser {
 
         // ===== AMOUNT EXTRACTION (PRIORITIZED) =====
         val currencyTokens = """\bEGP\b|\bLE\b|L\.E\.|\bUSD\b|\$|\bEUR\b|€|\bGBP\b|£|₩|\bAED\b|\bSAR\b|\bKWD\b|\bQAR\b|\bBHD\b|\bOMR\b|\bCAD\b|\bAUD\b|\bCHF\b|\bTRY\b|₺|\bNGN\b|₦|\bINR\b|₹|ج\.م|جم|جنيه|جنيها|جنيهًا|ريال|درهم|دينار"""
+        val numGroup = """(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)"""
+        val txKeywords = """amount|paid|spent|charged|purchase|pay|debited|credited|transfer|sent|received|withdrawn|payment|سداد|دفع|دفعت|مبلغ|بمبلغ|بقيمة|قيمة|تحويل|تم تحويل|استقبلت|استلام|تم استلام|خصم|تم خصم|حركة خصم|سحب|تم سحب|شراء|إيداع|ايداع"""
 
-        // 1. Try transaction keywords with optional connectors followed by optional currency and number (excluding phone numbers starting with 01)
-        var amountMatch = Regex("""(?i)(?:amount|paid|spent|charged|purchase|pay|debited|credited|transfer|sent|received|withdrawn|payment|سداد|دفع|دفعت|مبلغ|بمبلغ|بقيمة|قيمة|تحويل|تم تحويل|استقبلت|استلام|تم استلام|خصم|تم خصم|حركة خصم|سحب|تم سحب|شراء|إيداع|ايداع)(?:\s*(?:is|of|for|with|value|to|from|مبلغ|بقيمة|بمبلغ|قيمة|:)\s*|\s+)(?:(?:$currencyTokens)\s*)?(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)""").find(body)
+        // 1. Transaction keyword directly introducing a currency-adjacent amount (skips counts / card digits)
+        var amountMatch = Regex("""(?i)(?:$txKeywords)(?:\s*(?:is|of|for|with|value|to|from|مبلغ|بقيمة|بمبلغ|قيمة|:)\s*|\s+)(?:(?:$currencyTokens)\s*$numGroup|$numGroup\s*(?:$currencyTokens))""").find(body)
 
-        // 2. Try currency-prefixed or currency-suffixed numbers
+        // 2. Any currency-prefixed or currency-suffixed number (preferring non-balance occurrences first)
         if (amountMatch == null) {
-            amountMatch = Regex("""(?i)(?:$currencyTokens)\s*(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)|(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)\s*(?:$currencyTokens)""").find(body)
+            val nonBalanceBody = body.replace(
+                Regex("""(?i)(?:available\s+balance|balance|الرصيد(?:\s+المتاح)?|رصيدك(?:\s+الحالي)?)(?:\s*(?:is|هو|:)\s*|\s+)(?:$currencyTokens)?\s*[\d,،]+(?:\.\d{1,2})?\s*(?:$currencyTokens)?"""),
+                " "
+            )
+            val currencyAdjacentRegex = Regex("""(?i)(?:$currencyTokens)\s*$numGroup|$numGroup\s*(?:$currencyTokens)""")
+            amountMatch = currencyAdjacentRegex.find(nonBalanceBody) ?: currencyAdjacentRegex.find(body)
         }
 
-        // 3. Try balance / for / of as fallback
+        // 3. Transaction keywords with optional connectors followed by a number without explicit currency (excluding phones)
         if (amountMatch == null) {
-            amountMatch = Regex("""(?i)(?:for|of|balance|رصيد|رصيدك)(?:\s*is|:|\s*)\s*(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)""").find(body)
+            amountMatch = Regex("""(?i)(?:$txKeywords)(?:\s*(?:is|of|for|with|value|to|from|مبلغ|بقيمة|بمبلغ|قيمة|:)\s*|\s+)$numGroup""").find(body)
         }
 
-        // 4. Fallback: standard currency decimal pattern (e.g. 1500.00)
+        // 4. Try balance / for / of as fallback
+        if (amountMatch == null) {
+            amountMatch = Regex("""(?i)(?:for|of|balance|رصيد|رصيدك)(?:\s*is|:|\s*)\s*$numGroup""").find(body)
+        }
+
+        // 5. Fallback: standard currency decimal pattern (e.g. 1500.00)
         if (amountMatch == null) {
             amountMatch = Regex("""\b([\d,،]{1,9}\.\d{1,2})\b""").find(body)
         }
 
-        val amountStr = amountMatch?.groups?.get(1)?.value
-            ?: amountMatch?.groups?.get(2)?.value
-            ?: amountMatch?.groups?.get(3)?.value
+        val amountStr = amountMatch?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
 
         val amount = parseAmount(amountStr)
 

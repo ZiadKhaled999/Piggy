@@ -17,11 +17,14 @@
     <exclude domain="sharedpref" path="androidx.work.util.preferences.xml" />
     <exclude domain="database" path="androidx.work.system.workdb" />
 
-    <!-- SQLite WAL sidecars: restoring them without a matching main file corrupts
-         the Room DB open on next launch. The main piggy_ledger_db file is still backed up. -->
+    <!-- Room DB and SQLite WAL sidecars: excluded so OS backup never restores a torn
+         database without its WAL or replays stale sync state on a new device. -->
+    <exclude domain="database" path="piggy_ledger_db" />
     <exclude domain="database" path="piggy_ledger_db-shm" />
     <exclude domain="database" path="piggy_ledger_db-wal" />
     <exclude domain="database" path="piggy_ledger_db-journal" />
+    <exclude domain="sharedpref" path="sync_checkpoints.xml" />
+    <exclude domain="sharedpref" path="piggy_fcm_prefs.xml" />
 
     <!-- Refetchable downloads: safest to re-download instead of restoring -->
     <exclude domain="file" path="mascots/" />

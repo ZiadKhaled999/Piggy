@@ -65,12 +65,6 @@
                 <data
                     android:scheme="https"
                     android:host="www.piggyapp.top" />
-                <data
-                    android:scheme="http"
-                    android:host="piggyapp.top" />
-                <data
-                    android:scheme="http"
-                    android:host="www.piggyapp.top" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
@@ -180,10 +174,6 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.oryno.piggy_ledger.widget.ACTION_GOAL_CLICK" />
-                <action android:name="com.oryno.piggy_ledger.widget.ACTION_GOAL_BACK" />
-                <action android:name="com.aistudio.piggyledger.vpxqwm.widget.ACTION_GOAL_CLICK" />
-                <action android:name="com.aistudio.piggyledger.vpxqwm.widget.ACTION_GOAL_BACK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

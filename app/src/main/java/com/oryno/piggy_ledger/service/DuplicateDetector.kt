@@ -33,6 +33,11 @@ object DuplicateDetector {
 
     suspend fun evaluate(context: Context, incoming: IncomingRow): Decision {
         val dao = PiggyLedgerDatabase.getInstance(context).piggyLedgerDao()
+        if (!incoming.sourceKey.isNullOrBlank() &&
+            dao.hasSourceKeyInHistory(incoming.source, incoming.sourceKey)
+        ) {
+            return Decision(Action.DROP_EXACT)
+        }
         val since = incoming.timestamp - FLAG_WINDOW_MS
         val recent = dao.getRecentRowsForDedup(since)
         return evaluatePure(incoming, recent)

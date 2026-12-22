@@ -216,7 +216,10 @@ internal fun SignInEmailStep(
                 }
             ),
             inputTestTag = "auth_signin_email_input",
-            isError = state.errorMessage != null
+            isError = state.errorMessage != null,
+            modifier = Modifier
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
         )
     }
 }
@@ -277,11 +280,26 @@ internal fun AuthOtpVerificationStep(
                             val sid = su.createdSessionId
                             if (!sid.isNullOrBlank()) {
                                 Clerk.auth.setActive(sid)
+                                    .onSuccess {
+                                        PiggyAnalytics.trackAuthAction("signup", "otp", "verified")
+                                        state.isLoading = false
+                                        onSignUpVerified()
+                                    }
+                                    .onFailure { setActiveErr ->
+                                        state.isLoading = false
+                                        PiggyAnalytics.trackAuthError("signup", "otp", "set_active_failed")
+                                        state.errorMessage = getClerkAuthErrorMessage(context, setActiveErr)
+                                    }
+                            } else {
+                                state.isLoading = false
+                                PiggyAnalytics.trackAuthError("signup", "otp", "missing_session_id")
+                                state.errorMessage = context.getString(R.string.auth_error_signin_incomplete)
                             }
+                        } else {
+                            PiggyAnalytics.trackAuthAction("signup", "otp", "verified")
+                            state.isLoading = false
+                            onSignUpVerified()
                         }
-                        PiggyAnalytics.trackAuthAction("signup", "otp", "verified")
-                        state.isLoading = false
-                        onSignUpVerified()
                     }?.onFailure { err ->
                         state.isLoading = false
                         PiggyAnalytics.trackAuthError("signup", "otp", "invalid_or_expired_otp")
@@ -297,11 +315,15 @@ internal fun AuthOtpVerificationStep(
                         val sid = si.createdSessionId
                         if (!sid.isNullOrBlank()) {
                             PiggyAnalytics.trackAuthAction("signin", "otp", "verified")
-                            Clerk.auth.setActive(sid).onFailure { setActiveErr ->
-                                state.isLoading = false
-                                PiggyAnalytics.trackAuthError("signin", "otp", "set_active_failed")
-                                state.errorMessage = getClerkAuthErrorMessage(context, setActiveErr)
-                            }
+                            Clerk.auth.setActive(sid)
+                                .onSuccess {
+                                    state.isLoading = false
+                                }
+                                .onFailure { setActiveErr ->
+                                    state.isLoading = false
+                                    PiggyAnalytics.trackAuthError("signin", "otp", "set_active_failed")
+                                    state.errorMessage = getClerkAuthErrorMessage(context, setActiveErr)
+                                }
                         } else {
                             state.isLoading = false
                             PiggyAnalytics.trackAuthError("signin", "otp", "signin_incomplete")

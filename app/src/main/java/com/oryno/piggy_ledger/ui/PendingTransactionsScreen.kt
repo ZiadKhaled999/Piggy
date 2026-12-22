@@ -42,6 +42,7 @@ import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -243,8 +244,13 @@ fun DuplicateGroupCard(
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(when (tx.source) { "AUTOMATIC_NOTIFICATION" -> stringResource(R.string.source_notification) else -> stringResource(R.string.source_sms) }, fontSize = 11.sp, color = NavyDark)
                     Spacer(Modifier.width(6.dp))
-                    Text(tx.merchant, fontSize = 13.sp, color = NavyDark, modifier = Modifier.weight(1f))
-                    Text(String.format(Locale.US, "%s%.2f %s", if (tx.amount > 0) "+" else "-", Math.abs(tx.amount), txCurrency), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(tx.merchant, fontSize = 13.sp, color = NavyDark, modifier = Modifier.weight(1f).piggyReplayMask())
+                    Text(
+                        text = String.format(Locale.US, "%s%.2f %s", if (tx.amount > 0) "+" else "-", Math.abs(tx.amount), txCurrency),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.piggyReplayMask()
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -323,7 +329,8 @@ fun PendingTransactionItem(
                         fontSize = 15.sp,
                         color = NavyDark,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Spacer(Modifier.width(6.dp))
                     Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -355,7 +362,8 @@ fun PendingTransactionItem(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 14.sp,
                     color = if (tx.amount > 0) Color(0xFF10B981) else PinkPrimary,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.piggyReplayMask()
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
@@ -438,13 +446,15 @@ fun ResolveTransactionBottomSheetContent(
                         text = transaction.sender.ifBlank { transaction.merchant },
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = NavyDark
+                        color = NavyDark,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Text(
                         text = String.format(Locale.US, "%s%.2f %s", if (transaction.amount > 0) "+" else "-", Math.abs(transaction.amount), txCurrency),
                         fontWeight = FontWeight.Black,
                         fontSize = 17.sp,
-                        color = if (transaction.amount > 0) Color(0xFF10B981) else PinkPrimary
+                        color = if (transaction.amount > 0) Color(0xFF10B981) else PinkPrimary,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
 
@@ -468,7 +478,9 @@ fun ResolveTransactionBottomSheetContent(
                             fontSize = 12.sp,
                             color = NavyDark.copy(alpha = 0.8f),
                             lineHeight = 17.sp,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .piggyReplayMask()
                         )
                     }
                 }
@@ -533,14 +545,16 @@ fun ResolveTransactionBottomSheetContent(
                                     color = NavyDark,
                                     fontSize = 14.sp,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                                 Text(
                                     text = "${account.type.name} • ${account.current_balance} ${account.currency}",
                                     color = TextLight,
                                     fontSize = 12.sp,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))

@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
@@ -212,7 +214,9 @@ fun FeedbackSettingsView(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .weight(1f)
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore(),
                         textStyle = LocalTextStyle.current.copy(
                             fontSize = 13.5.sp,
                             color = NavyDark

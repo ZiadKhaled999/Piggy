@@ -1,17 +1,33 @@
 package com.oryno.piggy_ledger.data
 
 import android.content.Context
+import android.util.Log
+import androidx.datastore.core.CorruptionException
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.IOException
 
 class NotificationParserPrefs(private val context: Context) {
+
+    private val safeData: Flow<Preferences>
+        get() = context.dataStore.data.catch { e ->
+            if (e is IOException || e is CorruptionException) {
+                Log.e("NotificationParserPrefs", "DataStore read failed, using defaults", e)
+                emit(emptyPreferences())
+            } else {
+                throw e
+            }
+        }
 
     companion object {
         val ENABLED = booleanPreferencesKey("notification_parser_enabled")
@@ -37,9 +53,9 @@ class NotificationParserPrefs(private val context: Context) {
         }
     }
 
-    val enabled: Flow<Boolean> = context.dataStore.data.map { it[ENABLED] ?: false }
-    val watchedPackages: Flow<Set<String>> = context.dataStore.data.map { it[WATCHED] ?: emptySet() }
-    val packageAccountMap: Flow<Map<String, List<String>>> = context.dataStore.data.map {
+    val enabled: Flow<Boolean> = safeData.map { it[ENABLED] ?: false }
+    val watchedPackages: Flow<Set<String>> = safeData.map { it[WATCHED] ?: emptySet() }
+    val packageAccountMap: Flow<Map<String, List<String>>> = safeData.map {
         decodePackageAccounts(it[PACKAGE_ACCOUNTS])
     }
 

@@ -4,13 +4,19 @@ import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.GetTokenOptions
 import com.clerk.api.session.fetchToken
+import com.oryno.piggy_ledger.BuildConfig
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.AiChatMessage
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
+import com.oryno.piggy_ledger.data.UserPreferences
+import com.oryno.piggy_ledger.ui.CurrencyConverter
+import com.oryno.piggy_ledger.ui.wealth.MarketCountries
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -119,8 +125,7 @@ class AiChatRepository(
 
     suspend fun deleteConversation(context: android.content.Context, id: String) {
         val now = System.currentTimeMillis()
-        dao.deleteConversationById(id, now)
-        dao.deleteChatMessagesForConversation(id, now)
+        dao.deleteConversationWithMessages(id, now)
         triggerSync(context)
     }
 
@@ -204,6 +209,25 @@ class AiChatRepository(
             String.format(java.util.Locale.US, "%.2f", absVal)
         }
         return "$formatted $currency"
+    }
+
+    private fun toPrimaryAmount(amount: Double, fromCurrency: String?, primaryCurrency: String): Double {
+        return CurrencyConverter.convert(amount, fromCurrency ?: primaryCurrency, primaryCurrency) ?: amount
+    }
+
+    private fun monthlyEquivalent(amount: Double, billingCycle: String): Double {
+        return when (billingCycle.uppercase(java.util.Locale.US)) {
+            "WEEKLY" -> amount * 4.33
+            "QUARTERLY" -> amount / 3.0
+            "YEARLY", "ANNUAL" -> amount / 12.0
+            else -> amount
+        }
+    }
+
+    private fun redactPromptPii(text: String): String {
+        return text
+            .replace(Regex("""\b(?:\d[ -]?){12,19}\b"""), "[REDACTED_CARD]")
+            .replace(Regex("""(?:\+?20|0)?1[0125]\d{8}\b"""), "[REDACTED_PHONE]")
     }
 
     private enum class PlannedStepType {
@@ -481,10 +505,17 @@ class AiChatRepository(
             val pending = dao.getAllPendingTransactionsSync().filter { !it.is_deleted }
             val subscriptions = dao.getAllSubscriptionsSync().filter { !it.is_deleted }
             val assets = dao.getAllAssetsSync().filter { !it.is_deleted }
+            val countryCode = if (context != null) {
+                UserPreferences(context).marketCountryCode.firstOrNull()?.takeIf { it.isNotBlank() } ?: "EG"
+            } else {
+                "EG"
+            }
             val liveRates = kotlinx.coroutines.withTimeoutOrNull(3000L) {
                 com.oryno.piggy_ledger.data.repository.MarketRatesRepository(dao)
-                    .getOrFetchMarketRates(countryCode = "EG", forceRefresh = false)
+                    .getOrFetchMarketRates(countryCode = countryCode, forceRefresh = false)
             } ?: dao.getLiveMarketRatesSync() ?: com.oryno.piggy_ledger.data.LiveMarketRatesEntity()
+            val ratesCurrency = liveRates.currency.takeIf { it.isNotBlank() && it != "???" }
+                ?: MarketCountries.findByCode(countryCode).currency
             val portfolioValuation = com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase()(assets, liveRates)
             val journalTransfers = dao.getAllJournalEntriesSync()
                 .filter { !it.is_deleted && it.type == com.oryno.piggy_ledger.data.JournalType.TRANSFER }
@@ -600,8 +631,12 @@ class AiChatRepository(
                         if (scopedTxs.isEmpty()) {
                             formatString(context, R.string.ai_step_tx_empty, "No transactions recorded in this window")
                         } else {
-                            val outTotal = scopedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                            val inTotal = scopedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                            val outTotal = scopedTxs.filter { it.amount < 0 }.sumOf { tx ->
+                                toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                            }
+                            val inTotal = scopedTxs.filter { it.amount > 0 }.sumOf { tx ->
+                                toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                            }
                             formatString(
                                 context,
                                 R.string.ai_step_tx_result,
@@ -619,7 +654,9 @@ class AiChatRepository(
                                     it.source.contains(focusKeyword, ignoreCase = true)
                             }
                             if (matches.isNotEmpty()) {
-                                val matchedTotal = matches.sumOf { kotlin.math.abs(it.amount) }
+                                val matchedTotal = matches.sumOf { tx ->
+                                    toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                                }
                                 formatString(
                                     context,
                                     R.string.ai_step_keyword_result,
@@ -638,7 +675,11 @@ class AiChatRepository(
                         } else {
                             val grouped = scopedTxs.filter { it.amount < 0 }
                                 .groupBy { it.merchant.ifBlank { "Other" } }
-                                .mapValues { e -> e.value.sumOf { kotlin.math.abs(it.amount) } }
+                                .mapValues { e ->
+                                    e.value.sumOf { tx ->
+                                        toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                                    }
+                                }
                             val top = grouped.maxByOrNull { it.value }
                             if (top != null) {
                                 formatString(
@@ -658,7 +699,7 @@ class AiChatRepository(
                         if (accounts.isEmpty()) {
                             formatString(context, R.string.ai_step_acc_empty, "No active accounts added yet")
                         } else {
-                            val net = accounts.sumOf { it.current_balance }
+                            val net = accounts.sumOf { toPrimaryAmount(it.current_balance, it.currency, primaryCurrency) }
                             formatString(
                                 context,
                                 R.string.ai_step_acc_result,
@@ -725,8 +766,12 @@ class AiChatRepository(
                     }
                     PlannedStepType.PACE_CALC -> {
                         val windowDays = (timeframe?.days ?: 30).coerceAtLeast(1)
-                        val outSum = scopedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                        val inSum = scopedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                        val outSum = scopedTxs.filter { it.amount < 0 }.sumOf { tx ->
+                            toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                        }
+                        val inSum = scopedTxs.filter { it.amount > 0 }.sumOf { tx ->
+                            toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                        }
                         val avgDaily = outSum / windowDays.toDouble()
                         val netFlow = inSum - outSum
                         val sign = if (netFlow >= 0) "+" else "-"
@@ -743,8 +788,8 @@ class AiChatRepository(
                             formatString(
                                 context,
                                 R.string.ai_step_invest_rates_only,
-                                "Live Gold 21K: ${formatCompactAmount(liveRates.gold21k, "EGP")}/g",
-                                formatCompactAmount(liveRates.gold21k, "EGP")
+                                "Live Gold 21K: ${formatCompactAmount(liveRates.gold21k, ratesCurrency)}/g",
+                                formatCompactAmount(liveRates.gold21k, ratesCurrency)
                             )
                         } else {
                             formatString(
@@ -763,11 +808,7 @@ class AiChatRepository(
                             val activeMonthly = subscriptions
                                 .filter { it.isActive && it.status.equals("ACTIVE", ignoreCase = true) }
                                 .sumOf { sub ->
-                                    when (sub.billingCycle.uppercase(java.util.Locale.US)) {
-                                        "WEEKLY" -> sub.amount * 4.33
-                                        "YEARLY", "ANNUAL" -> sub.amount / 12.0
-                                        else -> sub.amount
-                                    }
+                                    toPrimaryAmount(monthlyEquivalent(sub.amount, sub.billingCycle), sub.currency, primaryCurrency)
                                 }
                             formatString(
                                 context,
@@ -793,12 +834,16 @@ class AiChatRepository(
                 delay(160L)
             }
 
-            // Construct complete, uncapped financial snapshot for LLM reasoning
+            // Construct normalized financial snapshot for LLM reasoning
             val includedTxs = allAccountTxs.filter { !excludedAccountIds.contains(it.account_id) }
-            val totalIncome = includedTxs.filter { it.amount > 0 }.sumOf { it.amount }
-            val totalExpenses = includedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-            val totalNetBalance = accounts.sumOf { it.current_balance }
-            val overallBalanceAllAccounts = allAccountsList.sumOf { it.current_balance }
+            val totalIncome = includedTxs.filter { it.amount > 0 }.sumOf { tx ->
+                toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+            }
+            val totalExpenses = includedTxs.filter { it.amount < 0 }.sumOf { tx ->
+                toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+            }
+            val totalNetBalance = accounts.sumOf { toPrimaryAmount(it.current_balance, it.currency, primaryCurrency) }
+            val overallBalanceAllAccounts = allAccountsList.sumOf { toPrimaryAmount(it.current_balance, it.currency, primaryCurrency) }
             val accountSummary = if (allAccountsList.isEmpty()) "No accounts logged yet."
             else allAccountsList.joinToString("\n") { acc ->
                 val excludedTag = if (acc.exclude_from_all) " [EXCLUDED_FROM_NET_TOTAL]" else ""
@@ -806,28 +851,44 @@ class AiChatRepository(
             }
 
             val topExpenseMerchants = scopedTxs.filter { it.amount < 0 }
-                .groupBy { it.merchant.ifBlank { "Uncategorized/Other" } }
-                .mapValues { entry -> entry.value.sumOf { kotlin.math.abs(it.amount) } }
+                .groupBy { redactPromptPii(it.merchant.ifBlank { "Uncategorized/Other" }) }
+                .mapValues { entry ->
+                    entry.value.sumOf { tx ->
+                        toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
+                }
                 .entries.sortedByDescending { it.value }
+                .take(40)
                 .joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
 
             val topIncomeSources = scopedTxs.filter { it.amount > 0 }
-                .groupBy { it.merchant.ifBlank { "General Income" } }
-                .mapValues { entry -> entry.value.sumOf { it.amount } }
+                .groupBy { redactPromptPii(it.merchant.ifBlank { "General Income" }) }
+                .mapValues { entry ->
+                    entry.value.sumOf { tx ->
+                        toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
+                }
                 .entries.sortedByDescending { it.value }
+                .take(25)
                 .joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
 
             val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
-            val txHeader = "All ${scopedTxs.size} transactions ($timeframeLabel, newest first):"
-            val txSummary = if (scopedTxs.isEmpty()) "No transactions logged in this window."
-            else scopedTxs.joinToString("\n") { tx ->
+            val maxSnapshotTxs = 150
+            val shownSnapshotTxs = scopedTxs.take(maxSnapshotTxs)
+            val txHeader = if (scopedTxs.size > maxSnapshotTxs) {
+                "Showing newest $maxSnapshotTxs of ${scopedTxs.size} transactions ($timeframeLabel)"
+            } else {
+                "All ${scopedTxs.size} transactions ($timeframeLabel, newest first):"
+            }
+            val txSummary = if (shownSnapshotTxs.isEmpty()) "No transactions logged in this window."
+            else shownSnapshotTxs.joinToString("\n") { tx ->
                 val dateStr = dateFmt.format(java.util.Date(tx.timestamp))
                 val acc = accountsMap[tx.account_id]
                 val accountName = acc?.name ?: "Account"
                 val cur = acc?.currency ?: primaryCurrency
                 val typeLabel = if (tx.amount >= 0) "INCOME" else "EXPENSE"
                 val exclTag = if (excludedAccountIds.contains(tx.account_id)) " [ExcludedAccount]" else ""
-                "- $dateStr | $accountName$exclTag | $typeLabel | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $cur (${tx.source})"
+                "- $dateStr | $accountName$exclTag | $typeLabel | ${redactPromptPii(tx.merchant.ifBlank { "General Transaction" })}: ${tx.amount} $cur (${tx.source})"
             }
 
             val goalSummary = if (goals.isEmpty()) "No active goals set."
@@ -843,7 +904,7 @@ class AiChatRepository(
                 val totalPaid = pmts.sumOf { it.amount }
                 val remaining = maxOf(0.0, loan.amount - totalPaid)
                 "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $totalPaid | Remaining: $remaining | Paid Off: ${loan.isPaidOff}" +
-                    if (loan.note.isNotBlank()) " | Note: ${loan.note}" else ""
+                    if (loan.note.isNotBlank()) " | Note: ${redactPromptPii(loan.note)}" else ""
             }
 
             val subscriptionSummary = if (subscriptions.isEmpty()) "None."
@@ -854,7 +915,7 @@ class AiChatRepository(
             val totalAssetCost = assets.sumOf {
                 if (it.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) it.principalAmount else it.purchasePrice
             }
-            val liveRatesLine = "Gold 24K: ${liveRates.gold24k} EGP/g | Gold 21K: ${liveRates.gold21k} EGP/g | Gold 18K: ${liveRates.gold18k} EGP/g | Gold Overall Avg: ${(liveRates.gold24k + liveRates.gold21k + liveRates.gold18k) / 3.0} EGP/g | Silver 999: ${liveRates.silver999} EGP/g | Silver 925: ${liveRates.silver925} EGP/g | Silver 900: ${liveRates.silver900} EGP/g"
+            val liveRatesLine = "Gold 24K: ${liveRates.gold24k} $ratesCurrency/g | Gold 21K: ${liveRates.gold21k} $ratesCurrency/g | Gold 18K: ${liveRates.gold18k} $ratesCurrency/g | Gold Overall Avg: ${(liveRates.gold24k + liveRates.gold21k + liveRates.gold18k) / 3.0} $ratesCurrency/g | Silver 999: ${liveRates.silver999} $ratesCurrency/g | Silver 925: ${liveRates.silver925} $ratesCurrency/g | Silver 900: ${liveRates.silver900} $ratesCurrency/g"
             val assetSummary = if (assets.isEmpty()) "None. ($liveRatesLine)"
             else assets.joinToString("\n") { asset ->
                 val liveVal = portfolioValuation.assetValuations[asset.id] ?: 0.0
@@ -869,8 +930,8 @@ class AiChatRepository(
             } + "\nPortfolio Total Value: ${portfolioValuation.totalValue} $primaryCurrency | Total Cost: $totalAssetCost $primaryCurrency | Live Rates -> $liveRatesLine"
 
             val transferSummary = if (journalTransfers.isEmpty()) "None."
-            else journalTransfers.joinToString("\n") { tr ->
-                "- ${dateFmt.format(java.util.Date(tr.date))} | ${tr.description}"
+            else journalTransfers.take(30).joinToString("\n") { tr ->
+                "- ${dateFmt.format(java.util.Date(tr.date))} | ${redactPromptPii(tr.description)}"
             }
 
             val streakInfo = if (context != null) {
@@ -883,17 +944,24 @@ class AiChatRepository(
             }
 
             val pendingSummary = if (pending.isEmpty()) "None."
-            else pending.joinToString("\n") { "- ${it.merchant}: ${it.amount} $primaryCurrency (${it.sender})" }
+            else pending.take(30).joinToString("\n") { "- ${redactPromptPii(it.merchant)}: ${it.amount} (${it.sender})" }
 
             val scopedSliceSection = if (timeframe != null || focusKeyword != null) {
-                val scopedOut = scopedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                val scopedIn = scopedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                val scopedOut = scopedTxs.filter { it.amount < 0 }.sumOf { tx ->
+                    toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                }
+                val scopedIn = scopedTxs.filter { it.amount > 0 }.sumOf { tx ->
+                    toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                }
                 val keywordPart = if (focusKeyword != null) {
                     val kwMatches = scopedTxs.filter {
                         it.merchant.contains(focusKeyword, ignoreCase = true) ||
                             it.source.contains(focusKeyword, ignoreCase = true)
                     }
-                    "\nKeyword Filter \"$focusKeyword\": ${kwMatches.size} matches, total ${kwMatches.sumOf { kotlin.math.abs(it.amount) }} $primaryCurrency"
+                    val kwTotal = kwMatches.sumOf { tx ->
+                        toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
+                    "\nKeyword Filter \"$focusKeyword\": ${kwMatches.size} matches, total $kwTotal $primaryCurrency"
                 } else ""
                 "\n\nQUERY-SCOPED WINDOW (${timeframeLabel}):\nMatching Transactions: ${scopedTxs.size} | Expenses: $scopedOut $primaryCurrency | Income: $scopedIn $primaryCurrency$keywordPart"
             } else ""
@@ -943,6 +1011,8 @@ class AiChatRepository(
             """.trimMargin()
 
             fullSnapshot
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             "Knowledge Hub unavailable."
         }
@@ -1011,7 +1081,11 @@ class AiChatRepository(
                         if (code == 401) {
                             val errBody = body?.string().orEmpty()
                             val (_, embeddedError) = extractAssistantContent(errBody)
-                            android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh): $errBody")
+                            if (BuildConfig.DEBUG) {
+                                android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh): $errBody")
+                            } else {
+                                android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh)")
+                            }
                             lastAuthError = embeddedError
                             if (!attemptedTokenRefresh) {
                                 shouldRetryWithRefreshedToken = true
@@ -1031,7 +1105,11 @@ class AiChatRepository(
 
                         if (!isSuccessful || body == null) {
                             val errBody = body?.string().orEmpty()
-                            android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP $code: $errBody")
+                            if (BuildConfig.DEBUG) {
+                                android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP $code: $errBody")
+                            } else {
+                                android.util.Log.w("AiChat", "DeepSeek stream=$useStreaming HTTP $code")
+                            }
                             val (_, embeddedError) = extractAssistantContent(errBody)
                             val message = when (code) {
                                 429 -> "Piggy is receiving high demand right now. Please try again shortly."
@@ -1122,7 +1200,9 @@ class AiChatRepository(
                                 }
                                 return@use Result.success(parsed) to null
                             } else {
-                                android.util.Log.w("AiChat", "DeepSeek non-stream returned empty/error body: $responseBody")
+                                if (BuildConfig.DEBUG) {
+                                    android.util.Log.w("AiChat", "DeepSeek non-stream returned empty/error body: $responseBody")
+                                }
                                 return@use null to Exception(embeddedError ?: "AI did not produce text content. Please try again.")
                             }
                         }
@@ -1450,13 +1530,14 @@ class AiChatRepository(
                         onToolStepUpdated = {}
                     )
                     val totalTxCount = dao.getAllAccountTransactionsSync().count { !it.is_deleted }
+                    val netIncluded = activeAccounts.sumOf { toPrimaryAmount(it.current_balance, it.currency, primaryCurrency) }
                     ToolExecutionResult(
                         title = title,
                         detailSummary = formatString(
                             context, R.string.ai_step_acc_result,
                             "Loaded ${allAccountsList.size} accounts & $totalTxCount transactions",
                             allAccountsList.size,
-                            formatCompactAmount(activeAccounts.sumOf { it.current_balance }, primaryCurrency)
+                            formatCompactAmount(netIncluded, primaryCurrency)
                         ),
                         argumentsSummary = argsSummary,
                         llmPayload = fullData
@@ -1474,8 +1555,8 @@ class AiChatRepository(
                             llmPayload = "ACCOUNTS: 0 active accounts found."
                         )
                     } else {
-                        val netIncluded = activeAccounts.sumOf { it.current_balance }
-                        val overallAll = targetAccounts.sumOf { it.current_balance }
+                        val netIncluded = activeAccounts.sumOf { toPrimaryAmount(it.current_balance, it.currency, primaryCurrency) }
+                        val overallAll = targetAccounts.sumOf { toPrimaryAmount(it.current_balance, it.currency, primaryCurrency) }
                         val lines = targetAccounts.joinToString("\n") { acc ->
                             val excl = if (acc.exclude_from_all) " [EXCLUDED_FROM_NET_TOTAL]" else ""
                             "- ${acc.name} (${acc.type}): ${acc.current_balance} ${acc.currency} (Provider: ${acc.provider ?: "N/A"})$excl"
@@ -1502,10 +1583,17 @@ class AiChatRepository(
                     val includedTxs = txs.filter { !excludedIds.contains(it.account_id) }
                     val groupedByCategory = txs.groupBy { tx ->
                         if (tx.merchant.contains("|")) tx.merchant.split("|", limit = 2)[0].ifBlank { "Other" } else "General"
-                    }.mapValues { e -> e.value.sumOf { kotlin.math.abs(it.amount) } }
-                        .entries.sortedByDescending { it.value }
-                    val groupedByMerchant = txs.groupBy { it.merchant.ifBlank { "Other" } }
-                        .mapValues { e -> e.value.sumOf { kotlin.math.abs(it.amount) } }
+                    }.mapValues { e ->
+                        e.value.sumOf { tx ->
+                            toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                        }
+                    }.entries.sortedByDescending { it.value }
+                    val groupedByMerchant = txs.groupBy { redactPromptPii(it.merchant.ifBlank { "Other" }) }
+                        .mapValues { e ->
+                            e.value.sumOf { tx ->
+                                toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                            }
+                        }
                         .entries.sortedByDescending { it.value }
                     if (groupedByMerchant.isEmpty()) {
                         ToolExecutionResult(
@@ -1516,10 +1604,12 @@ class AiChatRepository(
                         )
                     } else {
                         val top = groupedByMerchant.first()
-                        val includedSpend = includedTxs.sumOf { kotlin.math.abs(it.amount) }
+                        val includedSpend = includedTxs.sumOf { tx ->
+                            toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                        }
                         val totalAllSpend = groupedByMerchant.sumOf { it.value }
                         val catLines = groupedByCategory.joinToString("\n") { "- Category ${it.key}: ${it.value} $primaryCurrency" }
-                        val merchantLines = groupedByMerchant.joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
+                        val merchantLines = groupedByMerchant.take(50).joinToString("\n") { "- ${it.key}: ${it.value} $primaryCurrency" }
                         ToolExecutionResult(
                             title = title,
                             detailSummary = formatString(
@@ -1592,7 +1682,7 @@ class AiChatRepository(
                             val rem = maxOf(0.0, loan.amount - paid)
                             val dueStr = loan.deadline?.let { " | Due: ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it))}" } ?: ""
                             "- ${loan.type.name} with ${loan.contactName}: Principal ${loan.amount} $primaryCurrency | Paid: $paid | Remaining: $rem | Paid Off: ${loan.isPaidOff}$dueStr" +
-                                if (loan.note.isNotBlank()) " | Note: ${loan.note}" else ""
+                                if (loan.note.isNotBlank()) " | Note: ${redactPromptPii(loan.note)}" else ""
                         }
                         ToolExecutionResult(
                             title = title,
@@ -1619,11 +1709,7 @@ class AiChatRepository(
                         )
                     } else {
                         val activeMonthlyTotal = subs.filter { it.isActive && it.status.equals("ACTIVE", ignoreCase = true) }.sumOf { s ->
-                            when (s.billingCycle.uppercase(java.util.Locale.US)) {
-                                "WEEKLY" -> s.amount * 4.33
-                                "YEARLY", "ANNUAL" -> s.amount / 12.0
-                                else -> s.amount
-                            }
+                            toPrimaryAmount(monthlyEquivalent(s.amount, s.billingCycle), s.currency, primaryCurrency)
                         }
                         val lines = subs.joinToString("\n") { s ->
                             val nextDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(s.nextRenewalDate))
@@ -1641,10 +1727,17 @@ class AiChatRepository(
 
                 "get_investments_and_rates" -> {
                     val assets = dao.getAllAssetsSync().filter { !it.is_deleted }
+                    val countryCode = if (context != null) {
+                        UserPreferences(context).marketCountryCode.firstOrNull()?.takeIf { it.isNotBlank() } ?: "EG"
+                    } else {
+                        "EG"
+                    }
                     val rates = kotlinx.coroutines.withTimeoutOrNull(3000L) {
                         com.oryno.piggy_ledger.data.repository.MarketRatesRepository(dao)
-                            .getOrFetchMarketRates(countryCode = "EG", forceRefresh = false)
+                            .getOrFetchMarketRates(countryCode = countryCode, forceRefresh = false)
                     } ?: dao.getLiveMarketRatesSync() ?: com.oryno.piggy_ledger.data.LiveMarketRatesEntity()
+                    val ratesCurrency = rates.currency.takeIf { it.isNotBlank() && it != "???" }
+                        ?: MarketCountries.findByCode(countryCode).currency
                     val valuation = com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase()(assets, rates)
                     val totalCost = assets.sumOf {
                         if (it.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) it.principalAmount else it.purchasePrice
@@ -1657,9 +1750,9 @@ class AiChatRepository(
                     }
                     ToolExecutionResult(
                         title = title,
-                        detailSummary = "Live Gold 21K ${formatCompactAmount(rates.gold21k, "EGP")}/g • ${assets.size} assets",
+                        detailSummary = "Live Gold 21K ${formatCompactAmount(rates.gold21k, ratesCurrency)}/g • ${assets.size} assets",
                         argumentsSummary = argsSummary,
-                        llmPayload = "LIVE MARKET RATES (EG): Gold 24K=${rates.gold24k}, Gold 21K=${rates.gold21k}, Gold 18K=${rates.gold18k}, Silver 999=${rates.silver999}, Silver 925=${rates.silver925}, Silver 900=${rates.silver900} EGP/g.\nPORTFOLIO SUMMARY: Total Live Value=${valuation.totalValue} $primaryCurrency | Cost Basis=$totalCost $primaryCurrency | Gold=${valuation.goldValue} | Silver=${valuation.silverValue} | Certificates=${valuation.certificateValue}\nHOLDINGS:\n$assetLines"
+                        llmPayload = "LIVE MARKET RATES (${countryCode.uppercase()}): Gold 24K=${rates.gold24k}, Gold 21K=${rates.gold21k}, Gold 18K=${rates.gold18k}, Silver 999=${rates.silver999}, Silver 925=${rates.silver925}, Silver 900=${rates.silver900} $ratesCurrency/g.\nPORTFOLIO SUMMARY: Total Live Value=${valuation.totalValue} $primaryCurrency | Cost Basis=$totalCost $primaryCurrency | Gold=${valuation.goldValue} | Silver=${valuation.silverValue} | Certificates=${valuation.certificateValue}\nHOLDINGS:\n$assetLines"
                     )
                 }
 
@@ -1721,8 +1814,12 @@ class AiChatRepository(
                         (((System.currentTimeMillis() - minTs) / 86_400_000L).toInt() + 1).coerceAtLeast(1)
                     }
                     val includedTxs = txs.filter { !excludedIds.contains(it.account_id) }
-                    val outSum = includedTxs.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                    val inSum = includedTxs.filter { it.amount > 0 }.sumOf { it.amount }
+                    val outSum = includedTxs.filter { it.amount < 0 }.sumOf { tx ->
+                        toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
+                    val inSum = includedTxs.filter { it.amount > 0 }.sumOf { tx ->
+                        toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
                     val avgDaily = outSum / actualDays.toDouble()
                     val netFlow = inSum - outSum
                     val sign = if (netFlow >= 0) "+" else "-"
@@ -1741,7 +1838,7 @@ class AiChatRepository(
                 }
 
                 else -> {
-                    // search_transactions (uncapped full ledger query tool)
+                    // search_transactions (with bounded prompt output and exact rollups)
                     val query = call.arguments["query"]?.trim().orEmpty().takeIf { it.isNotBlank() }
                     val days = call.arguments["days"]?.toIntOrNull()?.takeIf { it > 0 }
                     val txType = call.arguments["tx_type"]?.trim()?.lowercase().orEmpty()
@@ -1769,10 +1866,18 @@ class AiChatRepository(
                         .toList()
 
                     val includedMatched = matched.filter { !excludedIds.contains(it.account_id) }
-                    val outTotal = includedMatched.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                    val inTotal = includedMatched.filter { it.amount > 0 }.sumOf { it.amount }
-                    val allAccountsOut = matched.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                    val allAccountsIn = matched.filter { it.amount > 0 }.sumOf { it.amount }
+                    val outTotal = includedMatched.filter { it.amount < 0 }.sumOf { tx ->
+                        toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
+                    val inTotal = includedMatched.filter { it.amount > 0 }.sumOf { tx ->
+                        toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
+                    val allAccountsOut = matched.filter { it.amount < 0 }.sumOf { tx ->
+                        toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
+                    val allAccountsIn = matched.filter { it.amount > 0 }.sumOf { tx ->
+                        toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                    }
                     val detail = when {
                         query != null && matched.isNotEmpty() -> formatString(
                             context, R.string.ai_step_keyword_result,
@@ -1798,14 +1903,18 @@ class AiChatRepository(
                         )
                     }
 
-                    val shown = if (explicitLimit != null) matched.take(explicitLimit) else matched
+                    val shown = matched.take(explicitLimit ?: 150)
                     val dateFmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
                     val monthFmt = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
                     val monthlyRollup = matched.groupBy { monthFmt.format(java.util.Date(it.timestamp)) }
                         .entries.sortedByDescending { it.key }
                         .joinToString("\n") { (ym, list) ->
-                            val mOut = list.filter { it.amount < 0 }.sumOf { kotlin.math.abs(it.amount) }
-                            val mIn = list.filter { it.amount > 0 }.sumOf { it.amount }
+                            val mOut = list.filter { it.amount < 0 }.sumOf { tx ->
+                                toPrimaryAmount(kotlin.math.abs(tx.amount), accountsMap[tx.account_id]?.currency, primaryCurrency)
+                            }
+                            val mIn = list.filter { it.amount > 0 }.sumOf { tx ->
+                                toPrimaryAmount(tx.amount, accountsMap[tx.account_id]?.currency, primaryCurrency)
+                            }
                             "- $ym (${list.size} tx): Out $mOut $primaryCurrency | In $mIn $primaryCurrency"
                         }
                     val txLines = if (shown.isEmpty()) "None." else shown.joinToString("\n") { tx ->
@@ -1815,7 +1924,7 @@ class AiChatRepository(
                         val cur = acc?.currency ?: primaryCurrency
                         val exclTag = if (excludedIds.contains(tx.account_id)) " [ExcludedAccount]" else ""
                         val kind = if (tx.amount >= 0) "INCOME" else "EXPENSE"
-                        "- $dateStr | $accName$exclTag | $kind | ${tx.merchant.ifBlank { "General Transaction" }}: ${tx.amount} $cur (${tx.source})"
+                        "- $dateStr | $accName$exclTag | $kind | ${redactPromptPii(tx.merchant.ifBlank { "General Transaction" })}: ${tx.amount} $cur (${tx.source})"
                     }
 
                     ToolExecutionResult(
@@ -1826,12 +1935,14 @@ class AiChatRepository(
                     )
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ToolExecutionResult(
                 title = title,
                 detailSummary = "Unable to inspect records right now",
                 argumentsSummary = argsSummary,
-                llmPayload = "TOOL ERROR: Failed to read local database (${e.message})."
+                llmPayload = "TOOL ERROR: Failed to read local database."
             )
         }
     }
@@ -1999,7 +2110,11 @@ class AiChatRepository(
                         if (code == 401) {
                             val errBody = body?.string().orEmpty()
                             val (_, embeddedError) = extractAssistantContent(errBody)
-                            android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh): $errBody")
+                            if (BuildConfig.DEBUG) {
+                                android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh): $errBody")
+                            } else {
+                                android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP 401 (refreshed=$attemptedTokenRefresh)")
+                            }
                             lastAuthError = embeddedError
                             if (!attemptedTokenRefresh) {
                                 shouldRetryWithRefreshedToken = true
@@ -2019,7 +2134,11 @@ class AiChatRepository(
 
                         if (!isSuccessful || body == null) {
                             val errBody = body?.string().orEmpty()
-                            android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP $code: $errBody")
+                            if (BuildConfig.DEBUG) {
+                                android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP $code: $errBody")
+                            } else {
+                                android.util.Log.w("AiChat", "DeepSeek agent stream=$useStreaming HTTP $code")
+                            }
                             val (_, embeddedError) = extractAssistantContent(errBody)
                             val message = when (code) {
                                 429 -> "Piggy is receiving high demand right now. Please try again shortly."
@@ -2494,6 +2613,8 @@ class AiChatRepository(
                     formatCompact = ::formatCompactAmount
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             // Keep message clean if block enrichment fails
         }

@@ -62,5 +62,7 @@ Tracks precious metals (Gold 24k/21k/18k, Silver 999/925/900) and Fixed Deposit 
 
 ## 9. Notes & Resolved Gaps
 - **Resolved (`OQ-04` & `OQ-08`)**: Wired full Privacy Mode toggle + `"••••"` masking across portfolio total, P&L badge, chart tooltip, diversity cards, and holding cards; migrated screen neutrals/semantics to `Color.kt` tokens `[code] ui/WealthCommoditiesScreen.kt:181-2180`.
+- **Resolved — Market Rate Currency Persistence (Room v30)**: `LiveMarketRatesEntity` now persists `currency` and `countryCode` (`MIGRATION_29_30`); when live market rates are unavailable, the UI displays `R.string.not_available` rather than falling back to hardcoded EGP rates `[code] data/Entities.kt`, `[code] data/PiggyLedgerDatabase.kt`, `[code] ui/WealthCommoditiesScreen.kt:1174`.
+- **PostHog Session Replay Masking**: Holdings, valuations, and personal asset details are masked via `piggyReplayMask`, while public `ModernRateCard` market rates remain unmasked via `piggyReplayUnmask` `[code] analytics/PiggyAnalytics.kt`.
 - **Owner-Brief Card Palette Exception**: `AssetCardStack` rotates `AccentBlue`, `PurplePrimary`, `IndigoPrimary`, and `NavyDark` alongside `PinkPrimary` `[code] ui/WealthCommoditiesScreen.kt:1040`.
 - **Other Watchpoints**: `RealDynamicPortfolioChart` builds smooth curve points when `portfolioHistory` has fewer than `5..24` rows `[code] ui/WealthCommoditiesScreen.kt:640-715`; `MiniHoldingSparkline` (`L1504`) and `AssetHoldingCard` (`L1345`) are legacy helpers; compact controls (`32–46.dp`) match `OQ-11` `[owner, code]`.

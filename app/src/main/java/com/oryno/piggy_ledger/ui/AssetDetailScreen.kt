@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.AssetEntity
 import com.oryno.piggy_ledger.data.AssetType
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
@@ -210,7 +211,8 @@ private fun AssetHeroCard(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = NavyDark,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.piggyReplayMask()
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -231,7 +233,8 @@ private fun AssetHeroCard(
                 fontWeight = FontWeight.Black,
                 color = NavyDark,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.piggyReplayMask()
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -246,7 +249,8 @@ private fun AssetHeroCard(
                     text = if (isPrivacyMode) "••••" else "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", pnlPct)}% | ${String.format(Locale.getDefault(), "%,.2f", pnl)} ${stringResource(R.string.currency_egp)}",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = badgeFg
+                    color = badgeFg,
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
         }
@@ -460,7 +464,9 @@ private fun AssetTrendChart(
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .piggyReplayMask()
                         )
                     }
                 }
@@ -474,19 +480,24 @@ private fun AssetTrendChart(
 private fun LiveMarketRateCard(asset: AssetEntity, rates: com.oryno.piggy_ledger.data.LiveMarketRatesEntity) {
     if (asset.type == AssetType.CERTIFICATE) return
 
-    val rate = when (asset.type) {
-        AssetType.GOLD -> when (asset.purity.lowercase()) {
-            "24k" -> rates.gold24k
-            "18k" -> rates.gold18k
+    val rate = if (!rates.isAvailable) 0.0 else when (asset.type) {
+        AssetType.GOLD -> when (asset.purity.lowercase().trim()) {
+            "24k", "24" -> rates.gold24k
+            "22k", "22" -> if (rates.gold24k > 0.0) rates.gold24k * (22.0 / 24.0) else rates.gold21k * (22.0 / 21.0)
+            "18k", "18" -> rates.gold18k
+            "14k", "14" -> if (rates.gold24k > 0.0) rates.gold24k * (14.0 / 24.0) else rates.gold18k * (14.0 / 18.0)
+            "9k", "9" -> if (rates.gold24k > 0.0) rates.gold24k * (9.0 / 24.0) else rates.gold18k * (9.0 / 18.0)
             else -> rates.gold21k
         }
-        AssetType.SILVER -> when (asset.purity) {
+        AssetType.SILVER -> when (asset.purity.trim()) {
             "925" -> rates.silver925
             "900" -> rates.silver900
             else -> rates.silver999
         }
         else -> 0.0
     }
+    val rateAvailable = rates.isAvailable && rate > 0.0
+    val rateCurrency = rates.currency.ifBlank { "EGP" }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -507,10 +518,14 @@ private fun LiveMarketRateCard(asset: AssetEntity, rates: com.oryno.piggy_ledger
                     val label = stringResource(R.string.current_purity_rate_fmt, asset.purity)
                     Text(text = label, fontSize = 12.sp, color = TextLight)
                     Text(
-                        text = stringResource(R.string.egp_per_gram_fmt, String.format(Locale.getDefault(), "%,.0f", rate)),
+                        text = if (rateAvailable) {
+                            "${String.format(Locale.getDefault(), "%,.0f", rate)} $rateCurrency / g"
+                        } else {
+                            stringResource(R.string.not_available)
+                        },
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = NavyDark
+                        color = if (rateAvailable) NavyDark else RedError
                     )
                 }
                 
@@ -554,19 +569,21 @@ private fun AssetMetadataCard(
                 DetailItem(
                     stringResource(R.string.principal_amount),
                     if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", asset.principalAmount)),
-                    Icons.Default.AccountBalance
+                    Icons.Default.AccountBalance,
+                    maskValue = true
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = SlateMutedBg)
-                DetailItem(stringResource(R.string.annual_rate), "${asset.annualRate}%", Icons.Default.Percent)
+                DetailItem(stringResource(R.string.annual_rate), "${asset.annualRate}%", Icons.Default.Percent, maskValue = true)
             } else {
-                DetailItem(stringResource(R.string.weight_label), stringResource(R.string.weight_grams_fmt, asset.weightGrams.toString()), Icons.Default.Scale)
+                DetailItem(stringResource(R.string.weight_label), stringResource(R.string.weight_grams_fmt, asset.weightGrams.toString()), Icons.Default.Scale, maskValue = true)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = SlateMutedBg)
                 DetailItem(stringResource(R.string.purity_type_label), asset.purity, Icons.Default.Verified)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = SlateMutedBg)
                 DetailItem(
                     stringResource(R.string.cost_basis),
                     if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", asset.purchasePrice)),
-                    Icons.Default.Payments
+                    Icons.Default.Payments,
+                    maskValue = true
                 )
             }
         }
@@ -574,11 +591,22 @@ private fun AssetMetadataCard(
 }
 
 @Composable
-private fun DetailItem(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun DetailItem(
+    label: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    maskValue: Boolean = false
+) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(imageVector = icon, contentDescription = null, tint = TextLight, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(12.dp))
         Text(text = label, modifier = Modifier.weight(1f), fontSize = 14.sp, color = TextLight)
-        Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NavyDark)
+        Text(
+            text = value,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = NavyDark,
+            modifier = Modifier.piggyReplayMask(maskValue)
+        )
     }
 }

@@ -8,10 +8,14 @@ import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.data.UserPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 class SmsNotificationListenerService : NotificationListenerService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // Common SMS apps packages
     private val messagingApps = listOf(
@@ -44,12 +48,13 @@ class SmsNotificationListenerService : NotificationListenerService() {
             return
         }
 
-        CoroutineScope(Dispatchers.IO).launch {
+        serviceScope.launch {
             try {
                 val db = PiggyLedgerDatabase.getInstance(applicationContext)
                 val accounts = db.piggyLedgerDao().getAllAccountsSync()
+                    .filter { !it.is_deleted && !it.isSystemAccount }
 
-                // Gather dynamic identifiers from user's configured accounts
+                // Gather dynamic identifiers from active non-system user accounts
                 val dynamicIdentifiers = mutableListOf<String>()
                 accounts.forEach { account ->
                     account.provider?.takeIf { it.isNotBlank() }?.let { dynamicIdentifiers.add(it) }
@@ -70,14 +75,19 @@ class SmsNotificationListenerService : NotificationListenerService() {
                     Log.e("SmsNotifListener", "Error parsing custom keywords", e)
                 }
 
-                val allTrustedTokens = (
-                    BankProviderRegistry.getAllKnownSmsTokens() +
-                    defaultProviders +
-                    dynamicIdentifiers +
-                    customKeywordsList
-                ).flatMap { normalizeToken(it) }.distinct()
+                val staticTokens = BankProviderRegistry.getAllKnownSmsTokens() + defaultProviders
+                val exactTwoCharTokens = staticTokens
+                    .map { it.trim() }
+                    .filter { it.length == 2 }
+                    .distinct()
 
-                val isTrusted = isTrustedSender(sender, allTrustedTokens)
+                val substringTokens = (
+                    staticTokens.flatMap { normalizeToken(it) } +
+                    dynamicIdentifiers.flatMap { normalizeToken(it) } +
+                    customKeywordsList.flatMap { normalizeToken(it) }
+                ).distinct()
+
+                val isTrusted = isTrustedSender(sender, substringTokens, exactTwoCharTokens)
 
                 if (isTrusted) {
                     Log.d("SmsNotifListener", "Processing SMS notification from trusted sender")
@@ -92,6 +102,11 @@ class SmsNotificationListenerService : NotificationListenerService() {
                 Log.e("SmsNotifListener", "Error processing incoming SMS notification", e)
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        serviceScope.cancel()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -125,17 +140,27 @@ class SmsNotificationListenerService : NotificationListenerService() {
             return true
         }
 
-        internal fun normalizeToken(token: String): List<String> {
+        internal fun normalizeToken(token: String, minLen: Int = 3): List<String> {
             val clean = token.trim()
             val noSpaces = clean.replace(" ", "").replace("-", "").replace("_", "")
-            val words = clean.split(" ", "-", "_").filter { it.length >= 2 }
-            return (listOf(clean, noSpaces) + words).filter { it.length >= 2 }
+            val words = clean.split(" ", "-", "_").filter { it.length >= minLen }
+            return (listOf(clean, noSpaces) + words).filter { it.length >= minLen }
         }
 
-        internal fun isTrustedSender(sender: String, trustedTokens: Collection<String>): Boolean {
+        internal fun isTrustedSender(
+            sender: String,
+            trustedTokens: Collection<String>,
+            exactTwoCharTokens: Collection<String> = emptyList()
+        ): Boolean {
             val cleanSender = sender.replace(" ", "").replace("-", "").replace("_", "")
+            if (exactTwoCharTokens.any { token ->
+                    cleanSender.equals(token, ignoreCase = true) || sender.equals(token, ignoreCase = true)
+                }
+            ) {
+                return true
+            }
             return trustedTokens.any { token ->
-                token.length >= 2 && (
+                token.length >= 3 && (
                     cleanSender.contains(token, ignoreCase = true) ||
                     sender.contains(token, ignoreCase = true)
                 )

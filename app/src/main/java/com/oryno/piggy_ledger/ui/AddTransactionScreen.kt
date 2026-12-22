@@ -52,6 +52,8 @@ import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.PI
@@ -185,6 +187,7 @@ fun AddTransactionScreen(
     var txHint by remember { mutableStateOf("") }
     var selectedTimestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var applyInstaPayFee by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     val allCategories = remember { mutableStateListOf<TransactionCategory>().apply { addAll(categoriesList.filter { it.key != "cat_transfer" && it.key != "transfer" }) } }
     var showCreateCategorySheet by remember { mutableStateOf(false) }
@@ -292,7 +295,7 @@ fun AddTransactionScreen(
                                         onNavigateToTransfer.invoke()
                                     }
                                 } else null,
-                                onNext = { if (txAmountStr.toDoubleOrNull() != null && txAmountStr.toDoubleOrNull()!! > 0) currentStep = 1 }
+                                onNext = { if (txAmountStr.toDoubleOrNull()?.isValidAmount() == true) currentStep = 1 }
                             )
                             1 -> Step1CategoryArcWheelScreen(
                                 isExpense = isExpense,
@@ -339,11 +342,19 @@ fun AddTransactionScreen(
                                 },
                                 applyInstaPayFee = applyInstaPayFee,
                                 onInstaPayFeeToggled = { applyInstaPayFee = it },
+                                isSubmitting = isSubmitting,
                                 onConfirm = {
+                                    if (isSubmitting) return@Step4ConfirmationScreen
                                     val amt = txAmountStr.toDoubleOrNull()
-                                    if (amt != null && amt > 0.0 && sourceAccountId.isNotEmpty()) {
+                                    if (amt != null && amt.isValidAmount() && sourceAccountId.isNotEmpty()) {
+                                        isSubmitting = true
                                         var finalAmt = if (isExpense) -amt else amt
-                                        if (isExpense && applyInstaPayFee && activeSourceAccount?.insta_pay_fee == true) {
+                                        if (
+                                            isExpense &&
+                                            applyInstaPayFee &&
+                                            activeSourceAccount?.insta_pay_fee == true &&
+                                            activeSourceAccount.currency.equals("EGP", ignoreCase = true)
+                                        ) {
                                             val feeAmt = minOf(amt * 0.001, 20.0)
                                             finalAmt -= feeAmt
                                         }
@@ -531,7 +542,8 @@ fun Step0AmountScreen(
                     fontWeight = FontWeight.Black,
                     color = NavyDark,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask()
                 )
             }
         }
@@ -546,7 +558,7 @@ fun Step0AmountScreen(
             listOf(50, 100, 200, 500).forEach { addVal ->
                 SuggestionChip(
                     onClick = {
-                        val curr = amountStr.toDoubleOrNull() ?: 0.0
+                        val curr = amountStr.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
                         onAmountChanged(String.format(Locale.US, "%.0f", curr + addVal))
                     },
                     label = {
@@ -634,7 +646,7 @@ fun Step0AmountScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Continue Button
-        val isAmountValid = amountStr.toDoubleOrNull() != null && amountStr.toDoubleOrNull()!! > 0
+        val isAmountValid = amountStr.toDoubleOrNull()?.isValidAmount() == true
         Button(
             onClick = onNext,
             enabled = isAmountValid,
@@ -861,12 +873,19 @@ fun Step2AccountSelectionScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             val nameWithLabel = if (!acc.label.isNullOrBlank()) "${acc.name} (${acc.label})" else acc.name
-                            Text(text = nameWithLabel, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NavyDark)
+                            Text(
+                                text = nameWithLabel,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = NavyDark,
+                                modifier = Modifier.piggyReplayMask()
+                            )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "${getCurrencySymbol(acc.currency)} ${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)}",
                                 fontSize = 13.sp,
-                                color = Color(0xFF64748B)
+                                color = Color(0xFF64748B),
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
 
@@ -958,7 +977,10 @@ fun Step3DescriptionHintScreen(
                 value = description,
                 onValueChange = onDescriptionChanged,
                 placeholder = { Text(if (isExpense) stringResource(R.string.where_did_you_spend_placeholder) else stringResource(R.string.source_of_income_placeholder)) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color.White,
@@ -997,7 +1019,10 @@ fun Step3DescriptionHintScreen(
                 value = hint,
                 onValueChange = onHintChanged,
                 placeholder = { Text(stringResource(R.string.add_extra_note_memo)) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 minLines = 3,
                 maxLines = 5,
                 shape = RoundedCornerShape(16.dp),
@@ -1043,6 +1068,7 @@ fun Step4ConfirmationScreen(
     onPickDateClicked: () -> Unit,
     applyInstaPayFee: Boolean,
     onInstaPayFeeToggled: (Boolean) -> Unit,
+    isSubmitting: Boolean = false,
     onConfirm: () -> Unit
 ) {
     val formattedDate = remember(timestamp) {
@@ -1102,9 +1128,9 @@ fun Step4ConfirmationScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // INSTAPAY FEE OPTION (IF APPLICABLE)
-            if (isExpense && selectedAccount?.insta_pay_fee == true) {
-                val rawAmt = amountStr.toDoubleOrNull() ?: 0.0
+            // INSTAPAY FEE OPTION (IF APPLICABLE - EGP ONLY)
+            if (isExpense && selectedAccount?.insta_pay_fee == true && selectedAccount.currency.equals("EGP", ignoreCase = true)) {
+                val rawAmt = amountStr.toDoubleOrNull()?.takeIf { it.isValidAmount() } ?: 0.0
                 val feeAmt = minOf(rawAmt * 0.001, 20.0)
 
                 Surface(
@@ -1131,7 +1157,13 @@ fun Step4ConfirmationScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.add_instapay_fee), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NavyDark)
                             if (applyInstaPayFee && feeAmt > 0) {
-                                Text(stringResource(R.string.fee_format, currencySymbol, String.format(Locale.getDefault(), "%,.2f", feeAmt)), fontSize = 12.sp, color = PinkPrimary, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = stringResource(R.string.fee_format, currencySymbol, String.format(Locale.getDefault(), "%,.2f", feeAmt)),
+                                    fontSize = 12.sp,
+                                    color = PinkPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.piggyReplayMask()
+                                )
                             }
                         }
                     }
@@ -1163,7 +1195,8 @@ fun Step4ConfirmationScreen(
                             text = "${if (isExpense) "-" else "+"}$currencySymbol $amountStr",
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Black,
-                            color = if (isExpense) PinkPrimary else Color(0xFF10B981)
+                            color = if (isExpense) PinkPrimary else Color(0xFF10B981),
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
 
@@ -1171,9 +1204,17 @@ fun Step4ConfirmationScreen(
 
                     // Summary Rows
                     SummaryDetailRow(label = stringResource(R.string.category_title), value = selectedCategory?.let { resolveCategoryDisplayName(it.key) } ?: stringResource(R.string.cat_other))
-                    SummaryDetailRow(label = stringResource(R.string.select_account), value = selectedAccount?.name ?: stringResource(R.string.select_account))
+                    SummaryDetailRow(
+                        label = stringResource(R.string.select_account),
+                        value = selectedAccount?.name ?: stringResource(R.string.select_account),
+                        maskValue = selectedAccount != null
+                    )
                     if (description.isNotBlank()) {
-                        SummaryDetailRow(label = stringResource(R.string.merchant_description), value = description)
+                        SummaryDetailRow(
+                            label = stringResource(R.string.merchant_description),
+                            value = description,
+                            maskValue = true
+                        )
                     }
                 }
             }
@@ -1185,6 +1226,7 @@ fun Step4ConfirmationScreen(
         // CONFIRM BUTTON
         Button(
             onClick = onConfirm,
+            enabled = !isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 8.dp)
@@ -1200,14 +1242,20 @@ fun Step4ConfirmationScreen(
 }
 
 @Composable
-fun SummaryDetailRow(label: String, value: String) {
+fun SummaryDetailRow(label: String, value: String, maskValue: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = label, fontSize = 13.sp, color = TextLight)
-        Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NavyDark)
+        Text(
+            text = value,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = NavyDark,
+            modifier = Modifier.piggyReplayMask(maskValue)
+        )
     }
 }
 

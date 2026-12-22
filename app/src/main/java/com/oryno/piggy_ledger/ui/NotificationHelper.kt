@@ -131,7 +131,8 @@ class NotificationHelper(private val context: Context) {
                 .setContentIntent(getMainActivityPendingIntent("loans", notificationId))
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(buildPublicVersion(CHANNEL_DEADLINE_ID, R.drawable.img_app_logo))
 
             notificationManager.notify(notificationId, builder.build())
         } catch (e: Throwable) {
@@ -187,9 +188,12 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(getMainActivityPendingIntent())
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
 
-        notificationManager.notify(NOTIF_ID_STREAK, builder.build())
+        try {
+            notificationManager.notify(NOTIF_ID_STREAK, builder.build())
+        } catch (_: SecurityException) { }
     }
 
     fun showGoalReminderNotification(goalName: String, amountLeft: String) {
@@ -209,9 +213,12 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(getMainActivityPendingIntent())
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
 
-        notificationManager.notify(NOTIF_ID_GOAL, builder.build())
+        try {
+            notificationManager.notify(NOTIF_ID_GOAL, builder.build())
+        } catch (_: SecurityException) { }
     }
 
     fun showMotivationNotification(quote: String) {
@@ -230,9 +237,12 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(getMainActivityPendingIntent())
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
 
-        notificationManager.notify(NOTIF_ID_MOTIVATION, builder.build())
+        try {
+            notificationManager.notify(NOTIF_ID_MOTIVATION, builder.build())
+        } catch (_: SecurityException) { }
     }
 
     fun showAuthNotification(isSignedIn: Boolean) {
@@ -252,9 +262,12 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(getMainActivityPendingIntent())
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
 
-        notificationManager.notify(NOTIF_ID_AUTH, builder.build())
+        try {
+            notificationManager.notify(NOTIF_ID_AUTH, builder.build())
+        } catch (_: SecurityException) { }
     }
 
     fun showTransactionProcessedNotification(
@@ -293,9 +306,12 @@ class NotificationHelper(private val context: Context) {
             .setAutoCancel(true)
             .setSound(defaultSoundUri)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
 
-        notificationManager.notify(System.currentTimeMillis().toInt(), builder.build())
+        try {
+            notificationManager.notify(nextTxNotificationId.getAndIncrement(), builder.build())
+        } catch (_: SecurityException) { }
     }
 
     fun showSubscriptionDueNotification(
@@ -338,7 +354,8 @@ class NotificationHelper(private val context: Context) {
                 .setContentIntent(getMainActivityPendingIntent("subscriptions", notifId))
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
 
             notificationManager.notify(notifId, builder.build())
         } catch (e: Throwable) {
@@ -354,7 +371,17 @@ class NotificationHelper(private val context: Context) {
         } catch (_: Exception) { }
     }
 
+    private fun buildPublicVersion(channelId: String, smallIconRes: Int): android.app.Notification {
+        return NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(smallIconRes)
+            .setContentTitle(localizedContext.getString(R.string.app_name))
+            .setContentText("New activity")
+            .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary))
+            .build()
+    }
+
     companion object {
+        private val nextTxNotificationId = java.util.concurrent.atomic.AtomicInteger(40_000)
         const val CHANNEL_DEADLINE_ID = "deadline_reminders"
         const val CHANNEL_REMINDERS_ID = "daily_reminders"
         const val CHANNEL_ANNOUNCEMENTS_ID = "piggy_announcements"

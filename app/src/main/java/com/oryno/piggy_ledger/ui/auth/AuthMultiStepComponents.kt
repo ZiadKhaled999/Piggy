@@ -5,6 +5,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -495,7 +497,8 @@ internal fun AuthMinimalTextField(
     inputTestTag: String? = null,
     isError: Boolean = false,
     showUnderline: Boolean = false,
-    autoFocus: Boolean = false
+    autoFocus: Boolean = false,
+    maskInput: Boolean = true
 ) {
     var isFocused by remember { mutableStateOf(false) }
     var clickPlayTrigger by remember { mutableIntStateOf(0) }
@@ -589,6 +592,8 @@ internal fun AuthMinimalTextField(
                 interactionSource = fieldInteractionSource,
                 modifier = baseFieldModifier
                     .onFocusChanged { isFocused = it.isFocused }
+                    .piggyReplayMask(maskInput)
+                    .piggyAutocaptureIgnore(maskInput)
                     .then(if (inputTestTag != null) Modifier.testTag(inputTestTag) else Modifier),
                 decorationBox = { innerTextField ->
                     Box(

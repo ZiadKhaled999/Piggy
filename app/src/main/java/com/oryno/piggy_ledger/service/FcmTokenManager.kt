@@ -230,6 +230,8 @@ object FcmTokenManager {
                     }
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
             null to (t.message ?: t.javaClass.simpleName)
         }

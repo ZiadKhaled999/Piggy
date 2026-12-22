@@ -5,12 +5,12 @@
 
 ## Phase Checklist
 
-- [x] **Phase 0 — Recon**: Checked `.git` (`NOT FOUND`), scanned for contract/skill docs (`NOT FOUND`), read `AGENTS.md`, `changelog/*.md`, `app/README.md`, `fixes/00_diagnosis.md`, `first_install_crash_fixes/{00,05}`, `app/build.gradle.kts`, `Screens.kt`, `PiggyLedgerApp.kt`, `MainActivity.kt`, theme files; initialized `_meta/sources.md` & `_meta/progress.md`.
+- [x] **Phase 0 — Recon**: Checked `.git` (`NOT FOUND`), scanned for contract/skill docs (`NOT FOUND`), read `AGENTS.md`, `changelog/*.md`, `app/README.md`, `changelog/fixes/00_diagnosis.md`, `changelog/first_install_crash_fixes/{00,05}`, `app/build.gradle.kts`, `Screens.kt`, `PiggyLedgerApp.kt`, `MainActivity.kt`, theme files; initialized `_meta/sources.md` & `_meta/progress.md`.
 - [x] **Phase 1 — Tokens**: `extract_tokens.py`, `tokens/{colors,typography,spacing,radii,elevation,motion}.json`, `tokens/tokens.md`, `00-philosophy.md`.
 - [x] **Phase 2 — Components**: `components/_template.md` + 7 docs covering all 7 signature components, hero/motion/chart families, and `>=3` call-site reusable components.
 - [x] **Phase 3 — Screens**: Document all 37 screens, sub-screens, bottom sheets, dialogs, and overlays (Batches 1–4 complete).
 - [x] **Phase 4 — Conduct**: `conduct/_template.md`, 11 conduct docs (`signature-components` w/ scarcity matrix, `surface-choice`, `feedback`, `haptics`, `confirmation-and-destructive`, `motion`, `money-display`, `responsive`, `navigation`, `empty-loading-error`, `inputs-and-forms`).
-- [x] **Phase 5 — Decisions**: `decisions/_template.md` + `ADR-001`..`ADR-006` reconstructed from `changelog/`, `fixes/`, `first_install_crash_fixes/`, `[owner]`, `[code]` (`[git: NOT FOUND]` explicitly logged).
+- [x] **Phase 5 — Decisions**: `decisions/_template.md` + `ADR-001`..`ADR-006` reconstructed from `changelog/`, `changelog/fixes/`, `changelog/first_install_crash_fixes/`, `[owner]`, `[code]` (`[git: NOT FOUND]` explicitly logged).
 - [x] **Phase 6 — Assets, Index, Integration & Validation**: `assets/{icons-and-logos,fonts-and-lottie}.md`, `INDEX.md`, `INTEGRATION.md`, `OPEN_QUESTIONS.md`, `validate_design_conduct.py`.
 
 ---

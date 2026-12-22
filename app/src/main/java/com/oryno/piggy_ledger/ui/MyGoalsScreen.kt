@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.ui.goals.HabitHiveCanvas
 import com.oryno.piggy_ledger.ui.goals.distributeGoalsIntoHoneycomb
 
@@ -138,6 +139,7 @@ fun MyGoalsScreen(
                 onOpenGoal = onNavigateToGoal,
                 modifier = Modifier
                     .fillMaxSize()
+                    .piggyReplayMask()
                     .testTag("habit_hive_canvas")
             )
         }

@@ -552,37 +552,46 @@ class UserPreferences(private val context: Context) {
     }
 
     suspend fun syncPreferencesToDb(dbOverride: PiggyLedgerDatabase? = null) {
-        if (isLogoutInProgress()) return
+        val epoch = authSessionEpoch.get()
+        if (isWriteBlockedForSession(epoch)) return
         try {
             val user = com.clerk.api.Clerk.userFlow.value
             val userId = user?.id ?: "local_user"
             val prefs = safeData.first()
-            if (isLogoutInProgress()) return
+            if (isWriteBlockedForSession(epoch)) return
             val dao = (dbOverride ?: PiggyLedgerDatabase.getInstance(context.applicationContext)).piggyLedgerDao()
-            val existing = dao.getUserPreferencesByUserId(userId)
-            val entity = UserPreferencesEntity(
-                userId = userId,
-                hasOnboarded = prefs[HAS_ONBOARDED] ?: false,
-                hasLanguageSelected = prefs[HAS_LANGUAGE_SELECTED] ?: false,
-                hasHeardAboutUs = prefs[HAS_HEARD_ABOUT_US] ?: false,
-                personalizedIntent = prefs[PERSONALIZED_INTENT] ?: -1,
-                personalizedIntensity = prefs[PERSONALIZED_INTENSITY] ?: -1,
-                savingMode = prefs[SAVING_MODE] ?: "piggy",
-                customIdentifiersJson = prefs[CUSTOM_IDENTIFIERS_JSON] ?: "{}",
-                isBiometricLockEnabled = prefs[IS_BIOMETRIC_LOCK_ENABLED] ?: false,
-                isScreenshotProtectionEnabled = prefs[IS_SCREENSHOT_PROTECTION_ENABLED] ?: false,
-                isPremium = prefs[IS_PREMIUM] ?: false,
-                premiumExpiryTimestamp = prefs[PREMIUM_EXPIRY_TIMESTAMP] ?: 0L,
-                isLifetimePremium = prefs[IS_LIFETIME_PREMIUM] ?: false,
-                preferredAccountId = prefs[PREFERRED_ACCOUNT_ID],
-                appCurrency = prefs[APP_CURRENCY] ?: "EGP",
-                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-                isSynced = false
-            )
-            if (isLogoutInProgress()) return
-            dao.insertUserPreferences(entity)
-            triggerSync(context)
+            val shouldTriggerSync = com.oryno.piggy_ledger.service.SyncManager.withSyncLock {
+                if (isWriteBlockedForSession(epoch)) return@withSyncLock false
+                val existing = dao.getUserPreferencesByUserId(userId)
+                val entity = UserPreferencesEntity(
+                    userId = userId,
+                    hasOnboarded = prefs[HAS_ONBOARDED] ?: false,
+                    hasLanguageSelected = prefs[HAS_LANGUAGE_SELECTED] ?: false,
+                    hasHeardAboutUs = prefs[HAS_HEARD_ABOUT_US] ?: false,
+                    personalizedIntent = prefs[PERSONALIZED_INTENT] ?: -1,
+                    personalizedIntensity = prefs[PERSONALIZED_INTENSITY] ?: -1,
+                    savingMode = prefs[SAVING_MODE] ?: "piggy",
+                    customIdentifiersJson = prefs[CUSTOM_IDENTIFIERS_JSON] ?: "{}",
+                    isBiometricLockEnabled = prefs[IS_BIOMETRIC_LOCK_ENABLED] ?: false,
+                    isScreenshotProtectionEnabled = prefs[IS_SCREENSHOT_PROTECTION_ENABLED] ?: false,
+                    isPremium = prefs[IS_PREMIUM] ?: false,
+                    premiumExpiryTimestamp = prefs[PREMIUM_EXPIRY_TIMESTAMP] ?: 0L,
+                    isLifetimePremium = prefs[IS_LIFETIME_PREMIUM] ?: false,
+                    preferredAccountId = prefs[PREFERRED_ACCOUNT_ID],
+                    appCurrency = prefs[APP_CURRENCY] ?: "EGP",
+                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis(),
+                    isSynced = false
+                )
+                if (isWriteBlockedForSession(epoch)) return@withSyncLock false
+                dao.insertUserPreferences(entity)
+                true
+            }
+            if (shouldTriggerSync) {
+                triggerSync(context)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("UserPreferences", "Failed to sync preferences to Room", e)
         }

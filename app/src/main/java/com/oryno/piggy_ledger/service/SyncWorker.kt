@@ -58,6 +58,8 @@ class SyncWorker(
                 outcome.status == SyncRunStatus.SIGNED_OUT -> Result.success()
                 else -> handleSyncFailure(outcome)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "syncAll() threw, attempt $runAttemptCount", e)
             handleExceptionFailure(e)
@@ -79,7 +81,9 @@ class SyncWorker(
                 Log.i(TAG, "Token force-refreshed successfully")
                 return "Bearer ${result.value.jwt}"
             }
-            Log.w(TAG, "Force refresh returned no token: $result")
+            Log.w(TAG, "Force refresh returned no token: ${result::class.simpleName}")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Force refresh threw", e)
         }
@@ -173,6 +177,10 @@ class SyncWorker(
 
         private val immediateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var pendingCoalescedJob: Job? = null
+        @Volatile
+        private var pendingDelayPhase: Boolean = false
+        @Volatile
+        private var pendingResyncRequested: Boolean = false
         private val jobLock = Any()
 
         private fun syncConstraints() = Constraints.Builder()
@@ -238,21 +246,43 @@ class SyncWorker(
                 return
             }
             synchronized(jobLock) {
-                pendingCoalescedJob?.cancel()
+                val existing = pendingCoalescedJob
+                if (existing != null && existing.isActive) {
+                    if (pendingDelayPhase) {
+                        existing.cancel()
+                    } else {
+                        pendingResyncRequested = true
+                        return
+                    }
+                }
+                pendingResyncRequested = false
+                pendingDelayPhase = delayMs > 0L
                 pendingCoalescedJob = immediateScope.launch {
-                    if (delayMs > 0L) delay(delayMs)
                     try {
-                        // Refresh pending count immediately
-                        SyncManager.refreshPendingDiagnostics(appContext)
-                        // If Clerk session isn't initialized quite yet on cold boot/reconnect, wait briefly once
-                        if (Clerk.userFlow.value == null && UserPreferences.getAuthenticatedSync(appContext)) {
-                            delay(400L)
-                        }
-                        if (Clerk.userFlow.value != null) {
-                            SyncManager(appContext).syncAll()
-                        }
+                        if (delayMs > 0L) delay(delayMs)
+                        pendingDelayPhase = false
+                        do {
+                            pendingResyncRequested = false
+                            // Refresh pending count immediately
+                            SyncManager.refreshPendingDiagnostics(appContext)
+                            // If Clerk session isn't initialized quite yet on cold boot/reconnect, wait briefly once
+                            if (Clerk.userFlow.value == null && UserPreferences.getAuthenticatedSync(appContext)) {
+                                delay(400L)
+                            }
+                            if (Clerk.userFlow.value != null) {
+                                SyncManager(appContext).syncAll()
+                            }
+                        } while (synchronized(jobLock) {
+                            val again = pendingResyncRequested
+                            pendingResyncRequested = false
+                            again
+                        })
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (t: Throwable) {
-                        Log.w(TAG, "Immediate sync skipped/failed: ${t.message}")
+                        Log.w(TAG, "Immediate sync skipped/failed: ${t::class.simpleName}")
+                    } finally {
+                        pendingDelayPhase = false
                     }
                 }
             }
@@ -297,6 +327,8 @@ class SyncWorker(
         fun cancelAll(context: Context) {
             val appCtx = context.applicationContext ?: context
             synchronized(jobLock) {
+                pendingResyncRequested = false
+                pendingDelayPhase = false
                 pendingCoalescedJob?.cancel()
                 pendingCoalescedJob = null
             }

@@ -64,13 +64,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ai.UiBlock
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 
 data class AiBlockHeaderMeta(
     val title: String,
     val summary: String?,
     val icon: ImageVector,
     val accentColor: Color,
-    val key: String
+    val key: String,
+    val maskSummary: Boolean = false
 )
 
 /**
@@ -86,6 +88,7 @@ fun AiCollapsibleComponentCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     testTagKey: String,
+    maskSummary: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -170,6 +173,7 @@ fun AiCollapsibleComponentCard(
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                 .widthIn(max = 120.dp)
+                                .piggyReplayMask(maskSummary)
                         )
                     }
                 }
@@ -215,6 +219,7 @@ fun AiCollapsibleComponentCard(
     accentColor: Color = Color(0xFF1F1E1C),
     defaultExpanded: Boolean = true,
     testTagKey: String,
+    maskSummary: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -227,6 +232,7 @@ fun AiCollapsibleComponentCard(
         expanded = expanded,
         onToggle = { expanded = !expanded },
         testTagKey = testTagKey,
+        maskSummary = maskSummary,
         modifier = modifier,
         content = content
     )
@@ -246,7 +252,8 @@ fun resolveAiBlockHeaderMeta(block: UiBlock, index: Int): AiBlockHeaderMeta {
             summary = block.primaryValue.ifBlank { null },
             icon = Icons.Default.TrendingUp,
             accentColor = pinkAccent,
-            key = "kpi_$index"
+            key = "kpi_$index",
+            maskSummary = true
         )
         is UiBlock.StreakStatusBlock -> AiBlockHeaderMeta(
             title = stringResource(R.string.discipline_streak),
@@ -281,7 +288,8 @@ fun resolveAiBlockHeaderMeta(block: UiBlock, index: Int): AiBlockHeaderMeta {
             summary = block.amount.ifBlank { null },
             icon = Icons.Default.ReceiptLong,
             accentColor = slateAccent,
-            key = "ledger_item_$index"
+            key = "ledger_item_$index",
+            maskSummary = true
         )
         is UiBlock.ConnectionErrorBlock -> AiBlockHeaderMeta(
             title = block.title.ifBlank { stringResource(R.string.ai_connection_issue_title) },
@@ -302,7 +310,8 @@ fun resolveAiBlockHeaderMeta(block: UiBlock, index: Int): AiBlockHeaderMeta {
             summary = block.text.take(24).ifBlank { null },
             icon = Icons.Default.AutoAwesome,
             accentColor = pinkAccent,
-            key = "highlight_$index"
+            key = "highlight_$index",
+            maskSummary = true
         )
         is UiBlock.GroupBlock -> AiBlockHeaderMeta(
             title = block.title.ifBlank { stringResource(R.string.ai_comp_stat) },
@@ -376,7 +385,8 @@ fun resolveAiBlockHeaderMeta(block: UiBlock, index: Int): AiBlockHeaderMeta {
             summary = block.totalValueFormatted.ifBlank { null },
             icon = Icons.Default.TrendingUp,
             accentColor = amberAccent,
-            key = "investments_table_$index"
+            key = "investments_table_$index",
+            maskSummary = true
         )
         is UiBlock.CommodityLiveChartBlock -> AiBlockHeaderMeta(
             title = if (block.metalType.equals("SILVER", ignoreCase = true)) {
@@ -394,7 +404,8 @@ fun resolveAiBlockHeaderMeta(block: UiBlock, index: Int): AiBlockHeaderMeta {
             summary = block.monthlyTotalFormatted.ifBlank { null },
             icon = Icons.Default.Subscriptions,
             accentColor = pinkAccent,
-            key = "subscription_cards_$index"
+            key = "subscription_cards_$index",
+            maskSummary = true
         )
     }
 }

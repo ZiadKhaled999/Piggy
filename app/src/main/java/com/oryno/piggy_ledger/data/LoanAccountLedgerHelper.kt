@@ -9,6 +9,7 @@ import kotlin.math.abs
 object LoanAccountLedgerHelper {
 
     fun computeLoanCreationSignedAmount(type: LoanType, amount: Double): Double {
+        if (!amount.isFinite()) return 0.0
         val positive = abs(amount)
         if (positive <= 0.0) return 0.0
         return when (type) {
@@ -20,6 +21,7 @@ object LoanAccountLedgerHelper {
     }
 
     fun computeLoanPaymentSignedAmount(type: LoanType, amount: Double): Double {
+        if (!amount.isFinite()) return 0.0
         val positive = abs(amount)
         if (positive <= 0.0) return 0.0
         return when (type) {
@@ -61,7 +63,7 @@ object LoanAccountLedgerHelper {
         userId: String,
         reference: String
     ): Boolean {
-        if (accountId.isBlank() || abs(signedAmount) <= 0.0001) return false
+        if (accountId.isBlank() || !signedAmount.isFinite() || abs(signedAmount) <= 0.0001) return false
         val account = dao.getAccountById(accountId) ?: return false
         val now = System.currentTimeMillis()
 

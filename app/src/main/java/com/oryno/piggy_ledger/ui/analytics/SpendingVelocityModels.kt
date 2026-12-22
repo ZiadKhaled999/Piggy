@@ -234,45 +234,25 @@ fun buildSpendingVelocityMatrixData(
         }
 
         VelocityBenchmarkMode.THREE_PERIOD_AVG -> {
-            // Average over the 3 prior periods (offset - 1, offset - 2, offset - 3)
-            val priorSeriesList = mutableListOf<DoubleArray>()
-            for (p in 1..3) {
-                val pWindow = computeInsightsWindow(mode, offset - p, locale)
+            // Average over the 3 prior periods (offset - 1, offset - 2, offset - 3), including zero-spend periods
+            val priorSeriesList = Array(3) { pIndex ->
+                val pWindow = computeInsightsWindow(mode, offset - (pIndex + 1), locale)
                 val pExpenses = filteredAllHistorical.filter { it.amount < 0 && it.timestamp in pWindow.startMillis..pWindow.endMillis }
-                if (pExpenses.isNotEmpty()) {
-                    val pBuckets = DoubleArray(cols)
-                    val pSpan = (pWindow.endMillis - pWindow.startMillis + 1L).coerceAtLeast(1L)
-                    pExpenses.forEach { tx ->
-                        val rel = (tx.timestamp - pWindow.startMillis).toDouble() / pSpan.toDouble()
-                        val idx = (rel * cols).toInt().coerceIn(0, cols - 1)
-                        pBuckets[idx] += abs(tx.amount)
-                    }
-                    priorSeriesList.add(pBuckets)
+                val pBuckets = DoubleArray(cols)
+                val pSpan = (pWindow.endMillis - pWindow.startMillis + 1L).coerceAtLeast(1L)
+                pExpenses.forEach { tx ->
+                    val rel = (tx.timestamp - pWindow.startMillis).toDouble() / pSpan.toDouble()
+                    val idx = (rel * cols).toInt().coerceIn(0, cols - 1)
+                    pBuckets[idx] += abs(tx.amount)
                 }
+                pBuckets
             }
 
-            if (priorSeriesList.isNotEmpty()) {
-                var running = 0.0
-                for (i in 0 until cols) {
-                    val avgInBucket = priorSeriesList.sumOf { it[i] } / priorSeriesList.size.toDouble()
-                    running += avgInBucket
-                    benchmarkCumulative[i] = running
-                }
-            } else {
-                // Fallback to single prior period
-                val prevWindow = computeInsightsWindow(mode, offset - 1, locale)
-                val prevExpenses = filteredAllHistorical.filter { it.amount < 0 && it.timestamp in prevWindow.startMillis..prevWindow.endMillis }
-                val prevSpan = (prevWindow.endMillis - prevWindow.startMillis + 1L).coerceAtLeast(1L)
-                prevExpenses.forEach { tx ->
-                    val rel = (tx.timestamp - prevWindow.startMillis).toDouble() / prevSpan.toDouble()
-                    val idx = (rel * cols).toInt().coerceIn(0, cols - 1)
-                    prevBucketSums[idx] += abs(tx.amount)
-                }
-                var running = 0.0
-                for (i in 0 until cols) {
-                    running += prevBucketSums[i]
-                    benchmarkCumulative[i] = running
-                }
+            var running = 0.0
+            for (i in 0 until cols) {
+                val avgInBucket = (priorSeriesList[0][i] + priorSeriesList[1][i] + priorSeriesList[2][i]) / 3.0
+                running += avgInBucket
+                benchmarkCumulative[i] = running
             }
         }
 
@@ -321,18 +301,17 @@ fun buildSpendingVelocityMatrixData(
     val benchTotal = benchmarkCumulative.lastOrNull() ?: 0.0
     val maxScale = max(activeSoFar, max(benchTotal, benchAtCutoff)).let { if (it <= 0.0) 100.0 else it * 1.04 }
 
-    // Daily Burn & Projection
-    val daysElapsed = when (mode) {
-        InsightsPeriodMode.MONTHLY -> (activeCutoff + 1).coerceAtLeast(1)
-        InsightsPeriodMode.WEEKLY -> maxOf(1, ((activeCutoff + 1) / 3))
-        InsightsPeriodMode.YEARLY -> maxOf(1, (activeCutoff + 1) * 15)
+    // Daily Burn & Projection using actual window span and elapsed calendar days (no WEEKLY/YEARLY truncation)
+    val totalPeriodDays = (((window.endMillis - window.startMillis + 1L) + 43_200_000L) / 86_400_000L)
+        .toDouble()
+        .coerceAtLeast(1.0)
+    val daysElapsed = if (isOngoing) {
+        val dayIndex = ((nowMillis - window.startMillis).coerceAtLeast(0L) / 86_400_000L) + 1L
+        dayIndex.toDouble().coerceIn(1.0, totalPeriodDays)
+    } else {
+        totalPeriodDays
     }
-    val dailyBurn = if (daysElapsed > 0) activeSoFar / daysElapsed else 0.0
-    val totalPeriodDays = when (mode) {
-        InsightsPeriodMode.MONTHLY -> cols
-        InsightsPeriodMode.WEEKLY -> 7
-        InsightsPeriodMode.YEARLY -> 365
-    }
+    val dailyBurn = if (daysElapsed > 0.0) activeSoFar / daysElapsed else 0.0
     val projectedTotal = if (isOngoing) dailyBurn * totalPeriodDays else activeSoFar
 
     return SpendingVelocityMatrixData(

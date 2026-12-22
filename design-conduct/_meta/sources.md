@@ -29,8 +29,8 @@ Every claim in `design-conduct/` MUST carry one of the following provenance tags
 | `app/build.gradle.kts`, `gradle/libs.versions.toml` | Build config (`versionCode = 833`, `versionName = "4.4.6.20261210"`) | `[code]` | Active vs commented dependencies and build configuration |
 | `AGENTS.md` | Repo rules | `[owner-doc: AGENTS.md]` | Build/test setup, Room/DataStore/backup/sync architecture conventions |
 | `app/README.md`, `README.md` | Project documentation | `[owner-doc: app/README.md]` | Feature overview & explicit UI token rule (`app/README.md:81`) |
-| `changelog/*.md` (4 files) | Release & design changelogs | `[owner-doc: changelog/...]` | Dated `2026-12-08` to `2026-12-10`; primary source of recorded design history |
-| `fixes/*.md` (3 files), `first_install_crash_fixes/*.md` (6 files) | Engineering audits | `[owner-doc: fixes/...]` | Sync, onboarding gate durability, startup & recovery behavior |
+| `changelog/*.md` (28 dated files + `README.md`) | Release & design changelogs | `[owner-doc: changelog/...]` | Dated `2026-12-08` to `2026-12-18`; primary source of recorded design history |
+| `changelog/fixes/*.md` (3 files), `changelog/first_install_crash_fixes/*.md` (6 files) | Engineering audits | `[owner-doc: changelog/fixes/...]` | Sync, audit phases 1–5, PostHog replay masking, onboarding gate durability, startup & recovery behavior |
 | `app/src/main/assets/knowledge_hub/**/*.md` (72 files) | In-app help guides (EN & `ar_egy`) | `[owner-doc: knowledge_hub/...]` | User-facing behavior & terminology descriptions |
 | `design-survey.md` | Prior automated read-only survey (896 lines) | Map only | Used strictly as navigation map; counts & symbols re-verified in code |
 

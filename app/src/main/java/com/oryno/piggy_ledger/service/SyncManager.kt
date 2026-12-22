@@ -352,6 +352,7 @@ class SyncManager(
 
                 // FR-2 & FR-10: Pull loop
                 var pullRounds = 0
+                var pullComplete = false
                 while (pullRounds < MAX_PULL_ROUNDS) {
                     pullRounds++
                     val sinceCheckpoint = checkpointStore.get(userId)
@@ -397,9 +398,9 @@ class SyncManager(
                                 val applySummary = applyRemote(pull.changes, isFirstSync)
                                 prefsToApply = applySummary.userPrefsApplied
                                 rebuiltStreakDates = applySummary.streakDatesActive
-                                // FR-2: Save checkpoint ONLY after batch applies cleanly in Room transaction
-                                checkpointStore.put(userId, pull.checkpoint)
                             }
+                            // FR-2: Save checkpoint ONLY after batch commits in Room transaction
+                            checkpointStore.put(userId, pull.checkpoint)
 
                             prefsToApply?.let {
                                 try {
@@ -417,7 +418,10 @@ class SyncManager(
                             }
 
                             pulledApplied += pull.changes.size
-                            if (!pull.hasMore) break
+                            if (!pull.hasMore) {
+                                pullComplete = true
+                                break
+                            }
                         }
                         is ApiSyncResult.HttpError -> {
                             val status = when {
@@ -470,6 +474,23 @@ class SyncManager(
                             return@withContext res
                         }
                     }
+                }
+
+                if (!pullComplete) {
+                    Log.w(TAG, "[$runId] Pull reached MAX_PULL_ROUNDS=$MAX_PULL_ROUNDS with remaining changes")
+                    val res = SyncExecutionResult(
+                        ok = false,
+                        status = SyncRunStatus.TRANSIENT_ERROR,
+                        isTransientFailure = true,
+                        errorMessage = "Sync pull limit reached with remaining changes",
+                        pushedAccepted = pushedAccepted,
+                        conflictsApplied = conflictsApplied,
+                        rejectedCount = rejectedCount,
+                        quarantinedOrphans = quarantinedOrphans,
+                        pulledApplied = pulledApplied
+                    )
+                    publishDiagnostics(runId, userId, deviceId, startMs, res, isSyncing = false)
+                    return@withContext res
                 }
 
                 if (manageResyncPrefs) {
@@ -594,10 +615,14 @@ class SyncManager(
 
                     database.withTransaction {
                         if (acceptedList.isNotEmpty()) {
-                            markAccepted(acceptedList)
+                            markAccepted(acceptedList, chunk.rawUpdatedAtByKey)
                         }
                         if (resp.rejected.isNotEmpty()) {
-                            Log.w(TAG, "Push rejected ${resp.rejected.size} rows: ${resp.rejected.take(5)}")
+                            if (com.oryno.piggy_ledger.BuildConfig.DEBUG) {
+                                Log.w(TAG, "Push rejected ${resp.rejected.size} rows: ${resp.rejected.take(5)}")
+                            } else {
+                                Log.w(TAG, "Push rejected ${resp.rejected.size} rows (tables=${resp.rejected.map { it.table }.distinct().take(5)})")
+                            }
                             val now = System.currentTimeMillis()
                             val rejections = resp.rejected.map { rej ->
                                 val rawUpdatedAt = chunk.rawUpdatedAtByKey[rej.table to rej.id] ?: 0L
@@ -742,9 +767,9 @@ class SyncManager(
     }
 
     private suspend fun prepareFullResync(userId: String) {
+        checkpointStore.put(userId, 0L)
         database.withTransaction {
             dao.deleteSyncedRowsForFullResync()
-            checkpointStore.put(userId, 0L)
         }
         val remainingStreaks = dao.getAllStreakDatesSync()
             .filter { !it.is_deleted }
@@ -853,13 +878,14 @@ class SyncManager(
         val rejectionsByKey = dao.getAllSyncRejectionsSync().associateBy { it.tableName to it.rowId }
         var runningBytes = 128 // envelope overhead
 
-        fun <T> appendTable(
+        suspend fun <T> appendTable(
             table: String,
             items: List<T>,
             ser: KSerializer<T>,
             idOf: (T) -> String,
             updatedAtOf: (T) -> Long,
-            deletedOf: (T) -> Boolean
+            deletedOf: (T) -> Boolean,
+            normalizeUpdatedAt: suspend (String, Long) -> Int
         ): Boolean {
             for (item in items) {
                 if (out.size >= maxItems) return false
@@ -869,9 +895,20 @@ class SyncManager(
                 if (rejection != null && rejection.rejectedUpdatedAt == rawUpdatedAt) {
                     continue
                 }
-                val obj = json.encodeToJsonElement(ser, item) as JsonObject
+                val ts = if (rawUpdatedAt > 0L) {
+                    rawUpdatedAt
+                } else {
+                    val now = System.currentTimeMillis()
+                    normalizeUpdatedAt(itemId, now)
+                    now
+                }
+                val rawObj = json.encodeToJsonElement(ser, item) as JsonObject
+                val obj = if (rawUpdatedAt <= 0L) {
+                    kotlinx.serialization.json.JsonObject(
+                        rawObj.toMutableMap().apply { put("updatedAt", kotlinx.serialization.json.JsonPrimitive(ts)) }
+                    )
+                } else rawObj
                 val deleted = deletedOf(item)
-                val ts = rawUpdatedAt.let { if (it > 0L) it else System.currentTimeMillis() }
                 val change = SyncChange(
                     table = table,
                     id = itemId,
@@ -885,58 +922,69 @@ class SyncManager(
                     return false
                 }
                 out += change
-                rawUpdatedAtByKey[table to itemId] = rawUpdatedAt
+                rawUpdatedAtByKey[table to itemId] = ts
                 runningBytes += approxBytes
             }
             return true
         }
 
         // Strict FR-8 Parent-Before-Child Order across all 16 synced tables
-        if (!appendTable("onboarding_answers", dao.getUnsyncedOnboardingAnswers(), OnboardingAnswer.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("user_preferences", dao.getUnsyncedUserPreferences().filter { it.userId != "local_user" }, UserPreferencesEntity.serializer(), { it.userId }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("streak_dates", dao.getUnsyncedStreakDates(), StreakDateEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("goals", dao.getUnsyncedGoals(), Goal.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("accounts", dao.getUnsyncedAccounts().filterNot { it.isSystemAccount && it.id in SYSTEM_TEMPLATE_IDS }, Account.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("loans", dao.getUnsyncedLoans(), Loan.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("assets", dao.getUnsyncedAssets(), AssetEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("subscriptions", dao.getUnsyncedSubscriptions(), SubscriptionEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("journal_entries", dao.getUnsyncedJournalEntries(), JournalEntryEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("transactions", dao.getUnsyncedTransactions(), Transaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("loan_payments", dao.getUnsyncedLoanPayments(), LoanPayment.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("account_transactions", dao.getUnsyncedAccountTransactions(), AccountTransaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("pending_transactions", dao.getUnsyncedPendingTransactions(), PendingTransaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("postings", dao.getUnsyncedPostings(), PostingEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        if (!appendTable("ai_conversations", dao.getUnsyncedAiConversations(), AiConversation.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })) return CollectedChunk(out, rawUpdatedAtByKey)
-        appendTable("ai_chat_messages", dao.getUnsyncedAiChatMessages(), AiChatMessage.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted })
+        if (!appendTable("onboarding_answers", dao.getUnsyncedOnboardingAnswers(), OnboardingAnswer.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeOnboardingAnswerUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("user_preferences", dao.getUnsyncedUserPreferences().filter { it.userId != "local_user" }, UserPreferencesEntity.serializer(), { it.userId }, { it.updatedAt }, { it.is_deleted }, dao::normalizeUserPreferencesUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("streak_dates", dao.getUnsyncedStreakDates(), StreakDateEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeStreakDateUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("goals", dao.getUnsyncedGoals(), Goal.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeGoalUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("accounts", dao.getUnsyncedAccounts().filterNot { it.isSystemAccount && it.id in SYSTEM_TEMPLATE_IDS }, Account.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeAccountUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("loans", dao.getUnsyncedLoans(), Loan.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeLoanUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("assets", dao.getUnsyncedAssets(), AssetEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeAssetUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("subscriptions", dao.getUnsyncedSubscriptions(), SubscriptionEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeSubscriptionUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("journal_entries", dao.getUnsyncedJournalEntries(), JournalEntryEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeJournalEntryUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("transactions", dao.getUnsyncedTransactions(), Transaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeTransactionUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("loan_payments", dao.getUnsyncedLoanPayments(), LoanPayment.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeLoanPaymentUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("account_transactions", dao.getUnsyncedAccountTransactions(), AccountTransaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeAccountTransactionUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("pending_transactions", dao.getUnsyncedPendingTransactions(), PendingTransaction.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizePendingTransactionUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("postings", dao.getUnsyncedPostings(), PostingEntity.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizePostingUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        if (!appendTable("ai_conversations", dao.getUnsyncedAiConversations(), AiConversation.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeAiConversationUpdatedAt)) return CollectedChunk(out, rawUpdatedAtByKey)
+        appendTable("ai_chat_messages", dao.getUnsyncedAiChatMessages(), AiChatMessage.serializer(), { it.id }, { it.updatedAt }, { it.is_deleted }, dao::normalizeAiChatMessageUpdatedAt)
 
         return CollectedChunk(out, rawUpdatedAtByKey)
     }
 
-    private suspend fun markAccepted(accepted: List<ChangeId>) {
-        accepted.groupBy { it.table }.forEach { (table, ids) ->
-            val idSet = ids.map { it.id }.toSet()
-            when (table) {
-                "onboarding_answers" -> dao.markOnboardingAnswersSynced(idSet)
+    private suspend fun markAccepted(
+        accepted: List<ChangeId>,
+        rawUpdatedAtByKey: Map<Pair<String, String>, Long>
+    ) {
+        accepted.forEach { changeId ->
+            val table = changeId.table
+            val id = changeId.id
+            val pushedAt = rawUpdatedAtByKey[table to id] ?: return@forEach
+            val updated = when (table) {
+                "onboarding_answers" -> dao.markOnboardingAnswerSyncedIfUnchanged(id, pushedAt)
                 "user_preferences" -> {
-                    dao.markUserPreferencesSynced(idSet)
-                    dao.deleteUserPreferencesByUserId("local_user")
+                    val count = dao.markUserPreferencesSyncedIfUnchanged(id, pushedAt)
+                    if (count == 1) {
+                        dao.deleteUserPreferencesByUserId("local_user")
+                    }
+                    count
                 }
-                "streak_dates" -> dao.markStreakDatesSynced(idSet)
-                "goals" -> dao.markGoalsSynced(idSet)
-                "accounts" -> dao.markAccountsSynced(idSet)
-                "loans" -> dao.markLoansSynced(idSet)
-                "assets" -> dao.markAssetsSynced(idSet)
-                "subscriptions" -> dao.markSubscriptionsSynced(idSet)
-                "journal_entries" -> dao.markJournalEntriesSynced(idSet)
-                "postings" -> dao.markPostingsSynced(idSet)
-                "transactions" -> dao.markTransactionsSynced(idSet)
-                "loan_payments" -> dao.markLoanPaymentsSynced(idSet)
-                "account_transactions" -> dao.markAccountTransactionsSynced(idSet)
-                "pending_transactions" -> dao.markPendingTransactionsSynced(idSet)
-                "ai_conversations" -> dao.markAiConversationsSynced(idSet)
-                "ai_chat_messages" -> dao.markAiChatMessagesSynced(idSet)
+                "streak_dates" -> dao.markStreakDateSyncedIfUnchanged(id, pushedAt)
+                "goals" -> dao.markGoalSyncedIfUnchanged(id, pushedAt)
+                "accounts" -> dao.markAccountSyncedIfUnchanged(id, pushedAt)
+                "loans" -> dao.markLoanSyncedIfUnchanged(id, pushedAt)
+                "assets" -> dao.markAssetSyncedIfUnchanged(id, pushedAt)
+                "subscriptions" -> dao.markSubscriptionSyncedIfUnchanged(id, pushedAt)
+                "journal_entries" -> dao.markJournalEntrySyncedIfUnchanged(id, pushedAt)
+                "postings" -> dao.markPostingSyncedIfUnchanged(id, pushedAt)
+                "transactions" -> dao.markTransactionSyncedIfUnchanged(id, pushedAt)
+                "loan_payments" -> dao.markLoanPaymentSyncedIfUnchanged(id, pushedAt)
+                "account_transactions" -> dao.markAccountTransactionSyncedIfUnchanged(id, pushedAt)
+                "pending_transactions" -> dao.markPendingTransactionSyncedIfUnchanged(id, pushedAt)
+                "ai_conversations" -> dao.markAiConversationSyncedIfUnchanged(id, pushedAt)
+                "ai_chat_messages" -> dao.markAiChatMessageSyncedIfUnchanged(id, pushedAt)
+                else -> 0
             }
-            idSet.forEach { dao.deleteSyncRejection(table, it) }
+            if (updated > 0) {
+                dao.deleteSyncRejectionIfVersion(table, id, pushedAt)
+            }
         }
     }
 

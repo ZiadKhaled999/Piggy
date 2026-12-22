@@ -6,7 +6,7 @@
 - **Owner Tier**: Standard data portability screen (gated to Pro on export/import execution)
 
 ## 1. Purpose & Mental Model
-Provides local ledger export (JSON, CSV, Excel `.xls`) and structured import/restore states (`Idle`, `Scanning`, `Preview`, `Success`) behind an animated format-color hero banner `[code] ui/BackupSettingsView.kt:43-57,149-158`. *(Note: Code defines full `isImportMode` UI states at L370–413, though no visible tab toggle currently flips `isImportMode` to `true` from the default export view.)*
+Provides local ledger export (JSON, CSV, Excel `.xls`) and structured import/restore states (`Idle`, `Scanning`, `Preview`, `Success`) behind an animated format-color hero banner and an **Export / Import** mode switcher (`backup_mode_export_tab` / `backup_mode_import_tab`) `[code] ui/BackupSettingsView.kt`.
 
 ## 2. Layout Hierarchy
 1. **Dynamic Color Hero Header (`Box`)**: Edge-to-edge banner (`statusBarsPadding`) animating background across Yellow (`#EAB308`, JSON), Emerald (`#10B981`, EXCEL), and Royal Blue (`#2563EB`, CSV) over `400ms`, blending into `#FFFFFF` via a `48.dp` vertical gradient fade `[code] ui/BackupSettingsView.kt:149-158,170-291`. Contains top back bar + icon + oversized display title (`44.sp->32.sp` Black `"JSON"`/`"EXCEL"`/`"CSV"`) + format subtitle `[code] ui/BackupSettingsView.kt:181-271`.
@@ -47,7 +47,8 @@ Provides local ledger export (JSON, CSV, Excel `.xls`) and structured import/res
 - Paywall gating & feedback -> `conduct/feedback.md`, `conduct/navigation.md`
 - Progress / loading cards -> `conduct/empty-loading-error.md`
 
-## 9. Known Gaps & Deltas
-- `isImportMode` (`L61`) has **no UI toggle** anywhere in `BackupSettingsView` to switch from Export mode to Import mode; the entire `ImportIdleView`/`ImportScanningView`/`ImportPreviewCategorizedView`/`ImportSuccessView` flow (`L476-895`) is unreachable from the UI `[code] ui/BackupSettingsView.kt:61,369-414`.
-- The 3 export filter switches (`includePending`, `includeBalances`, `includeGoals` at `L67-69`) are **never passed** to `createJsonLauncher`, `exportCSVData`, or `exportExcelData` — toggling them has no effect on exported output `[code] ui/BackupSettingsView.kt:67-103,446-450`.
-- Planned `SyncDiagnosticsView` from early notes is absent from the codebase; cloud sync state lives instead in DataStore/WorkManager without a dedicated diagnostics UI screen `[code] (verified via grep)`.
+## 9. Resolved Items & Known Deltas
+- **Resolved — Reachable Import Mode**: `BackupSettingsView` now exposes `backup_mode_export_tab` and `backup_mode_import_tab` to switch cleanly between Export and Import flows `[code] ui/BackupSettingsView.kt`.
+- **Resolved — Wired Export Filters**: `BackupExportOptions`, `applyExportFilters`, and `applyJsonExportFilters` wire `includePending`, `includeBalances`, and `includeGoals` into JSON, CSV, and Excel exports `[code] data/BackupHelper.kt`, `[code] ui/PiggyLedgerViewModel.kt`.
+- **Resolved — Atomic Restore & Round-Trip Hardening**: Restores execute inside a single `@Transaction` (`PiggyLedgerDao.restoreAllInTransaction`, parents before children). CSV formula escaping (`unescapeCsvField`) preserves real apostrophes; Excel XML exports append raw ID and epoch ms columns while flagging `isLossy` / `ambiguousMatchCount` warnings on legacy imports `[code] data/BackupHelper.kt`, `[code] ui/BackupSettingsView.kt`.
+- **Resolved — Sync Rejection Diagnostics**: `SettingsScreen` now surfaces `quarantinedRejectedCount` and `syncRejections` (backed by the Room v29+ `sync_rejections` table) inside sync diagnostics `[code] ui/SettingsScreen.kt`, `[code] data/PiggyLedgerDatabase.kt`.

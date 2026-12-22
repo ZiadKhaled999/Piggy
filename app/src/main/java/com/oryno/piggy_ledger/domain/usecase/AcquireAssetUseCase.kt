@@ -7,6 +7,8 @@ import com.oryno.piggy_ledger.data.JournalType
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.data.PostingEntity
 import com.oryno.piggy_ledger.data.SystemAccountsHelper
+import com.oryno.piggy_ledger.ui.isValidAmount
+import com.oryno.piggy_ledger.ui.isValidNonNegativeAmount
 import java.util.UUID
 
 class AcquireAssetUseCase(private val dao: PiggyLedgerDao) {
@@ -22,15 +24,15 @@ class AcquireAssetUseCase(private val dao: PiggyLedgerDao) {
         fundingAccountId: String? = null,
         marketCurrency: String = "EGP"
     ): Result<AssetEntity> {
-        if (asset.purchasePrice <= 0.0) {
+        if (!asset.purchasePrice.isValidAmount()) {
             return Result.failure(IllegalArgumentException("Purchase price must be greater than zero."))
         }
-        if (asset.type != com.oryno.piggy_ledger.data.AssetType.CERTIFICATE && asset.weightGrams <= 0.0) {
+        if (asset.type != com.oryno.piggy_ledger.data.AssetType.CERTIFICATE && !asset.weightGrams.isValidAmount()) {
             return Result.failure(IllegalArgumentException("Asset weight must be greater than zero."))
         }
         if (asset.type == com.oryno.piggy_ledger.data.AssetType.CERTIFICATE) {
-            if (asset.principalAmount <= 0.0) {
-                return Result.failure(IllegalArgumentException("Certificate principal must be greater than zero."))
+            if (!asset.principalAmount.isValidAmount() || !asset.annualRate.isValidNonNegativeAmount()) {
+                return Result.failure(IllegalArgumentException("Certificate principal and rate must be valid numbers."))
             }
             if (fundingAccountId.isNullOrBlank()) {
                 return Result.failure(IllegalArgumentException("A funding account is required to purchase a certificate."))

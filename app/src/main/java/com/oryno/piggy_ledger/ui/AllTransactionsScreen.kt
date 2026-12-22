@@ -45,6 +45,8 @@ import com.oryno.piggy_ledger.data.AccountTransaction
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -183,12 +185,12 @@ fun AllTransactionsScreen(
     val totalSpent = remember(filteredTransactions, accountCurrencyMap, displayCurrency) {
         filteredTransactions
             .filter { it.amount < 0 }
-            .sumOf { tx -> CurrencyConverter.convert(-tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) }
+            .sumOf { tx -> CurrencyConverter.convert(-tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) ?: 0.0 }
     }
     val totalIncome = remember(filteredTransactions, accountCurrencyMap, displayCurrency) {
         filteredTransactions
             .filter { it.amount > 0 }
-            .sumOf { tx -> CurrencyConverter.convert(tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) }
+            .sumOf { tx -> CurrencyConverter.convert(tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) ?: 0.0 }
     }
 
     val hasActiveFilters = selectedAccountId != null ||
@@ -250,7 +252,8 @@ fun AllTransactionsScreen(
                             fontWeight = FontWeight.Medium,
                             color = MinimalHintText,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }
@@ -342,6 +345,8 @@ fun AllTransactionsScreen(
                             cursorBrush = SolidColor(NavyDark),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .piggyReplayMask()
+                                .piggyAutocaptureIgnore()
                                 .testTag("all_tx_search_input")
                         )
                     }
@@ -465,7 +470,8 @@ fun AllTransactionsScreen(
                         text = if (isPrivacyMode) "••••" else "-${getCurrencySymbol(displayCurrency)} ${String.format(Locale.getDefault(), "%,.0f", totalSpent)}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NavyDark
+                        color = NavyDark,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
                 if (totalIncome > 0) {
@@ -473,7 +479,8 @@ fun AllTransactionsScreen(
                         text = if (isPrivacyMode) "••••" else "+${getCurrencySymbol(displayCurrency)} ${String.format(Locale.getDefault(), "%,.0f", totalIncome)}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981)
+                        color = Color(0xFF10B981),
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
             }
@@ -625,7 +632,7 @@ fun AllTransactionsScreen(
                         FilterChip(
                             selected = selectedAccountId == acc.id,
                             onClick = { selectedAccountId = acc.id },
-                            label = { Text(acc.name) }
+                            label = { Text(acc.name, modifier = Modifier.piggyReplayMask()) }
                         )
                     }
                 }
@@ -831,7 +838,8 @@ fun AllTransactionsScreen(
                         color = amountColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -848,7 +856,7 @@ fun AllTransactionsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    DetailRow(label = "Title", value = txTitle)
+                    DetailRow(label = "Title", value = txTitle, maskValue = true)
 
                     if (txSubtext.isNotBlank()) {
                         DetailRow(label = "Category", value = txSubtext)
@@ -858,6 +866,7 @@ fun AllTransactionsScreen(
                         DetailRow(
                             label = "Account",
                             value = txAccount.name,
+                            maskValue = true,
                             icon = {
                                 BrandLogo(
                                     provider = txAccount.provider,
@@ -1003,7 +1012,8 @@ private fun MinimalTransactionRow(
                     fontWeight = FontWeight.SemiBold,
                     color = NavyDark,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask(txDesc.isNotBlank())
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 val metaLine = if (txAccount != null) "$formattedDate · ${txAccount.name}" else formattedDate
@@ -1012,7 +1022,8 @@ private fun MinimalTransactionRow(
                     fontSize = 11.5.sp,
                     color = MinimalHintText,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask(txAccount != null)
                 )
             }
 
@@ -1023,7 +1034,8 @@ private fun MinimalTransactionRow(
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = amountColor,
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.piggyReplayMask()
             )
         }
     }

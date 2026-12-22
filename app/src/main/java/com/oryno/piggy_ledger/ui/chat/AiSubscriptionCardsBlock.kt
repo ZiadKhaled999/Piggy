@@ -56,6 +56,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ai.UiBlock
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.ui.responsiveTextSize
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
@@ -144,7 +145,9 @@ fun SubscriptionCardsBlockView(block: UiBlock.SubscriptionCardsBlock) {
                             color = PinkPrimary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                .piggyReplayMask()
                         )
                     }
                 }
@@ -273,14 +276,15 @@ fun SubscriptionCardsBlockView(block: UiBlock.SubscriptionCardsBlock) {
 
                 HorizontalDivider(color = SubCardBorder)
 
-                SubDetailRow(stringResource(R.string.ai_table_col_amount), sub.amountFormatted)
-                SubDetailRow(stringResource(R.string.ai_sub_monthly_equiv), sub.monthlyEquivFormatted)
+                SubDetailRow(stringResource(R.string.ai_table_col_amount), sub.amountFormatted, maskValue = true)
+                SubDetailRow(stringResource(R.string.ai_sub_monthly_equiv), sub.monthlyEquivFormatted, maskValue = true)
                 SubDetailRow(stringResource(R.string.ai_sub_billing_cycle), sub.billingCycle)
                 SubDetailRow(stringResource(R.string.ai_sub_next_renewal), sub.renewalDateLabel)
                 SubDetailRow(
                     label = stringResource(R.string.ai_sub_linked_wallet),
                     value = sub.linkedAccountName ?: stringResource(R.string.sub_no_wallet_linked),
-                    valueColor = if (sub.linkedAccountName != null) NavyDark else Color(0xFFDC2626)
+                    valueColor = if (sub.linkedAccountName != null) NavyDark else Color(0xFFDC2626),
+                    maskValue = sub.linkedAccountName != null
                 )
                 SubDetailRow(
                     label = stringResource(R.string.ai_sub_auto_debit),
@@ -288,7 +292,8 @@ fun SubscriptionCardsBlockView(block: UiBlock.SubscriptionCardsBlock) {
                 )
                 SubDetailRow(
                     label = stringResource(R.string.ai_table_col_category),
-                    value = stringResource(R.string.sub_lifetime_spent, sub.totalSpentFormatted, sub.totalPaidCount)
+                    value = stringResource(R.string.sub_lifetime_spent, sub.totalSpentFormatted, sub.totalPaidCount),
+                    maskValue = true
                 )
             }
         }
@@ -421,7 +426,8 @@ private fun AiSubscriptionCardItem(
                         fontWeight = FontWeight.Black,
                         color = NavyDark,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Text(
                         text = stringResource(R.string.ai_sub_per_mo_short),
@@ -467,7 +473,8 @@ private fun AiSubscriptionCardItem(
                             fontWeight = FontWeight.SemiBold,
                             color = if (hasWallet) NavyDark else Color(0xFFDC2626),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask(hasWallet)
                         )
                     }
                 }
@@ -484,7 +491,8 @@ private fun AiSubscriptionCardItem(
                     color = TextLight,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    modifier = Modifier.piggyReplayMask(statusUpper == "ARCHIVED")
                 )
             }
         }
@@ -531,7 +539,8 @@ private fun SubscriptionLogoAvatar(
 private fun SubDetailRow(
     label: String,
     value: String,
-    valueColor: Color = NavyDark
+    valueColor: Color = NavyDark,
+    maskValue: Boolean = false
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -548,7 +557,8 @@ private fun SubDetailRow(
             text = value,
             color = valueColor,
             fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.piggyReplayMask(maskValue)
         )
     }
 }

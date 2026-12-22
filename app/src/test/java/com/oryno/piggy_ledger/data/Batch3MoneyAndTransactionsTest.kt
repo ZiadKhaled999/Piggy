@@ -102,7 +102,7 @@ class Batch3MoneyAndTransactionsTest {
         assertEquals(1, results.count { it })
         assertEquals(1, results.count { !it })
 
-        val expectedDebitEgp = CurrencyConverter.convert(10.0, "USD", "EGP")
+        val expectedDebitEgp = CurrencyConverter.convert(10.0, "USD", "EGP")!!
         val updatedAcc = dao.getAccountByIdSync("acc_egp")!!
         assertEquals(5000.0 - expectedDebitEgp, updatedAcc.current_balance, 0.01)
 
@@ -150,7 +150,7 @@ class Batch3MoneyAndTransactionsTest {
 
         val srcAfter = dao.getAccountByIdSync("src_egp")!!
         val dstAfter = dao.getAccountByIdSync("dst_usd")!!
-        val expectedUsdCredit = CurrencyConverter.convert(800.0, "EGP", "USD")
+        val expectedUsdCredit = CurrencyConverter.convert(800.0, "EGP", "USD")!!
         assertEquals(200.0, srcAfter.current_balance, 0.01)
         assertEquals(10.0 + expectedUsdCredit, dstAfter.current_balance, 0.01)
     }
@@ -251,7 +251,7 @@ class Batch3MoneyAndTransactionsTest {
             marketCurrency = "EGP"
         )
         assertTrue(acqResult.isSuccess)
-        val expectedUsdDebit = CurrencyConverter.convert(5000.0, "EGP", "USD")
+        val expectedUsdDebit = CurrencyConverter.convert(5000.0, "EGP", "USD")!!
         assertEquals(1000.0 - expectedUsdDebit, dao.getAccountByIdSync("fund_usd")!!.current_balance, 0.01)
 
         val createdAsset = dao.getAllAssetsSync().first { !it.is_deleted }
@@ -270,7 +270,7 @@ class Batch3MoneyAndTransactionsTest {
         assertEquals(1, sellResults.count { it.isSuccess })
         assertEquals(1, sellResults.count { it.isFailure })
 
-        val expectedUsdCredit = CurrencyConverter.convert(5500.0, "EGP", "USD")
+        val expectedUsdCredit = CurrencyConverter.convert(5500.0, "EGP", "USD")!!
         assertEquals(
             1000.0 - expectedUsdDebit + expectedUsdCredit,
             dao.getAccountByIdSync("fund_usd")!!.current_balance,

@@ -46,6 +46,9 @@ sealed class ApiSyncResult<out T> {
 }
 
 object ApiClient {
+    internal fun isTransientHttpStatus(statusCode: Int): Boolean =
+        statusCode == 408 || statusCode == 429 || statusCode >= 500
+
     // FIX(sync): timeouts so a stalled radio can't hang syncAll() forever;
     // log level gated so release builds never dump JWT/PII bodies.
     val ktorClient = HttpClient(Android) {
@@ -141,7 +144,7 @@ object ApiClient {
                 } catch (_: Exception) {
                     response.status.description
                 }
-                val isTransient = statusCode == 404 || statusCode == 408 || statusCode == 429 || statusCode >= 500
+                val isTransient = isTransientHttpStatus(statusCode)
                 if (BuildConfig.DEBUG) {
                     Log.w("ApiClient", "$label HTTP $statusCode: $errBody")
                 }

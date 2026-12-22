@@ -14,9 +14,11 @@ import com.oryno.piggy_ledger.data.LoanType
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.data.StreakManager
 import com.oryno.piggy_ledger.data.SubscriptionEntity
+import com.oryno.piggy_ledger.data.UserPreferences
 import com.oryno.piggy_ledger.data.repository.MarketRatesRepository
 import com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase
 import com.oryno.piggy_ledger.service.DeadlineAndReminderUtils
+import com.oryno.piggy_ledger.ui.CurrencyConverter
 import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.analytics.buildCategoryBreakdown
 import com.oryno.piggy_ledger.ui.analytics.buildIncomeNetSeries
@@ -24,6 +26,8 @@ import com.oryno.piggy_ledger.ui.analytics.buildSpentBarPoints
 import com.oryno.piggy_ledger.ui.analytics.computeInsightsWindow
 import com.oryno.piggy_ledger.ui.cleanCategoryKey
 import com.oryno.piggy_ledger.ui.goals.formatAmountShort
+import com.oryno.piggy_ledger.ui.wealth.MarketCountries
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -362,9 +366,11 @@ object AiVisualBlockBuilder {
         transactions: List<AccountTransaction>,
         subscriptions: List<SubscriptionEntity>,
         loans: List<Loan>,
-        loanPayments: List<LoanPayment>
+        loanPayments: List<LoanPayment>,
+        primaryCurrency: String = "EGP"
     ): ScenarioComputationResult {
         val activeAccounts = accounts.filter { !it.is_deleted && !it.isSystemAccount && !it.exclude_from_all }
+        val accountCurrencyMap = accounts.associate { it.id to it.currency }
         val liquidTypes = setOf(
             AccountType.BANK,
             AccountType.CASH,
@@ -373,7 +379,9 @@ object AiVisualBlockBuilder {
         )
         val liquidCash = activeAccounts
             .filter { it.type in liquidTypes }
-            .sumOf { it.current_balance }
+            .sumOf { acc ->
+                CurrencyConverter.convert(acc.current_balance, acc.currency, primaryCurrency) ?: acc.current_balance
+            }
             .coerceAtLeast(0.0)
 
         val excludedIds = accounts.filter { it.exclude_from_all || it.isSystemAccount }.map { it.id }.toSet()
@@ -385,16 +393,24 @@ object AiVisualBlockBuilder {
         val monthlySums = recentExpenses
             .groupBy { monthFormat.format(Date(it.timestamp)) }
             .values
-            .map { group -> group.sumOf { abs(it.amount) } }
+            .map { group ->
+                group.sumOf { tx ->
+                    val srcCurrency = accountCurrencyMap[tx.account_id] ?: primaryCurrency
+                    val amt = abs(tx.amount)
+                    CurrencyConverter.convert(amt, srcCurrency, primaryCurrency) ?: amt
+                }
+            }
 
         val monthlySubs = subscriptions
             .filter { !it.is_deleted && it.isActive && it.status.equals("ACTIVE", ignoreCase = true) }
             .sumOf { sub ->
-                when (sub.billingCycle.uppercase(Locale.US)) {
+                val rawMonthly = when (sub.billingCycle.uppercase(Locale.US)) {
                     "WEEKLY" -> sub.amount * 4.33
+                    "QUARTERLY" -> sub.amount / 3.0
                     "YEARLY", "ANNUAL" -> sub.amount / 12.0
                     else -> sub.amount
                 }
+                CurrencyConverter.convert(rawMonthly, sub.currency, primaryCurrency) ?: rawMonthly
             }
 
         val historicalAvgBurn = if (monthlySums.isNotEmpty()) {
@@ -456,7 +472,8 @@ object AiVisualBlockBuilder {
     internal fun rankAccountsByUsage(
         accounts: List<Account>,
         transactions: List<AccountTransaction>,
-        isArabic: Boolean
+        isArabic: Boolean,
+        primaryCurrency: String = "EGP"
     ): List<AccountRankComputation> {
         val activeAccounts = accounts.filter { !it.is_deleted && !it.isSystemAccount }
         if (activeAccounts.isEmpty()) return emptyList()
@@ -504,8 +521,14 @@ object AiVisualBlockBuilder {
 
         return computed.sortedWith(
             compareByDescending<AccountRankComputation> { it.txCount }
-                .thenByDescending { it.totalSpent }
-                .thenByDescending { it.account.current_balance }
+                .thenByDescending {
+                    val cur = it.account.currency.ifBlank { primaryCurrency }
+                    CurrencyConverter.convert(it.totalSpent, cur, primaryCurrency) ?: it.totalSpent
+                }
+                .thenByDescending {
+                    val cur = it.account.currency.ifBlank { primaryCurrency }
+                    CurrencyConverter.convert(it.account.current_balance, cur, primaryCurrency) ?: it.account.current_balance
+                }
         )
     }
 
@@ -604,7 +627,7 @@ object AiVisualBlockBuilder {
             val loans = dao.getAllLoansSync()
             val payments = dao.getAllLoanPaymentsSync()
 
-            val metrics = computeScenarioMetrics(accounts, txs, subs, loans, payments)
+            val metrics = computeScenarioMetrics(accounts, txs, subs, loans, payments, primaryCurrency = primaryCurrency)
             val baselineLabel = safeStr(
                 context,
                 R.string.ai_scenario_months_unit,
@@ -732,7 +755,7 @@ object AiVisualBlockBuilder {
         if (isMostUsedAccountQuery(userText)) {
             val accounts = dao.getAllAccountsSync()
             val txs = dao.getAllAccountTransactionsSync()
-            val ranked = rankAccountsByUsage(accounts, txs, isArabic)
+            val ranked = rankAccountsByUsage(accounts, txs, isArabic, primaryCurrency = primaryCurrency)
             if (ranked.isNotEmpty()) {
                 val items = ranked.mapIndexed { idx, entry ->
                     val cur = entry.account.currency.ifBlank { primaryCurrency }
@@ -770,8 +793,19 @@ object AiVisualBlockBuilder {
         // 5. Real Insights Charts Block
         if (isAnalyticsOrChartQuery(userText)) {
             val allAccounts = dao.getAllAccountsSync().filter { !it.is_deleted && !it.isSystemAccount }
+            val accountCurrencyMap = allAccounts.associate { it.id to it.currency.ifBlank { primaryCurrency } }
             val excludedIds = allAccounts.filter { it.exclude_from_all }.map { it.id }.toSet()
-            val allTxs = dao.getAllAccountTransactionsSync().filter { !it.is_deleted && it.account_id !in excludedIds }
+            val rawTxs = dao.getAllAccountTransactionsSync().filter { !it.is_deleted && it.account_id !in excludedIds }
+            val allTxs = rawTxs.map { tx ->
+                val srcCurrency = accountCurrencyMap[tx.account_id] ?: primaryCurrency
+                if (srcCurrency.equals(primaryCurrency, ignoreCase = true)) {
+                    tx
+                } else {
+                    val convertedAbs = CurrencyConverter.convert(abs(tx.amount), srcCurrency, primaryCurrency) ?: abs(tx.amount)
+                    val signedAmount = if (tx.amount < 0) -convertedAbs else convertedAbs
+                    tx.copy(amount = signedAmount)
+                }
+            }
 
             if (allTxs.isNotEmpty()) {
                 val mode = detectAnalyticsPeriodMode(userText)
@@ -846,10 +880,17 @@ object AiVisualBlockBuilder {
         val marketOnlyCommodity = isMarketCommodityOnlyQuery(userText)
 
         if (wantsInvestments || wantsCommodityChart) {
+            val countryCode = if (context != null) {
+                UserPreferences(context).marketCountryCode.firstOrNull()?.takeIf { it.isNotBlank() } ?: "EG"
+            } else {
+                "EG"
+            }
             val marketRepo = MarketRatesRepository(dao)
             val liveRates = withTimeoutOrNull(3000L) {
-                marketRepo.getOrFetchMarketRates(countryCode = "EG", forceRefresh = false)
+                marketRepo.getOrFetchMarketRates(countryCode = countryCode, forceRefresh = false)
             } ?: dao.getLiveMarketRatesSync() ?: LiveMarketRatesEntity()
+            val ratesCurrency = liveRates.currency.takeIf { it.isNotBlank() && it != "???" }
+                ?: MarketCountries.findByCode(countryCode).currency
 
             if (wantsInvestments && !marketOnlyCommodity) {
                 val assets = dao.getAllAssetsSync().filter { !it.is_deleted }
@@ -928,7 +969,7 @@ object AiVisualBlockBuilder {
                         UiBlock.CommodityLiveChartBlock(
                             metalType = metalType,
                             selectedPurity = purity,
-                            currencyCode = "EGP",
+                            currencyCode = ratesCurrency,
                             gold24k = liveRates.gold24k,
                             gold21k = liveRates.gold21k,
                             gold18k = liveRates.gold18k,
@@ -954,11 +995,13 @@ object AiVisualBlockBuilder {
             val archivedSubs = allSubs.filter { it.status.equals("ARCHIVED", ignoreCase = true) }
 
             val monthlyTotal = activeSubs.sumOf { sub ->
-                when (sub.billingCycle.uppercase(Locale.US)) {
+                val rawMonthly = when (sub.billingCycle.uppercase(Locale.US)) {
                     "WEEKLY" -> sub.amount * 4.33
+                    "QUARTERLY" -> sub.amount / 3.0
                     "YEARLY", "ANNUAL" -> sub.amount / 12.0
                     else -> sub.amount
                 }
+                CurrencyConverter.convert(rawMonthly, sub.currency, primaryCurrency) ?: rawMonthly
             }
 
             val requestedFilter = detectRequestedSubscriptionFilter(userText)
@@ -982,6 +1025,7 @@ object AiVisualBlockBuilder {
             val subItems = sortedSubs.map { sub ->
                 val monthlyEquiv = when (sub.billingCycle.uppercase(Locale.US)) {
                     "WEEKLY" -> sub.amount * 4.33
+                    "QUARTERLY" -> sub.amount / 3.0
                     "YEARLY", "ANNUAL" -> sub.amount / 12.0
                     else -> sub.amount
                 }

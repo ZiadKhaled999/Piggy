@@ -1251,7 +1251,8 @@ object StreakShareHelper {
 
     fun shareNativeImage(context: Context, bitmap: Bitmap) {
         try {
-            val file = File(context.cacheDir, "shared_streak.png")
+            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = File(sharedDir, "shared_streak.png")
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
@@ -1274,7 +1275,8 @@ object StreakShareHelper {
 
     fun shareToMessages(context: Context, bitmap: Bitmap) {
         try {
-            val file = File(context.cacheDir, "shared_streak.png")
+            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = File(sharedDir, "shared_streak.png")
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }

@@ -33,7 +33,8 @@ data class FinancialRingsSnapshot(
     val incomeLabel: String,
     val savingsLabel: String,
     val spendingLabel: String,
-    val isRtl: Boolean
+    val isRtl: Boolean,
+    val hasUnavailableRates: Boolean = false
 )
 
 object FinancialRingsWidgetData {
@@ -163,9 +164,15 @@ object FinancialRingsWidgetData {
         val currMonthTxs = validTxs.filter { it.timestamp in currMonthStart..currMonthEnd }
         val prevMonthTxs = validTxs.filter { it.timestamp in prevMonthStart..prevMonthEnd }
 
+        var hasUnavailableRates = false
         fun convertTxAmount(tx: AccountTransaction): Double {
             val fromCurrency = accountCurrencyMap[tx.account_id] ?: targetCurrency
-            return CurrencyConverter.convert(tx.amount, fromCurrency, targetCurrency)
+            val converted = CurrencyConverter.convert(tx.amount, fromCurrency, targetCurrency)
+            if (converted == null) {
+                hasUnavailableRates = true
+                return 0.0
+            }
+            return converted
         }
 
         val monthIncome = currMonthTxs.filter { it.amount > 0.0 }.sumOf { convertTxAmount(it) }
@@ -224,7 +231,8 @@ object FinancialRingsWidgetData {
             incomeLabel = incomeLabel,
             savingsLabel = savingsLabel,
             spendingLabel = spendingLabel,
-            isRtl = isRtl
+            isRtl = isRtl,
+            hasUnavailableRates = hasUnavailableRates
         )
     }
 }

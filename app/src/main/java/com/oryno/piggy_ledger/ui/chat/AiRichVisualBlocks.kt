@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ai.UiBlock
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.AccountType
 import com.oryno.piggy_ledger.ui.BrandLogo
 import com.oryno.piggy_ledger.ui.goals.buildHexBorderProgressPath
@@ -256,7 +257,8 @@ fun LoanContactsCard(block: UiBlock.LoanContactsBlock) {
                                         fontWeight = FontWeight.Bold,
                                         textDecoration = if (contact.allPaid) TextDecoration.LineThrough else null,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.piggyReplayMask(contact.name.isNotBlank())
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(
@@ -297,7 +299,8 @@ fun LoanContactsCard(block: UiBlock.LoanContactsBlock) {
                                         color = badgeColor,
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        modifier = Modifier.piggyReplayMask(!contact.allPaid)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
@@ -379,7 +382,8 @@ private fun LoanContactDetailSheet(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask(contact.name.isNotBlank())
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
@@ -418,12 +422,14 @@ private fun LoanContactDetailSheet(
                     label = stringResource(R.string.ai_goals_remaining_label),
                     value = if (contact.allPaid) stringResource(R.string.ai_loans_settled) else contact.remainingAmount,
                     valueColor = accentColor,
+                    maskValue = !contact.allPaid,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
                     label = if (contact.logsCount == 1) stringResource(R.string.ai_loans_one_record) else stringResource(R.string.ai_loans_records_count, contact.logsCount),
                     value = contact.principalAmount,
                     valueColor = LoanInk,
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -468,14 +474,16 @@ private fun LoanContactDetailSheet(
                                         text = if (entry.isPaidOff) stringResource(R.string.ai_loans_settled) else entry.remaining,
                                         color = entryColor,
                                         fontSize = 14.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.piggyReplayMask(!entry.isPaidOff)
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = stringResource(R.string.ai_loans_principal_paid, entry.principal, entry.paid),
                                     color = ChatInkSecondary,
-                                    fontSize = 12.sp
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                                 if (entry.dateLabel.isNotBlank() || entry.note.isNotBlank()) {
                                     Spacer(modifier = Modifier.height(3.dp))
@@ -485,7 +493,8 @@ private fun LoanContactDetailSheet(
                                     Text(
                                         text = metaLine,
                                         color = ChatInkPrimary.copy(alpha = 0.78f),
-                                        fontSize = 12.sp
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.piggyReplayMask(entry.note.isNotBlank())
                                     )
                                 }
                             }
@@ -608,7 +617,8 @@ fun HexagonHiveGlyph(
                     color = LoanInk,
                     fontSize = if (showDetailsInside) 20.sp else 13.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.piggyReplayMask(showDetailsInside)
                 )
                 if (showDetailsInside) {
                     Text(
@@ -745,7 +755,8 @@ fun GoalHivesCard(block: UiBlock.GoalHivesBlock) {
                                     fontSize = 12.5.sp,
                                     lineHeight = 17.sp,
                                     maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
 
@@ -834,7 +845,8 @@ private fun GoalHiveDetailSheet(
                 text = item.brief,
                 color = ChatInkSecondary,
                 fontSize = 13.sp,
-                lineHeight = 18.sp
+                lineHeight = 18.sp,
+                modifier = Modifier.piggyReplayMask()
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -847,12 +859,14 @@ private fun GoalHiveDetailSheet(
                     label = stringResource(R.string.ai_goals_saved_label),
                     value = "${formatAmountShort(item.savedAmount)} ${item.currencyCode}",
                     valueColor = LoanInk,
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
                     label = stringResource(R.string.ai_goals_target_label),
                     value = if (item.isOpenSavings) stringResource(R.string.open_savings) else "${formatAmountShort(item.targetAmount)} ${item.currencyCode}",
                     valueColor = LoanInk,
+                    maskValue = !item.isOpenSavings,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -867,6 +881,7 @@ private fun GoalHiveDetailSheet(
                     label = stringResource(R.string.ai_goals_remaining_label),
                     value = item.remainingText,
                     valueColor = if (item.isCompleted) HiveCompletedEmerald else HiveProgressPink,
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
@@ -926,7 +941,8 @@ private fun GoalHiveDetailSheet(
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.piggyReplayMask(dep.note.isNotBlank())
                                     )
                                     if (dep.note.isNotBlank() && dep.dateLabel.isNotBlank()) {
                                         Text(
@@ -941,7 +957,8 @@ private fun GoalHiveDetailSheet(
                                     text = "+${dep.amount}",
                                     color = HiveCompletedEmerald,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
                         }
@@ -1058,7 +1075,8 @@ fun AccountLeaderboardCard(block: UiBlock.AccountLeaderboardBlock) {
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                     Text(
                                         text = stringResource(
@@ -1080,13 +1098,15 @@ fun AccountLeaderboardCard(block: UiBlock.AccountLeaderboardBlock) {
                                         color = ChatInkPrimary,
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                     Text(
                                         text = acc.totalSpentFormatted,
                                         color = ChatInkSecondary,
                                         fontSize = 11.sp,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                 }
 
@@ -1179,7 +1199,8 @@ private fun AccountRankDetailSheet(
                             fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -1216,12 +1237,14 @@ private fun AccountRankDetailSheet(
                     label = stringResource(R.string.ai_accounts_current_balance),
                     value = item.currentBalanceFormatted,
                     valueColor = LoanInk,
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
                     label = stringResource(R.string.ai_accounts_total_spent),
                     value = item.totalSpentFormatted,
                     valueColor = LoanCoral,
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1236,12 +1259,14 @@ private fun AccountRankDetailSheet(
                     label = stringResource(R.string.ai_accounts_total_inflow),
                     value = item.totalIncomeFormatted,
                     valueColor = SettledEmerald,
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
                     label = stringResource(R.string.ai_accounts_avg_tx),
                     value = item.avgTxFormatted,
                     valueColor = LoanInk,
+                    maskValue = true,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1274,7 +1299,8 @@ internal fun MetricTile(
     label: String,
     value: String,
     valueColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maskValue: Boolean = false
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -1298,7 +1324,8 @@ internal fun MetricTile(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.piggyReplayMask(maskValue)
             )
         }
     }

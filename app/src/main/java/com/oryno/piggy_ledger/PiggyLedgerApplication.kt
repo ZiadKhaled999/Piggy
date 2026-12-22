@@ -79,7 +79,7 @@ class PiggyLedgerApplication : Application() {
                     sessionReplay = true
                     sessionReplayConfig.apply {
                         screenshot = true
-                        maskAllTextInputs = true
+                        maskAllTextInputs = false
                         maskAllImages = false
                         captureTouches = true
                         screenshotCompressionQuality = 75

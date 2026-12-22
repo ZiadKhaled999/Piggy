@@ -39,8 +39,9 @@ Configures app lock protection across three dedicated setup screens—Biometric 
 
 ## 5. Data Binding & Formatting
 - Observes `isBiometricLockEnabled`, `isScreenshotProtectionEnabled`, and `lockTimeoutSeconds` (`collectAsStateWithLifecycle`) `[code] ui/SecuritySubScreens.kt:99,164,254`; `[code] MainActivity.kt:420-430`.
-- `FLAG_SECURE` window flag dynamically toggled whenever `isScreenshotProtectionEnabled` changes `[code] MainActivity.kt:421-429`.
-- Elapsed background timeout checked on foreground resume (`(currentTime - lastExit) / 1000 >= timeoutSeconds`) `[code] MainActivity.kt:580-594`.
+- `FLAG_SECURE` window flag dynamically toggled whenever `isScreenshotProtectionEnabled` changes `[code] MainActivity.kt:421-429`. Note that `FLAG_SECURE` blocks OS screenshots/recents previews, whereas PostHog Session Replay masking is governed separately by `piggyReplayMask` / `piggyReplayUnmask` in `analytics/PiggyAnalytics.kt`.
+- `onStop()` persists the exit timestamp only when `isAuthenticatedByBiometric && isBiometricCheckComplete`. `checkLockStatus()` delegates to `shouldLockApp(lastExit, currentTime, timeoutSeconds)` so missing exit timestamps (`0L`), clock rollback (`currentTime < lastExit`), and elapsed timeout all fail closed into the lock screen (`isAuthenticatedByBiometric = false`) `[code] MainActivity.kt`.
+- `BiometricHelper.authenticateToUnhide` fails closed (`onError(...)` instead of `onSuccess()`). `shouldOfferDisableLockRecovery(statusCode)` restricts the **Disable App Lock** recovery button strictly to `BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED`, never transient/generic errors `[code] MainActivity.kt`, `[code] ui/BiometricHelper.kt`.
 
 ## 6. Screen States & Child Modals
 - **`TimeoutWheelPickerSheet` (`timeout_wheel_bottom_sheet`)**: White `28.dp`-top `ModalBottomSheet`, `#DDE2E8` drag handle, Cancel / Title / Pink Done (`#E11D48`) header row, `#F3F4F6` center selection highlight band (`44.dp`), and dual `DateWheelColumn` wheels (numeric `1..59` or `1..24`, unit `Seconds`/`Minutes`/`Hours`) `[code] ui/SecuritySubScreens.kt:432-590`.
@@ -53,8 +54,9 @@ Configures app lock protection across three dedicated setup screens—Biometric 
 ## 8. Conduct Links
 - 3D wheel pickers & single-CTA posture -> `conduct/signature-components.md`, `conduct/surface-choice.md`
 - System window flag & light bars override -> `conduct/navigation.md`
+- Replay masking vs `FLAG_SECURE` -> `conduct/money-display.md`
 
 ## 9. Known Gaps & Owner-vs-Code Deltas
 - Inside `TimeoutWheelPickerSheet`, `wheel_picker_cancel_button` and `wheel_picker_save_button` have `minHeight = 40.dp` (`<48.dp`), and `LockTimeoutPresets` rows rely on vertical `10.dp` padding (visual height can dip below `48.dp` on single-line presets) `[code] ui/SecuritySubScreens.kt:308-311,492,515`.
 - Custom geometric Canvas icons (`BiometricBracketGlyph`, `ScreenProtectionGlyph`, `TimerBracketGlyph`) and `PinkLightStromalBackground` are declared inside `SecuritySubScreens.kt` using hardcoded hexes (`#141219`, `#F43F5E`, `#FF5C97`) outside `Theme.kt` `[code] ui/SecuritySubScreens.kt:852,947,1018`.
-- `MainActivity` lock screen omits `testTag`s and lacks a PIN/passcode fallback UI outside the OS `BiometricPrompt` device-credential flow `[code] MainActivity.kt:280-341`.
+- `MainActivity` lock screen lacks a PIN/passcode fallback UI outside the OS `BiometricPrompt` device-credential flow; recovery is intentionally restricted to `BIOMETRIC_ERROR_NONE_ENROLLED` `[code] MainActivity.kt`.

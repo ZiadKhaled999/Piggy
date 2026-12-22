@@ -429,6 +429,13 @@ object NotificationRemoteManager {
             null
         }
 
+        val publicVersion = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText("New activity")
+            .setColor(ContextCompat.getColor(context, R.color.pink_primary))
+            .build()
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
@@ -439,7 +446,8 @@ object NotificationRemoteManager {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSound(soundUri)
             .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             .setContentIntent(pendingIntent)
 
         try {

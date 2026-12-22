@@ -414,6 +414,13 @@ fun DarkPinkWebViewScreen(
         }
 
         // Framed WebView Surface
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose {
+                webViewRef?.stopLoading()
+                webViewRef?.destroy()
+                webViewRef = null
+            }
+        }
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -431,6 +438,8 @@ fun DarkPinkWebViewScreen(
                         setBackgroundColor(android.graphics.Color.parseColor("#1F0612"))
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
                         settings.builtInZoomControls = true
@@ -441,15 +450,20 @@ fun DarkPinkWebViewScreen(
                                 view: WebView?,
                                 request: WebResourceRequest?
                             ): Boolean {
-                                val nextUrl = request?.url?.toString() ?: return false
-                                return if (nextUrl.startsWith("http://") || nextUrl.startsWith("https://")) {
-                                    currentUrl = nextUrl
-                                    false
-                                } else {
-                                    try {
-                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(nextUrl)))
-                                    } catch (_: Exception) {}
-                                    true
+                                val parsedUri = request?.url ?: return true
+                                val scheme = parsedUri.scheme?.lowercase(java.util.Locale.ROOT)
+                                return when (scheme) {
+                                    "https" -> {
+                                        currentUrl = parsedUri.toString()
+                                        false
+                                    }
+                                    "mailto" -> {
+                                        try {
+                                            ctx.startActivity(Intent(Intent.ACTION_SENDTO, parsedUri))
+                                        } catch (_: Exception) {}
+                                        true
+                                    }
+                                    else -> true
                                 }
                             }
 
@@ -471,7 +485,10 @@ fun DarkPinkWebViewScreen(
                             }
                         }
 
-                        loadUrl(url)
+                        val safeInitialUrl = Uri.parse(url)
+                        if (safeInitialUrl.scheme?.lowercase(java.util.Locale.ROOT) == "https") {
+                            loadUrl(url)
+                        }
                         webViewRef = this
                     }
                 }

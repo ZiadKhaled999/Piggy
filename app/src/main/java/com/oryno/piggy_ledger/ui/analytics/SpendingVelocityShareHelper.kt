@@ -346,7 +346,8 @@ object SpendingVelocityShareHelper {
 
     fun shareNativeImage(context: Context, bitmap: Bitmap) {
         try {
-            val file = File(context.cacheDir, "shared_spending_velocity.png")
+            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = File(sharedDir, "shared_spending_velocity.png")
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
@@ -369,7 +370,8 @@ object SpendingVelocityShareHelper {
 
     fun shareToMessages(context: Context, bitmap: Bitmap) {
         try {
-            val file = File(context.cacheDir, "shared_spending_velocity.png")
+            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = File(sharedDir, "shared_spending_velocity.png")
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }

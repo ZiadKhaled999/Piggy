@@ -44,6 +44,8 @@ import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.data.Account
 import com.oryno.piggy_ledger.data.SubscriptionEntity
 import com.oryno.piggy_ledger.ui.subscription.SubResponsiveSpec
@@ -247,14 +249,16 @@ fun SubscriptionDetailScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = NavyDark,
                                             maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                         Text(
                                             text = "$categoryLabel • ${linkedAccount?.name ?: stringResource(R.string.sub_no_wallet_linked)}",
                                             fontSize = spec.sp(13f, min = 10.5f),
                                             color = TextLight,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask(linkedAccount != null)
                                         )
                                     }
 
@@ -309,6 +313,7 @@ fun SubscriptionDetailScreen(
                                         value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.totalSpent)} ${subscription.currency}",
                                         subValue = stringResource(R.string.sub_over_n_payments, subscription.totalPaidCount),
                                         spec = spec,
+                                        maskValue = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryMetric(
@@ -316,6 +321,7 @@ fun SubscriptionDetailScreen(
                                         label = cycleLabel,
                                         value = if (isPrivacyMode) "•••• ${subscription.currency}" else "${formatSubAmount(subscription.amount)} ${subscription.currency}",
                                         spec = spec,
+                                        maskValue = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryMetric(
@@ -771,7 +777,8 @@ fun SubscriptionDetailScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = NavyDark,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                         Text(
                                             text = stringResource(
@@ -781,7 +788,8 @@ fun SubscriptionDetailScreen(
                                             fontSize = spec.sp(12f, min = 10f),
                                             color = TextLight,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                     }
                                     if (isSelected) {
@@ -809,6 +817,7 @@ private fun SummaryMetric(
     value: String,
     spec: SubResponsiveSpec,
     subValue: String? = null,
+    maskValue: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -846,7 +855,8 @@ private fun SummaryMetric(
             color = NavyDark,
             textAlign = TextAlign.Center,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.piggyReplayMask(maskValue)
         )
         if (subValue != null) {
             Text(
@@ -979,7 +989,8 @@ private fun TimelineItem(
                 fontWeight = FontWeight.Bold,
                 color = if (isCompleted) NavyDark else TextLight,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                modifier = Modifier.piggyReplayMask()
             )
         }
     }
@@ -1058,7 +1069,9 @@ private fun DeleteConfirmationBottomSheet(
                     ) {
                         Text(
                             text = subName,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .piggyReplayMask(),
                             fontSize = spec.sp(16f, min = 13f),
                             fontWeight = FontWeight.Bold,
                             color = NavyDark,
@@ -1093,10 +1106,14 @@ private fun DeleteConfirmationBottomSheet(
                                 text = subName,
                                 color = TextLight.copy(alpha = 0.5f),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore(),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(

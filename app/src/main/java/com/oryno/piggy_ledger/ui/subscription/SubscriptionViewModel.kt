@@ -15,6 +15,7 @@ import com.oryno.piggy_ledger.service.SubscriptionNotificationScheduler
 import com.oryno.piggy_ledger.service.SyncWorker
 import com.oryno.piggy_ledger.ui.CurrencyConverter
 import com.oryno.piggy_ledger.ui.buildLogoDevUrl
+import com.oryno.piggy_ledger.ui.isValidAmount
 import com.oryno.piggy_ledger.widget.HeatmapWidgetProvider
 import com.oryno.piggy_ledger.widget.SummaryWidgetProvider
 import com.posthog.PostHog
@@ -132,7 +133,7 @@ class SubscriptionViewModel(
         val archived = validSubs.filter { it.status.equals("ARCHIVED", ignoreCase = true) }
 
         val monthlyTotal = active.sumOf { sub ->
-            val converted = CurrencyConverter.convert(sub.amount, sub.currency, appCurrency)
+            val converted = CurrencyConverter.convert(sub.amount, sub.currency, appCurrency) ?: 0.0
             when (sub.billingCycle.uppercase()) {
                 "YEARLY" -> converted / 12.0
                 "QUARTERLY" -> converted / 3.0
@@ -200,71 +201,78 @@ class SubscriptionViewModel(
         endDateMs: Long? = null,
         context: Context? = null
     ) {
-        if (name.isBlank() || amount <= 0) return
+        if (name.isBlank() || !amount.isValidAmount()) return
+        if (_flags.value.isSubmitting) return
+
+        val clampedTrialDays = if (hasFreeTrial) trialDays.coerceIn(0, 365) else 0
+        _flags.update { it.copy(isSubmitting = true, errorMessage = null, paymentSuccessMessage = null) }
 
         viewModelScope.launch {
-            _flags.update { it.copy(isSubmitting = true) }
-            val logoUrl = if (domain.isNotBlank()) buildLogoDevUrl(domain) else null
+            try {
+                val logoUrl = if (domain.isNotBlank()) buildLogoDevUrl(domain) else null
 
-            val now = System.currentTimeMillis()
-            val baseTime = startDateMs ?: now
-            val isFutureStart = startDateMs != null && DeadlineAndReminderUtils.calendarDaysBetween(now, baseTime) > 0
-            val trialEnd = if (hasFreeTrial && trialDays > 0) {
-                baseTime + (trialDays.toLong() * 24L * 60L * 60L * 1000L)
-            } else {
-                0L
-            }
-            val nextRenewal = when {
-                hasFreeTrial && trialDays > 0 -> trialEnd
-                endDateMs != null -> endDateMs
-                isFutureStart -> baseTime
-                else -> calculateNextCycleTimestamp(baseTime, billingCycle)
-            }
+                val now = System.currentTimeMillis()
+                val baseTime = startDateMs ?: now
+                val isFutureStart = startDateMs != null && DeadlineAndReminderUtils.calendarDaysBetween(now, baseTime) > 0
+                val trialEnd = if (hasFreeTrial && clampedTrialDays > 0) {
+                    baseTime + (clampedTrialDays.toLong() * 24L * 60L * 60L * 1000L)
+                } else {
+                    0L
+                }
+                val anchorDay = Calendar.getInstance().apply { timeInMillis = baseTime }.get(Calendar.DAY_OF_MONTH)
+                val nextRenewal = when {
+                    hasFreeTrial && clampedTrialDays > 0 -> trialEnd
+                    endDateMs != null -> endDateMs
+                    isFutureStart -> baseTime
+                    else -> calculateNextCycleTimestamp(baseTime, billingCycle, anchorDayOfMonth = anchorDay)
+                }
 
-            val cleanLeads = (reminderLeadDaysList ?: listOf(reminderLeadDays)).distinct().sorted()
-            val effectiveReminderEnabled = reminderEnabled && cleanLeads.isNotEmpty()
-            val primaryLead = cleanLeads.firstOrNull() ?: reminderLeadDays
+                val cleanLeads = (reminderLeadDaysList ?: listOf(reminderLeadDays)).distinct().sorted()
+                val effectiveReminderEnabled = reminderEnabled && cleanLeads.isNotEmpty()
+                val primaryLead = cleanLeads.firstOrNull() ?: reminderLeadDays
 
-            val sub = SubscriptionEntity(
-                name = name.trim(),
-                logoUrl = logoUrl,
-                amount = amount,
-                currency = currency.uppercase(),
-                billingCycle = billingCycle.uppercase(),
-                nextRenewalDate = nextRenewal,
-                accountId = accountId,
-                autoDebit = false,
-                isActive = true,
-                category = category,
-                status = "ACTIVE",
-                hasFreeTrial = hasFreeTrial,
-                trialDays = trialDays,
-                trialEndsAt = trialEnd,
-                totalPaidCount = 0,
-                totalSpent = 0.0,
-                reminderEnabled = effectiveReminderEnabled,
-                reminderLeadDays = primaryLead,
-                createdAt = baseTime,
-                updatedAt = System.currentTimeMillis()
-            )
-
-            repository.insertSubscription(sub)
-            context?.let { ctx ->
-                DeadlineAndReminderUtils.saveSubscriptionReminderConfig(
-                    context = ctx,
-                    subscriptionId = sub.id,
-                    renewalLeadDays = if (cleanLeads.isNotEmpty()) cleanLeads else listOf(primaryLead),
-                    trialReminderEnabled = trialReminderEnabled,
-                    trialLeadDays = trialLeadDaysList
+                val sub = SubscriptionEntity(
+                    name = name.trim(),
+                    logoUrl = logoUrl,
+                    amount = amount,
+                    currency = currency.uppercase(),
+                    billingCycle = billingCycle.uppercase(),
+                    nextRenewalDate = nextRenewal,
+                    accountId = accountId,
+                    autoDebit = false,
+                    isActive = true,
+                    category = category,
+                    status = "ACTIVE",
+                    hasFreeTrial = hasFreeTrial,
+                    trialDays = clampedTrialDays,
+                    trialEndsAt = trialEnd,
+                    totalPaidCount = 0,
+                    totalSpent = 0.0,
+                    reminderEnabled = effectiveReminderEnabled,
+                    reminderLeadDays = primaryLead,
+                    createdAt = baseTime,
+                    updatedAt = System.currentTimeMillis()
                 )
-                SubscriptionNotificationScheduler.schedule(ctx, sub)
-                SubscriptionNotificationScheduler.checkAndNotifyIfDueNow(ctx, sub)
+
+                repository.insertSubscription(sub)
+                context?.let { ctx ->
+                    DeadlineAndReminderUtils.saveSubscriptionReminderConfig(
+                        context = ctx,
+                        subscriptionId = sub.id,
+                        renewalLeadDays = if (cleanLeads.isNotEmpty()) cleanLeads else listOf(primaryLead),
+                        trialReminderEnabled = trialReminderEnabled,
+                        trialLeadDays = trialLeadDaysList
+                    )
+                    SubscriptionNotificationScheduler.schedule(ctx, sub)
+                    SubscriptionNotificationScheduler.checkAndNotifyIfDueNow(ctx, sub)
+                }
+                PostHog.capture(
+                    event = "subscription_added",
+                    properties = mapOf("name" to name, "amount" to amount, "currency" to currency)
+                )
+            } finally {
+                _flags.update { it.copy(isSubmitting = false) }
             }
-            PostHog.capture(
-                event = "subscription_added",
-                properties = mapOf("name" to name, "amount" to amount, "currency" to currency)
-            )
-            _flags.update { it.copy(isSubmitting = false) }
         }
     }
 
@@ -287,12 +295,13 @@ class SubscriptionViewModel(
         endDateMs: Long? = null,
         context: Context? = null
     ) {
+        if (name.isBlank() || !amount.isValidAmount()) return
         viewModelScope.launch {
             val existing = uiState.value.allSubscriptions.find { it.id == id } ?: return@launch
             val logoUrl = if (!domain.isNullOrBlank()) buildLogoDevUrl(domain) else existing.logoUrl
 
             val effectiveHasTrial = hasFreeTrial ?: existing.hasFreeTrial
-            val effectiveTrialDays = trialDays ?: existing.trialDays
+            val effectiveTrialDays = if (effectiveHasTrial) (trialDays ?: existing.trialDays).coerceIn(0, 365) else 0
             val baseTime = startDateMs ?: existing.createdAt
             val effectiveTrialEndsAt = if (effectiveHasTrial && effectiveTrialDays > 0) {
                 baseTime + (effectiveTrialDays.toLong() * 24L * 60L * 60L * 1000L)
@@ -305,11 +314,12 @@ class SubscriptionViewModel(
             val shouldApplyTrialRenewal = effectiveHasTrial &&
                 effectiveTrialDays > 0 &&
                 (!existing.hasFreeTrial || startDateMs != null || (trialDays != null && trialDays != existing.trialDays))
+            val anchorDay = Calendar.getInstance().apply { timeInMillis = baseTime }.get(Calendar.DAY_OF_MONTH)
             val nextRenewal = when {
                 endDateMs != null -> endDateMs
                 shouldApplyTrialRenewal -> effectiveTrialEndsAt
                 startDateMs != null && isFutureStart -> baseTime
-                startDateMs != null -> calculateNextCycleTimestamp(baseTime, billingCycle)
+                startDateMs != null -> calculateNextCycleTimestamp(baseTime, billingCycle, anchorDayOfMonth = anchorDay)
                 else -> existing.nextRenewalDate
             }
 
@@ -416,15 +426,31 @@ class SubscriptionViewModel(
 
                 val now = System.currentTimeMillis()
                 val expenseInSubCurrency = subscription.amount
+                if (!expenseInSubCurrency.isValidAmount()) {
+                    _flags.update { it.copy(errorMessage = "Invalid subscription amount", isSubmitting = false) }
+                    return@launch
+                }
                 val expenseInAccountCurrency = CurrencyConverter.convert(
                     amount = expenseInSubCurrency,
                     fromCurrency = subscription.currency,
                     toCurrency = account.currency
                 )
+                if (expenseInAccountCurrency == null) {
+                    _flags.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = "FX rate unavailable for ${subscription.currency} -> ${account.currency}"
+                        )
+                    }
+                    return@launch
+                }
 
                 // 1. Advance subscription renewal date and execute atomic debit + transaction
                 val cycleBase = if (subscription.nextRenewalDate > now) subscription.nextRenewalDate else now
-                val nextRenewal = calculateNextCycleTimestamp(cycleBase, subscription.billingCycle)
+                val anchorDay = Calendar.getInstance().apply {
+                    timeInMillis = subscription.createdAt.takeIf { it > 0L } ?: subscription.nextRenewalDate
+                }.get(Calendar.DAY_OF_MONTH)
+                val nextRenewal = calculateNextCycleTimestamp(cycleBase, subscription.billingCycle, anchorDayOfMonth = anchorDay)
                 val paid = dao.executeSubscriptionPayment(
                     subscriptionId = subscription.id,
                     targetAccountId = targetAccountId,
@@ -606,7 +632,15 @@ class SubscriptionViewModel(
         }
     }
 
-    private fun calculateNextCycleTimestamp(baseTime: Long, billingCycle: String): Long {
-        return SubscriptionAutoDebitHelper.calculateNextCycleTimestamp(baseTime, billingCycle)
+    private fun calculateNextCycleTimestamp(
+        baseTime: Long,
+        billingCycle: String,
+        anchorDayOfMonth: Int? = null
+    ): Long {
+        return SubscriptionAutoDebitHelper.calculateNextCycleTimestamp(
+            baseTime = baseTime,
+            billingCycle = billingCycle,
+            anchorDayOfMonth = anchorDayOfMonth
+        )
     }
 }

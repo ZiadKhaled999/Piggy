@@ -61,6 +61,8 @@ All layouts adapt dynamically to `BoxWithConstraints` via `SubResponsiveSpec(max
 - Privacy masking & responsive scaling -> `conduct/money-display.md`, `conduct/responsive.md`
 
 ## 9. Resolved Items & Watchpoints
-- **Resolved (`OQ-04` & `OQ-08`)**: Wired Privacy Mode toggle + `"••••"` masking across monthly total, due-soon banner, Search/Calendar/Upcoming card prices, and archived totals; migrated edited neutrals/semantics to `Color.kt` tokens `[code] ui/SubscriptionsScreen.kt:279-292,835,2045`.
+- **Resolved (`OQ-04` & `OQ-08`)**: Wired Privacy Mode toggle + `"••••"` masking across monthly total, due-soon banner, Search/Calendar/Upcoming card prices, and archived totals; migrated edited neutrals/semantics to `Color.kt` tokens `[code] ui/SubscriptionsScreen.kt`.
+- **Resolved — Billing Math, Projection & Reminder Hardening**: Added `QUARTERLY` billing cycle support (`+3 months`, `/ 3.0` monthly equivalent), preserved future `startDateMs` as the first renewal anchor, gated `payNow` synchronously with `isSubmitting` before `launch`, projected renewals via `getSubscriptionsForCalendarMonth`, and replaced hash-colliding notification request codes with collision-free IDs `[code] ui/subscription/SubscriptionViewModel.kt`, `[code] service/SubscriptionAutoDebitHelper.kt`, `[code] service/SubscriptionNotificationScheduler.kt`.
+- **PostHog Session Replay Masking**: Personal subscription names, amounts, and inputs are masked via `piggyReplayMask`, while public catalog search results stay unmasked via `piggyReplayUnmask` `[code] analytics/PiggyAnalytics.kt`.
 - **Intentional Owner Rulings (`OQ-09`, `OQ-11`)**: `SubscriptionDetailScreen` intentionally omits Pay Now CTA (`OQ-09`), and compact floating nav/search capsule pills (`30–46.dp`) remain accepted (`OQ-11`) `[owner, code]`.
-- **Localization Watchpoint (`OQ-10`)**: Hardcoded English strings remain in the Add Subscription flow (`L2585-2995`) for the upcoming localization pass `[code]`.
+- **Localization Watchpoint (`OQ-10`)**: Hardcoded English strings remain in parts of the Add Subscription flow (`L2585-2995`) for the upcoming localization pass `[code]`.

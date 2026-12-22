@@ -43,7 +43,7 @@ class GoalsRemoteViewsFactory(private val context: Context) : RemoteViewsService
                     isPrivacyMode = userPrefs.isPrivacyModeEnabled.firstOrNull() ?: false
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("GoalsWidgetService", "Failed loading goals for widget", e)
             }
         }
     }
@@ -56,7 +56,7 @@ class GoalsRemoteViewsFactory(private val context: Context) : RemoteViewsService
     override fun getCount(): Int = goals.size
 
     override fun getViewAt(position: Int): RemoteViews {
-        if (position >= goals.size) return RemoteViews(context.packageName, R.layout.item_widget_goal)
+        if (position !in goals.indices) return RemoteViews(context.packageName, R.layout.item_widget_goal)
         
         val goal = goals[position]
         val views = RemoteViews(context.packageName, R.layout.item_widget_goal)
@@ -107,6 +107,6 @@ class GoalsRemoteViewsFactory(private val context: Context) : RemoteViewsService
 
     override fun getLoadingView(): RemoteViews? = null
     override fun getViewTypeCount(): Int = 1
-    override fun getItemId(position: Int): Long = position.toLong()
+    override fun getItemId(position: Int): Long = goals.getOrNull(position)?.id?.hashCode()?.toLong() ?: position.toLong()
     override fun hasStableIds(): Boolean = true
 }

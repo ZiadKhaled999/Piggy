@@ -204,6 +204,7 @@ import com.oryno.piggy_ledger.ui.theme.TextLight
 
 import com.oryno.piggy_ledger.ui.theme.AccentBlue
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
 import com.oryno.piggy_ledger.analytics.piggyReplayMask
 
 @Composable
@@ -1469,7 +1470,13 @@ fun AccountIdentifiersView(
                                             .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(kw, fontSize = 11.sp, color = PinkPrimary, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            kw,
+                                            fontSize = 11.sp,
+                                            color = PinkPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.piggyReplayMask()
+                                        )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Icon(
                                             imageVector = Icons.Default.Close,
@@ -1687,7 +1694,8 @@ fun AddIdentifierBottomSheet(
                                     text = kw,
                                     fontSize = 12.sp,
                                     color = PinkPrimary,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Icon(
@@ -1717,7 +1725,8 @@ fun AddIdentifierBottomSheet(
                 onValueChange = { inputKeywords = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .piggyReplayMask(),
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 placeholder = { Text(stringResource(R.string.keywords_placeholder, providerName), fontSize = 13.sp) },
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -1969,7 +1978,8 @@ fun ManageCustomKeywordsBottomSheet(
                                                 text = kw,
                                                 fontSize = 11.sp,
                                                 color = PinkPrimary,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.piggyReplayMask()
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Icon(

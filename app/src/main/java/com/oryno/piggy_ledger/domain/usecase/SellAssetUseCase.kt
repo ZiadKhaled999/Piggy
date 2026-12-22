@@ -6,6 +6,7 @@ import com.oryno.piggy_ledger.data.JournalType
 import com.oryno.piggy_ledger.data.PiggyLedgerDao
 import com.oryno.piggy_ledger.data.PostingEntity
 import com.oryno.piggy_ledger.data.SystemAccountsHelper
+import com.oryno.piggy_ledger.ui.isValidAmount
 import java.util.UUID
 
 class SellAssetUseCase(private val dao: PiggyLedgerDao) {
@@ -23,8 +24,11 @@ class SellAssetUseCase(private val dao: PiggyLedgerDao) {
         destinationAccountId: String,
         saleCurrency: String = "EGP"
     ): Result<Boolean> {
-        if (actualSaleAmount <= 0.0) {
+        if (!actualSaleAmount.isValidAmount()) {
             return Result.failure(IllegalArgumentException("Sale proceeds must be greater than zero."))
+        }
+        if (!quantitySoldGrams.isValidAmount()) {
+            return Result.failure(IllegalArgumentException("Sale quantity must be greater than zero."))
         }
         if (destinationAccountId.isBlank()) {
             return Result.failure(IllegalArgumentException("Destination account is required."))

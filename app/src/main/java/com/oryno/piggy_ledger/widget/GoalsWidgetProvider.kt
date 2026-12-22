@@ -11,8 +11,10 @@ import android.view.View
 import android.widget.RemoteViews
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.UserPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 
 class GoalsWidgetProvider : AppWidgetProvider() {
 
@@ -26,7 +28,7 @@ class GoalsWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val action = intent.action ?: return
-        val appWidgetManager = AppWidgetManager.getInstance(context)
+        val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
 
         if (action == WidgetUtils.ACTION_GOAL_CLICK || action.endsWith("ACTION_GOAL_CLICK")) {
             val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -37,24 +39,31 @@ class GoalsWidgetProvider : AppWidgetProvider() {
                 val progress = intent.getIntExtra("extra_progress", 0)
                 val currencySymbol = intent.getStringExtra("extra_currency_symbol") ?: ""
                 val extraPrivacy = intent.getBooleanExtra("extra_is_privacy_mode", false)
-                val prefPrivacy = try {
-                    runBlocking { UserPreferences(context).isPrivacyModeEnabled.firstOrNull() ?: false }
-                } catch (_: Exception) {
-                    false
-                }
-                val isPrivacyMode = extraPrivacy || prefPrivacy
 
-                showGoalDetail(
-                    context,
-                    appWidgetManager,
-                    appWidgetId,
-                    goalName,
-                    targetAmount,
-                    savedAmount,
-                    progress,
-                    currencySymbol,
-                    isPrivacyMode
-                )
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val prefPrivacy = try {
+                            UserPreferences(context).isPrivacyModeEnabled.firstOrNull() ?: false
+                        } catch (_: Exception) {
+                            false
+                        }
+                        val isPrivacyMode = extraPrivacy || prefPrivacy
+                        showGoalDetail(
+                            context,
+                            appWidgetManager,
+                            appWidgetId,
+                            goalName,
+                            targetAmount,
+                            savedAmount,
+                            progress,
+                            currencySymbol,
+                            isPrivacyMode
+                        )
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
             }
         } else if (action == WidgetUtils.ACTION_GOAL_BACK || action.endsWith("ACTION_GOAL_BACK")) {
             val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -152,14 +161,14 @@ class GoalsWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        // Setup back button
+        // Setup back button with a dedicated requestCode separate from list item template clicks
         val backIntent = Intent(context, GoalsWidgetProvider::class.java).apply {
             action = WidgetUtils.ACTION_GOAL_BACK
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
         }
         val backPendingIntent = PendingIntent.getBroadcast(
             context,
-            appWidgetId,
+            appWidgetId + BACK_REQUEST_CODE_OFFSET,
             backIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -169,6 +178,8 @@ class GoalsWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val BACK_REQUEST_CODE_OFFSET = 30_000
+
         fun triggerUpdate(context: Context) {
             try {
                 val appWidgetManager = AppWidgetManager.getInstance(context) ?: return

@@ -74,7 +74,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.ui.analytics.InsightsPeriodMode
 import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityMatrixData
 import com.oryno.piggy_ledger.ui.analytics.SpendingVelocityShareHelper
@@ -86,6 +89,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 @Composable
 fun SpendingVelocityScreen(
@@ -331,6 +335,7 @@ fun SpendingVelocityContent(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(horizontal = 12.dp)
+                    .piggyReplayMask()
                     .testTag("velocity_headline_amount")
             )
 
@@ -364,7 +369,9 @@ fun SpendingVelocityContent(
                             text = "${stringResource(R.string.velocity_daily_burn)}: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.dailyBurnRate)}/d",
                             color = Color(0xFFD4D4D8),
                             fontSize = 11.5.sp,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .piggyReplayMask()
                         )
                     }
                     Surface(
@@ -377,7 +384,9 @@ fun SpendingVelocityContent(
                             color = Color(0xFFFFA26B),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .piggyReplayMask()
                         )
                     }
                 }
@@ -440,13 +449,15 @@ fun SpendingVelocityContent(
                                 Text(
                                     text = if (isPastActive) "Spend: —" else "Spend: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bSpend)}",
                                     color = Color(0xFFD4D4D8),
-                                    fontSize = 12.sp
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.piggyReplayMask(!isPastActive)
                                 )
                                 Text(
                                     text = if (isPastActive) "Cumulative: —" else "Total: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bCum)}",
                                     color = Color(0xFFFFA26B),
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.piggyReplayMask(!isPastActive)
                                 )
                             }
                             if (data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0) {
@@ -456,14 +467,16 @@ fun SpendingVelocityContent(
                                     Text(
                                         text = "Benchmark: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bBench)}",
                                         color = Color(0xFFA1A1AA),
-                                        fontSize = 12.sp
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                     if (!isPastActive) {
                                         Text(
                                             text = if (isAhead) "${stringResource(R.string.velocity_pace_ahead)} ($currencySymbol${String.format(Locale.getDefault(), "%,.0f", abs(delta))})" else "${stringResource(R.string.velocity_pace_behind)} (+$currencySymbol${String.format(Locale.getDefault(), "%,.0f", abs(delta))})",
                                             color = if (isAhead) Color(0xFF34D399) else Color(0xFFFF6626),
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                     }
                                 }
@@ -521,7 +534,7 @@ private fun PixelMatrixCumulativeChart(
 ) {
     val textMeasurer = rememberTextMeasurer()
 
-    val chartModifier = modifier
+    val chartModifier = Modifier
         .pointerInput(data.columnsCount) {
             detectTapGestures(
                 onTap = { offset ->
@@ -562,208 +575,254 @@ private fun PixelMatrixCumulativeChart(
             )
         }
 
-    Canvas(modifier = chartModifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    BoxWithConstraints(modifier = modifier) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
 
-        val cols = data.columnsCount.coerceAtLeast(1)
-        val labelHeadroom = (34f * fontScale).dp.toPx()
-        val chartH = (h - labelHeadroom).coerceAtLeast(1f)
+        Canvas(modifier = Modifier.fillMaxSize().then(chartModifier)) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
 
-        // Size square pixels across the full width with tight dark grid spacing (matching reference photo)
-        val rawSlotW = w / cols.toFloat()
-        val gap = (rawSlotW * 0.13f).coerceIn(1.4.dp.toPx(), 2.2.dp.toPx())
-        val cellByW = ((w - gap * (cols - 1)) / cols.toFloat()).coerceAtLeast(1f)
-        val rowsByHeight = ((chartH + gap) / (cellByW + gap)).toInt().coerceIn(18, 28)
-        val rows = min(data.rowsCount.coerceAtLeast(22), rowsByHeight).coerceAtLeast(16)
+            val cw = size.width
+            val ch = size.height
+            val cols = data.columnsCount.coerceAtLeast(1)
+            val labelHeadroom = (34f * fontScale).dp.toPx()
+            val chartH = (ch - labelHeadroom).coerceAtLeast(1f)
 
-        val cellSize = min(
-            cellByW,
-            (chartH - gap * (rows - 1)) / rows.toFloat()
-        ).coerceAtLeast(1f)
-        val actualGridW = cols * cellSize + (cols - 1) * gap
-        val originLeft = (w - actualGridW) / 2f
-        val originBottom = h
-        val cornerR = (cellSize * 0.10f).coerceAtLeast(1.dp.toPx())
+            // Size square pixels across the full width with tight dark grid spacing (matching reference photo)
+            val rawSlotW = cw / cols.toFloat()
+            val gap = (rawSlotW * 0.13f).coerceIn(1.4.dp.toPx(), 2.2.dp.toPx())
+            val cellByW = ((cw - gap * (cols - 1)) / cols.toFloat()).coerceAtLeast(1f)
+            val rowsByHeight = ((chartH + gap) / (cellByW + gap)).toInt().coerceIn(18, 28)
+            val rows = min(data.rowsCount.coerceAtLeast(22), rowsByHeight).coerceAtLeast(16)
 
-        // Warm ember-orange cumulative gradient (matching reference screenshot)
-        val emberBase = Color(0xFF6E240B)
-        val lowerOrange = Color(0xFFA63A11)
-        val midOrange = Color(0xFFD94F15)
-        val topBright = Color(0xFFFF6626)
-        val peakHighlight = Color(0xFFFF451C)
+            val cellSize = min(
+                cellByW,
+                (chartH - gap * (rows - 1)) / rows.toFloat()
+            ).coerceAtLeast(1f)
+            val actualGridW = cols * cellSize + (cols - 1) * gap
+            val originLeft = (cw - actualGridW) / 2f
+            val originBottom = ch
+            val cornerR = (cellSize * 0.10f).coerceAtLeast(1.dp.toPx())
 
-        // Clearly visible charcoal-gray empty boxes for benchmark/pace silhouette
-        val bgMatte = Color(0xFF161618)
-        val benchBase = Color(0xFF2A2A2E)
-        val benchTop = Color(0xFF37373C)
+            // Warm ember-orange cumulative gradient (matching reference screenshot)
+            val emberBase = Color(0xFF6E240B)
+            val lowerOrange = Color(0xFFA63A11)
+            val midOrange = Color(0xFFD94F15)
+            val topBright = Color(0xFFFF6626)
+            val peakHighlight = Color(0xFFFF451C)
 
-        val hasBenchmark = data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0
-        val benchRowsList = IntArray(cols) { col ->
-            if (hasBenchmark) {
-                computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
-            } else {
-                0
-            }
-        }
-        val activeRowsList = IntArray(cols) { col ->
-            if (col <= data.activeCutoffIndex) {
-                computeLitRows(data.activeCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
-            } else 0
-        }
+            // Clearly visible charcoal-gray empty boxes for benchmark/pace silhouette
+            val bgMatte = Color(0xFF161618)
+            val benchBase = Color(0xFF2A2A2E)
+            val benchTop = Color(0xFF37373C)
 
-        // Draw vertical highlight guide if a bucket is selected
-        if (selectedBucket != null && selectedBucket in 0 until cols) {
-            val selX = originLeft + selectedBucket * (cellSize + gap)
-            drawRoundRect(
-                color = Color(0x2BFF9800),
-                topLeft = Offset(selX - gap / 4f, originBottom - rows * (cellSize + gap)),
-                size = Size(cellSize + gap / 2f, rows * (cellSize + gap)),
-                cornerRadius = CornerRadius(cornerR * 2, cornerR * 2)
-            )
-        }
-
-        // 1. Draw visible gray empty boxes above active bars & across remaining period columns
-        for (col in 0 until cols) {
-            val cellX = originLeft + col * (cellSize + gap)
-            val benchR = benchRowsList[col]
-            val activeR = activeRowsList[col]
-            if (benchR <= activeR) continue
-
-            for (r in activeR until benchR) {
-                val cellBottom = originBottom - r * (cellSize + gap)
-                val cellTop = cellBottom - cellSize
-                val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
-                val bottomFadeAlpha = when (r) {
-                    0 -> 0.38f
-                    1 -> 0.72f
-                    else -> 1f
+            val hasBenchmark = data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0
+            val benchRowsList = IntArray(cols) { col ->
+                if (hasBenchmark) {
+                    computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+                } else {
+                    0
                 }
-                val grayShade = lerp(benchBase, benchTop, t.pow(0.75f))
-                val finalGray = lerp(bgMatte, grayShade, bottomFadeAlpha)
+            }
+            val activeRowsList = IntArray(cols) { col ->
+                if (col <= data.activeCutoffIndex) {
+                    computeLitRows(data.activeCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+                } else 0
+            }
+
+            // Draw vertical highlight guide if a bucket is selected
+            if (selectedBucket != null && selectedBucket in 0 until cols) {
+                val selX = originLeft + selectedBucket * (cellSize + gap)
                 drawRoundRect(
-                    color = finalGray,
-                    topLeft = Offset(cellX, cellTop),
-                    size = Size(cellSize, cellSize),
-                    cornerRadius = CornerRadius(cornerR, cornerR)
+                    color = Color(0x2BFF9800),
+                    topLeft = Offset(selX - gap / 4f, originBottom - rows * (cellSize + gap)),
+                    size = Size(cellSize + gap / 2f, rows * (cellSize + gap)),
+                    cornerRadius = CornerRadius(cornerR * 2, cornerR * 2)
                 )
             }
-        }
 
-        // 2. Lit cumulative orange pixel columns + glowing peak highlight
-        var peakCenter: Offset? = null
-        val cutoff = data.activeCutoffIndex.coerceIn(0, cols - 1)
-        for (col in 0..cutoff) {
-            val cellX = originLeft + col * (cellSize + gap)
-            val litR = activeRowsList[col]
-            for (r in 0 until litR) {
-                val cellBottom = originBottom - r * (cellSize + gap)
-                val cellTop = cellBottom - cellSize
-                val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
-                val rawOrange = when {
-                    t < 0.30f -> lerp(emberBase, lowerOrange, t / 0.30f)
-                    t < 0.68f -> lerp(lowerOrange, midOrange, (t - 0.30f) / 0.38f)
-                    else -> lerp(midOrange, topBright, (t - 0.68f) / 0.32f)
-                }
-                val bottomFadeAlpha = when (r) {
-                    0 -> 0.35f
-                    1 -> 0.68f
-                    else -> 1f
-                }
-                val cellColor = lerp(bgMatte, rawOrange, bottomFadeAlpha)
+            // 1. Draw visible gray empty boxes above active bars & across remaining period columns
+            for (col in 0 until cols) {
+                val cellX = originLeft + col * (cellSize + gap)
+                val benchR = benchRowsList[col]
+                val activeR = activeRowsList[col]
+                if (benchR <= activeR) continue
 
-                val isPeakTopCell = col == cutoff && r == litR - 1
-                if (isPeakTopCell) {
-                    val center = Offset(cellX + cellSize / 2f, cellTop + cellSize / 2f)
-                    peakCenter = center
-                    val glowRadius = cellSize * 2.4f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xB8FF4500), Color.Transparent),
+                for (r in activeR until benchR) {
+                    val cellBottom = originBottom - r * (cellSize + gap)
+                    val cellTop = cellBottom - cellSize
+                    val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
+                    val bottomFadeAlpha = when (r) {
+                        0 -> 0.38f
+                        1 -> 0.72f
+                        else -> 1f
+                    }
+                    val grayShade = lerp(benchBase, benchTop, t.pow(0.75f))
+                    val finalGray = lerp(bgMatte, grayShade, bottomFadeAlpha)
+                    drawRoundRect(
+                        color = finalGray,
+                        topLeft = Offset(cellX, cellTop),
+                        size = Size(cellSize, cellSize),
+                        cornerRadius = CornerRadius(cornerR, cornerR)
+                    )
+                }
+            }
+
+            // 2. Lit cumulative orange pixel columns + glowing peak highlight
+            val cutoff = data.activeCutoffIndex.coerceIn(0, cols - 1)
+            for (col in 0..cutoff) {
+                val cellX = originLeft + col * (cellSize + gap)
+                val litR = activeRowsList[col]
+                for (r in 0 until litR) {
+                    val cellBottom = originBottom - r * (cellSize + gap)
+                    val cellTop = cellBottom - cellSize
+                    val t = if (rows <= 1) 1f else r.toFloat() / (rows - 1).toFloat()
+                    val rawOrange = when {
+                        t < 0.30f -> lerp(emberBase, lowerOrange, t / 0.30f)
+                        t < 0.68f -> lerp(lowerOrange, midOrange, (t - 0.30f) / 0.38f)
+                        else -> lerp(midOrange, topBright, (t - 0.68f) / 0.32f)
+                    }
+                    val bottomFadeAlpha = when (r) {
+                        0 -> 0.35f
+                        1 -> 0.68f
+                        else -> 1f
+                    }
+                    val cellColor = lerp(bgMatte, rawOrange, bottomFadeAlpha)
+
+                    val isPeakTopCell = col == cutoff && r == litR - 1
+                    if (isPeakTopCell) {
+                        val center = Offset(cellX + cellSize / 2f, cellTop + cellSize / 2f)
+                        val glowRadius = cellSize * 2.4f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xB8FF4500), Color.Transparent),
+                                center = center,
+                                radius = glowRadius
+                            ),
                             center = center,
                             radius = glowRadius
-                        ),
-                        center = center,
-                        radius = glowRadius
-                    )
-                    drawRoundRect(
-                        color = peakHighlight,
-                        topLeft = Offset(cellX, cellTop),
-                        size = Size(cellSize, cellSize),
-                        cornerRadius = CornerRadius(cornerR, cornerR)
-                    )
-                } else {
-                    drawRoundRect(
-                        color = cellColor,
-                        topLeft = Offset(cellX, cellTop),
-                        size = Size(cellSize, cellSize),
-                        cornerRadius = CornerRadius(cornerR, cornerR)
-                    )
+                        )
+                        drawRoundRect(
+                            color = peakHighlight,
+                            topLeft = Offset(cellX, cellTop),
+                            size = Size(cellSize, cellSize),
+                            cornerRadius = CornerRadius(cornerR, cornerR)
+                        )
+                    } else {
+                        drawRoundRect(
+                            color = cellColor,
+                            topLeft = Offset(cellX, cellTop),
+                            size = Size(cellSize, cellSize),
+                            cornerRadius = CornerRadius(cornerR, cornerR)
+                        )
+                    }
                 }
             }
         }
 
-        // 3. Floating Benchmark ("Apr: $9,567") and Active ("May: $9,256") labels with collision guard
-        var benchLabelBounds: androidx.compose.ui.geometry.Rect? = null
-        if (hasBenchmark) {
-            val benchTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.benchmarkFullTotal)}"
-            val benchText = "${data.benchmarkLabelPrefix}: $benchTotalStr"
-            val measuredBench = textMeasurer.measure(
-                text = benchText,
-                style = TextStyle(
-                    color = Color(0xFF7A7A82),
-                    fontSize = (12.5f * fontScale).sp,
-                    fontWeight = FontWeight.Medium
-                )
-            )
-            val maxBenchCol = benchRowsList.indices.maxByOrNull { benchRowsList[it] } ?: (cols - 1)
-            val benchTopY = (originBottom - benchRowsList[maxBenchCol] * (cellSize + gap) - measuredBench.size.height - 6.dp.toPx())
-                .coerceAtLeast(0f)
-            val benchX = (originLeft + actualGridW - measuredBench.size.width).coerceAtLeast(0f)
-            drawText(
-                textLayoutResult = measuredBench,
-                topLeft = Offset(benchX, benchTopY)
-            )
-            benchLabelBounds = androidx.compose.ui.geometry.Rect(
-                left = benchX,
-                top = benchTopY,
-                right = benchX + measuredBench.size.width,
-                bottom = benchTopY + measuredBench.size.height
-            )
-        }
+        // 3. Floating Benchmark ("Apr: $9,567") and Active ("May: $9,256") labels rendered as masked Compose Text
+        if (w > 0f && h > 0f) {
+            val cols = data.columnsCount.coerceAtLeast(1)
+            val labelHeadroom = with(density) { (34f * fontScale).dp.toPx() }
+            val chartH = (h - labelHeadroom).coerceAtLeast(1f)
+            val rawSlotW = w / cols.toFloat()
+            val gap = with(density) { (rawSlotW * 0.13f).coerceIn(1.4.dp.toPx(), 2.2.dp.toPx()) }
+            val cellByW = ((w - gap * (cols - 1)) / cols.toFloat()).coerceAtLeast(1f)
+            val rowsByHeight = ((chartH + gap) / (cellByW + gap)).toInt().coerceIn(18, 28)
+            val rows = min(data.rowsCount.coerceAtLeast(22), rowsByHeight).coerceAtLeast(16)
+            val cellSize = min(
+                cellByW,
+                (chartH - gap * (rows - 1)) / rows.toFloat()
+            ).coerceAtLeast(1f)
+            val actualGridW = cols * cellSize + (cols - 1) * gap
+            val originLeft = (w - actualGridW) / 2f
+            val originBottom = h
 
-        val activeTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.activeTotalSoFar)}"
-        val activeText = "${data.activeLabelPrefix}: $activeTotalStr"
-        val measuredActive = textMeasurer.measure(
-            text = activeText,
-            style = TextStyle(
+            val hasBenchmark = data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0
+            val benchRowsList = IntArray(cols) { col ->
+                if (hasBenchmark) {
+                    computeLitRows(data.benchmarkCumulativeSeries.getOrElse(col) { 0.0 }, data.maxScaleValue, rows)
+                } else 0
+            }
+            val cutoff = data.activeCutoffIndex.coerceIn(0, cols - 1)
+            val cutoffLitR = computeLitRows(data.activeCumulativeSeries.getOrElse(cutoff) { 0.0 }, data.maxScaleValue, rows)
+            val peakCenter = if (cutoffLitR > 0) {
+                val cellX = originLeft + cutoff * (cellSize + gap)
+                val cellTop = originBottom - (cutoffLitR - 1) * (cellSize + gap) - cellSize
+                Offset(cellX + cellSize / 2f, cellTop + cellSize / 2f)
+            } else null
+
+            val benchStyle = TextStyle(
+                color = Color(0xFF7A7A82),
+                fontSize = (12.5f * fontScale).sp,
+                fontWeight = FontWeight.Medium
+            )
+            var benchLabelBounds: androidx.compose.ui.geometry.Rect? = null
+            if (hasBenchmark) {
+                val benchTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.benchmarkFullTotal)}"
+                val benchText = "${data.benchmarkLabelPrefix}: $benchTotalStr"
+                val measuredBench = textMeasurer.measure(text = benchText, style = benchStyle)
+                val maxBenchCol = benchRowsList.indices.maxByOrNull { benchRowsList[it] } ?: (cols - 1)
+                val benchTopY = with(density) {
+                    (originBottom - benchRowsList[maxBenchCol] * (cellSize + gap) - measuredBench.size.height - 6.dp.toPx()).coerceAtLeast(0f)
+                }
+                val benchX = (originLeft + actualGridW - measuredBench.size.width).coerceAtLeast(0f)
+                benchLabelBounds = androidx.compose.ui.geometry.Rect(
+                    left = benchX,
+                    top = benchTopY,
+                    right = benchX + measuredBench.size.width,
+                    bottom = benchTopY + measuredBench.size.height
+                )
+                Text(
+                    text = benchText,
+                    style = benchStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .offset { IntOffset(benchX.roundToInt(), benchTopY.roundToInt()) }
+                        .piggyReplayMask()
+                )
+            }
+
+            val activeStyle = TextStyle(
                 color = Color(0xFFD4D4D8),
                 fontSize = (13f * fontScale).sp,
                 fontWeight = FontWeight.SemiBold
             )
-        )
-        val rawPeakX = peakCenter?.x ?: (originLeft + cutoff * (cellSize + gap) + cellSize / 2f)
-        var activeX = (rawPeakX - measuredActive.size.width / 2f)
-            .coerceIn(originLeft, (originLeft + actualGridW - measuredActive.size.width).coerceAtLeast(originLeft))
-        val rawPeakTopY = (peakCenter?.y ?: originBottom) - cellSize / 2f - measuredActive.size.height - 8.dp.toPx()
-        var activeY = rawPeakTopY.coerceAtLeast(2.dp.toPx())
-
-        if (benchLabelBounds != null) {
-            val activeRight = activeX + measuredActive.size.width
-            val activeBottom = activeY + measuredActive.size.height
-            val overlapsX = activeRight > benchLabelBounds.left - 8.dp.toPx() && activeX < benchLabelBounds.right
-            val overlapsY = activeBottom > benchLabelBounds.top - 4.dp.toPx() && activeY < benchLabelBounds.bottom + 4.dp.toPx()
-            if (overlapsX && overlapsY) {
-                activeX = (benchLabelBounds.left - measuredActive.size.width - 10.dp.toPx())
-                    .coerceAtLeast(originLeft)
+            val activeTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.activeTotalSoFar)}"
+            val activeText = "${data.activeLabelPrefix}: $activeTotalStr"
+            val measuredActive = textMeasurer.measure(text = activeText, style = activeStyle)
+            val rawPeakX = peakCenter?.x ?: (originLeft + cutoff * (cellSize + gap) + cellSize / 2f)
+            var activeX = (rawPeakX - measuredActive.size.width / 2f)
+                .coerceIn(originLeft, (originLeft + actualGridW - measuredActive.size.width).coerceAtLeast(originLeft))
+            val rawPeakTopY = with(density) {
+                (peakCenter?.y ?: originBottom) - cellSize / 2f - measuredActive.size.height - 8.dp.toPx()
             }
-        }
+            val activeY = rawPeakTopY.coerceAtLeast(with(density) { 2.dp.toPx() })
 
-        drawText(
-            textLayoutResult = measuredActive,
-            topLeft = Offset(activeX, activeY)
-        )
+            if (benchLabelBounds != null) {
+                val activeRight = activeX + measuredActive.size.width
+                val activeBottom = activeY + measuredActive.size.height
+                val overlapsX = with(density) { activeRight > benchLabelBounds.left - 8.dp.toPx() && activeX < benchLabelBounds.right }
+                val overlapsY = with(density) { activeBottom > benchLabelBounds.top - 4.dp.toPx() && activeY < benchLabelBounds.bottom + 4.dp.toPx() }
+                if (overlapsX && overlapsY) {
+                    activeX = with(density) {
+                        (benchLabelBounds.left - measuredActive.size.width - 10.dp.toPx()).coerceAtLeast(originLeft)
+                    }
+                }
+            }
+
+            Text(
+                text = activeText,
+                style = activeStyle,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .offset { IntOffset(activeX.roundToInt(), activeY.roundToInt()) }
+                    .piggyReplayMask()
+            )
+        }
     }
 }
 
@@ -825,6 +884,7 @@ fun SpendingVelocityShareModal(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(24.dp))
+                                .piggyReplayMask()
                                 .testTag("velocity_share_preview_image")
                         )
                     }

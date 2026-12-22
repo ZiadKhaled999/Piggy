@@ -1,5 +1,6 @@
 package com.oryno.piggy_ledger.ui
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -60,6 +62,8 @@ import com.oryno.piggy_ledger.data.AccountType
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -75,6 +79,7 @@ fun AccountsScreen(
     onNavigateToTransfer: () -> Unit = {},
     onNavigateToAllTransactions: (String?) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val accounts by viewModel.userAccounts.collectAsState()
     val selectedAccountId by viewModel.selectedAccountId.collectAsState()
     val allTransactions by viewModel.allAccountTransactions.collectAsState()
@@ -179,7 +184,7 @@ fun AccountsScreen(
         filteredTransactions
             .filter { it.amount < 0 && it.source != "LOAN_SYNC" && cleanCategoryKey(it.merchant) != "transfer" }
             .sumOf { tx ->
-                CurrencyConverter.convert(-tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency)
+                CurrencyConverter.convert(-tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) ?: 0.0
             }
     }
 
@@ -187,7 +192,7 @@ fun AccountsScreen(
         filteredTransactions
             .filter { it.amount > 0 && it.source != "LOAN_SYNC" && cleanCategoryKey(it.merchant) != "transfer" }
             .sumOf { tx ->
-                CurrencyConverter.convert(tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency)
+                CurrencyConverter.convert(tx.amount, accountCurrencyMap[tx.account_id] ?: displayCurrency, displayCurrency) ?: 0.0
             }
     }
 
@@ -419,7 +424,8 @@ fun AccountsScreen(
                             ),
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -436,7 +442,8 @@ fun AccountsScreen(
                                 text = trendSubtitle,
                                 color = TextLight,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.piggyReplayMask(spendingTrend != 0.0)
                             )
                         }
 
@@ -480,7 +487,8 @@ fun AccountsScreen(
                                             text = "$currencySymbol ${String.format(Locale.getDefault(), "%,.0f", leftInBudget)} " + stringResource(R.string.left_in_budget),
                                             color = Color.White,
                                             fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                         Text(
                                             text = when {
@@ -644,14 +652,16 @@ fun AccountsScreen(
                                             fontWeight = FontWeight.ExtraBold,
                                             color = NavyDark,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                         Text(
                                             text = namesList,
                                             fontSize = subtitleSize,
                                             color = TextLight,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.piggyReplayMask()
                                         )
                                     } else {
                                         Row(
@@ -665,7 +675,7 @@ fun AccountsScreen(
                                                 color = TextLight,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.weight(1f).piggyReplayMask()
                                             )
                                             Text(
                                                 text = formattedSubTotal,
@@ -673,7 +683,8 @@ fun AccountsScreen(
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = NavyDark,
                                                 maxLines = 1,
-                                                softWrap = false
+                                                softWrap = false,
+                                                modifier = Modifier.piggyReplayMask()
                                             )
                                         }
                                     }
@@ -719,7 +730,7 @@ fun AccountsScreen(
                                 -tx.amount,
                                 accountCurrencyMap[tx.account_id] ?: displayCurrency,
                                 displayCurrency
-                            )
+                            ) ?: 0.0
                             map[cleaned] = (map[cleaned] ?: 0.0) + converted
                         }
                         map
@@ -823,7 +834,8 @@ fun AccountsScreen(
                                         text = limitSubtext,
                                         fontSize = 11.sp,
                                         color = TextLight,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        modifier = Modifier.piggyReplayMask(limit != null && limit > 0)
                                     )
                                 }
 
@@ -831,7 +843,8 @@ fun AccountsScreen(
                                     text = "$currencySymbol ${String.format(Locale.getDefault(), "%,.0f", spent)}",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = NavyDark
+                                    color = NavyDark,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
                         }
@@ -868,15 +881,22 @@ fun AccountsScreen(
                                     onValueChange = { limitInput = it },
                                     label = { Text("${stringResource(R.string.limit_amount)} ($currencySymbol)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .piggyReplayMask()
+                                        .piggyAutocaptureIgnore(),
                                     shape = RoundedCornerShape(12.dp)
                                 )
 
                                 Button(
                                     onClick = {
-                                        val newLimit = limitInput.toDoubleOrNull() ?: 0.0
-                                        viewModel.setCategoryLimit(cleanedKey, newLimit)
-                                        categoryForLimitDialog = null
+                                        val newLimit = limitInput.trim().toDoubleOrNull()?.takeIf { it.isValidNonNegativeAmount() }
+                                        if (newLimit != null) {
+                                            viewModel.setCategoryLimit(cleanedKey, newLimit)
+                                            categoryForLimitDialog = null
+                                        } else {
+                                            ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
+                                        }
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1075,7 +1095,9 @@ fun AccountsScreen(
                                         color = amountColor,
                                         maxLines = 1,
                                         softWrap = false,
-                                        modifier = Modifier.padding(start = 8.dp)
+                                        modifier = Modifier
+                                            .padding(start = 8.dp)
+                                            .piggyReplayMask()
                                     )
                                 }
                             }
@@ -1182,7 +1204,8 @@ fun AccountsScreen(
                                     text = displayName,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
-                                    color = NavyDark
+                                    color = NavyDark,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                                 val localizedType = when (account.type) {
                                     com.oryno.piggy_ledger.data.AccountType.BANK -> stringResource(R.string.bank)
@@ -1199,7 +1222,8 @@ fun AccountsScreen(
                                 Text(
                                     text = "$localizedType • ${getCurrencySymbol(account.currency)} ${String.format(Locale.getDefault(), "%,.2f", account.current_balance)}",
                                     fontSize = 12.sp,
-                                    color = TextLight
+                                    color = TextLight,
+                                    modifier = Modifier.piggyReplayMask()
                                 )
                             }
                             
@@ -1349,7 +1373,10 @@ fun AccountsScreen(
                     onValueChange = { newBudgetStr = it },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     label = { Text("${stringResource(R.string.budget_amount)} ($currencySymbol)") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = PinkPrimary,
                         focusedLabelColor = PinkPrimary,
@@ -1362,11 +1389,16 @@ fun AccountsScreen(
 
                 Button(
                     onClick = {
-                        val parsed = newBudgetStr.replace(currencySymbol, "").replace("$", "").trim().toDoubleOrNull()
-                        if (parsed != null && parsed >= 0.0) {
+                        val sanitized = newBudgetStr
+                            .replace(currencySymbol, "", ignoreCase = true)
+                            .replace(Regex("[^0-9.-]"), "")
+                        val parsed = sanitized.toDoubleOrNull()
+                        if (parsed != null && parsed.isValidNonNegativeAmount()) {
                             viewModel.setMonthlyBudget(parsed)
+                            showEditBudgetDialog = false
+                        } else {
+                            ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
                         }
-                        showEditBudgetDialog = false
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1471,7 +1503,8 @@ fun AccountsScreen(
                         text = "$amountSign$currencySymbolDetails $rawAmountStr",
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Black,
-                        color = amountColor
+                        color = amountColor,
+                        modifier = Modifier.piggyReplayMask()
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -1491,7 +1524,8 @@ fun AccountsScreen(
                 ) {
                     DetailRow(
                         label = "Title",
-                        value = txTitle
+                        value = txTitle,
+                        maskValue = true
                     )
 
                     if (txSubtext.isNotBlank()) {
@@ -1505,6 +1539,7 @@ fun AccountsScreen(
                         DetailRow(
                             label = "Account",
                             value = txAccount.name,
+                            maskValue = true,
                             icon = {
                                 BrandLogo(
                                     provider = txAccount.provider,
@@ -1552,6 +1587,7 @@ fun AccountsScreen(
 fun DetailRow(
     label: String,
     value: String,
+    maskValue: Boolean = false,
     icon: @Composable (() -> Unit)? = null
 ) {
     Row(
@@ -1577,7 +1613,8 @@ fun DetailRow(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = NavyDark,
-                textAlign = TextAlign.End
+                textAlign = TextAlign.End,
+                modifier = Modifier.piggyReplayMask(maskValue)
             )
         }
     }
@@ -1855,7 +1892,7 @@ internal fun computeSpentInRange(
         matchesAccount && matchesTime
     }.sumOf { tx ->
         val srcCurr = accountCurrencyMap[tx.account_id] ?: targetCurrency
-        CurrencyConverter.convert(-tx.amount, srcCurr, targetCurrency)
+        CurrencyConverter.convert(-tx.amount, srcCurr, targetCurrency) ?: 0.0
     }
 }
 

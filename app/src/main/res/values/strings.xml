@@ -2402,4 +2402,7 @@
     <string name="biometric_unavailable_error">Biometric authentication is currently unavailable. Please try again or manage your lock settings.</string>
     <string name="biometric_open_security_settings">Set Up Screen Lock</string>
     <string name="biometric_disable_lock_recovery">Disable App Lock</string>
+    <string name="fx_rate_unavailable">FX rate unavailable for %1$s → %2$s</string>
+    <string name="fx_some_excluded">Some items in unsupported currencies were excluded (FX rate unavailable)</string>
+    <string name="invalid_amount_error">Please enter a valid amount.</string>
 </resources>

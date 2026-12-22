@@ -80,6 +80,8 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkAccent
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -304,7 +306,8 @@ fun AddLoanBottomSheet(
                             color = Color.White,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -314,7 +317,8 @@ fun AddLoanBottomSheet(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Medium,
                             color = Color.White.copy(alpha = 0.95f),
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.piggyReplayMask()
                         )
 
                         if (note.isNotBlank()) {
@@ -324,7 +328,8 @@ fun AddLoanBottomSheet(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = Color.White.copy(alpha = 0.85f),
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
 
@@ -669,7 +674,8 @@ private fun StepOneAmountAndType(
             textAlign = TextAlign.Center,
             letterSpacing = (-0.5).sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.piggyReplayMask()
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -791,7 +797,8 @@ private fun StepTwoContactDetails(
                         text = if (contactName.isNotBlank()) contactName else stringResource(R.string.import_from_contacts),
                         color = NavyDark,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.piggyReplayMask(contactName.isNotBlank())
                     )
                     Text(
                         text = if (contactName.isNotBlank()) stringResource(R.string.contact_imported_success_desc) else stringResource(R.string.tap_to_autofill_contact),
@@ -816,7 +823,10 @@ private fun StepTwoContactDetails(
             label = { Text(stringResource(R.string.contact_name_label)) },
             placeholder = { Text(stringResource(R.string.mike_smith_placeholder)) },
             textStyle = TextStyle(fontWeight = FontWeight.Bold, color = NavyDark, fontSize = 15.sp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore(),
             shape = RoundedCornerShape(14.dp),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
@@ -841,7 +851,10 @@ private fun StepTwoContactDetails(
                 label = { Text(stringResource(R.string.phone_optional)) },
                 placeholder = { Text(stringResource(R.string.phone_placeholder)) },
                 textStyle = TextStyle(fontWeight = FontWeight.Medium, color = NavyDark, fontSize = 13.sp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 shape = RoundedCornerShape(14.dp),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -862,7 +875,10 @@ private fun StepTwoContactDetails(
                 label = { Text(stringResource(R.string.email_optional)) },
                 placeholder = { Text(stringResource(R.string.email_placeholder)) },
                 textStyle = TextStyle(fontWeight = FontWeight.Medium, color = NavyDark, fontSize = 13.sp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 shape = RoundedCornerShape(14.dp),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -885,7 +901,10 @@ private fun StepTwoContactDetails(
             label = { Text(stringResource(R.string.social_optional)) },
             placeholder = { Text(stringResource(R.string.social_placeholder)) },
             textStyle = TextStyle(fontWeight = FontWeight.Medium, color = NavyDark, fontSize = 13.sp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore(),
             shape = RoundedCornerShape(14.dp),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
@@ -998,7 +1017,9 @@ private fun StepThreeMemoAndDeadline(
                 textStyle = TextStyle(fontWeight = FontWeight.Medium, color = NavyDark, fontSize = 14.sp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(96.dp),
+                    .height(96.dp)
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore(),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = Color(0xFFF8FAFC),
@@ -1225,7 +1246,8 @@ private fun StepFiveReviewAndConfirm(
                     fontWeight = FontWeight.ExtraBold,
                     color = activeColor,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask()
                 )
 
                 HorizontalDivider(color = activeColor.copy(alpha = 0.15f), thickness = 1.dp)
@@ -1242,7 +1264,8 @@ private fun StepFiveReviewAndConfirm(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .border(1.5.dp, activeColor, CircleShape),
+                                .border(1.5.dp, activeColor, CircleShape)
+                                .piggyReplayMask(),
                             contentScale = ContentScale.Crop
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -1268,14 +1291,16 @@ private fun StepFiveReviewAndConfirm(
                             text = contactName,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NavyDark
+                            color = NavyDark,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         val subInfo = phoneNumber.ifBlank { emailAddress }
                         if (subInfo.isNotBlank()) {
                             Text(
                                 text = subInfo,
                                 fontSize = 12.sp,
-                                color = TextLight
+                                color = TextLight,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                     }
@@ -1306,7 +1331,8 @@ private fun StepFiveReviewAndConfirm(
                             text = linkedAccount?.name ?: stringResource(R.string.no_linked_account),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NavyDark
+                            color = NavyDark,
+                            modifier = Modifier.piggyReplayMask(linkedAccount != null)
                         )
                         Text(
                             text = linkedAccount?.type?.name ?: stringResource(R.string.general_ledger),
@@ -1325,7 +1351,9 @@ private fun StepFiveReviewAndConfirm(
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isLent) Color(0xFFDC2626) else Color(0xFF059669),
-                                modifier = Modifier.padding(top = 2.dp)
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .piggyReplayMask()
                             )
                         }
                     }
@@ -1340,7 +1368,8 @@ private fun StepFiveReviewAndConfirm(
                         text = stringResource(R.string.memo_summary_format, note),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = NavyDark
+                        color = NavyDark,
+                        modifier = Modifier.piggyReplayMask()
                     )
 
                     val deadlineText = if (deadlineDate != null) {
@@ -1719,7 +1748,9 @@ private fun StepFourLinkAccount(
                     color = effectTint,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .piggyReplayMask()
                 )
             }
         }
@@ -1824,13 +1855,15 @@ private fun StepFourLinkAccount(
                             fontWeight = FontWeight.Bold,
                             color = NavyDark,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         Text(
                             text = "${account.type.name} • $currencySymbol ${String.format(Locale.getDefault(), "%,.2f", account.current_balance)}",
                             fontSize = 11.sp,
                             color = TextLight,
-                            maxLines = 1
+                            maxLines = 1,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
 

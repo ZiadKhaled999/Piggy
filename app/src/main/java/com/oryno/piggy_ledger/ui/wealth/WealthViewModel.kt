@@ -11,6 +11,9 @@ import com.oryno.piggy_ledger.data.PortfolioHistoryEntity
 import com.oryno.piggy_ledger.data.repository.MarketRatesRepository
 import com.oryno.piggy_ledger.domain.usecase.AcquireAssetUseCase
 import com.oryno.piggy_ledger.domain.usecase.CalculatePortfolioValueUseCase
+import com.oryno.piggy_ledger.ui.isValidAmount
+import com.oryno.piggy_ledger.ui.isValidNonNegativeAmount
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -66,7 +69,15 @@ class WealthViewModel(
         dao.getAllAccounts(),
         dao.getPortfolioHistoryFlow()
     ) { state, assetsList, rates, accounts, history ->
-        val currentRates = rates ?: state.liveRates
+        val matchedDbRates = rates?.takeIf {
+            it.isAvailable && it.countryCode.equals(state.selectedCountry.code, ignoreCase = true)
+        }
+        val currentRates = matchedDbRates ?: state.liveRates.takeIf {
+            it.isAvailable && it.countryCode.equals(state.selectedCountry.code, ignoreCase = true)
+        } ?: LiveMarketRatesEntity(
+            countryCode = state.selectedCountry.code,
+            currency = state.selectedCountry.currency
+        )
         val valuation = calculatePortfolioValueUseCase(assetsList, currentRates)
 
         val totalCost = assetsList.filter { !it.is_deleted }.sumOf {
@@ -141,14 +152,17 @@ class WealthViewModel(
                     it.copy(
                         liveRates = rates,
                         marketCurrency = if (repoCurrency.isNotBlank() && repoCurrency != "???") repoCurrency else it.selectedCountry.currency,
-                        isLoadingPrices = false
+                        isLoadingPrices = false,
+                        errorMessage = if (!rates.isAvailable) "Live market rates are currently unavailable." else null
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         isLoadingPrices = false,
-                        errorMessage = "Failed to load live rates. Using cached rates."
+                        errorMessage = "Failed to load live rates. Using cached rates if available."
                     )
                 }
             }
@@ -166,7 +180,7 @@ class WealthViewModel(
         onError: (String) -> Unit = {}
     ) {
         if (_uiState.value.isSubmitting) return
-        if (grams <= 0.0 || (purchasePriceOverride != null && purchasePriceOverride <= 0.0)) {
+        if (!grams.isValidAmount() || (purchasePriceOverride != null && !purchasePriceOverride.isValidAmount())) {
             val msg = "Weight and purchase price must be greater than zero."
             _uiState.update { it.copy(errorMessage = msg) }
             onError(msg)
@@ -181,11 +195,23 @@ class WealthViewModel(
                 val rates = current.liveRates
                 val rateForKarat = when (karat) {
                     24 -> rates.gold24k
+                    22 -> if (rates.gold24k > 0.0) rates.gold24k * (22.0 / 24.0) else rates.gold21k * (22.0 / 21.0)
                     18 -> rates.gold18k
+                    14 -> if (rates.gold24k > 0.0) rates.gold24k * (14.0 / 24.0) else rates.gold18k * (14.0 / 18.0)
+                    9 -> if (rates.gold24k > 0.0) rates.gold24k * (9.0 / 24.0) else rates.gold18k * (9.0 / 18.0)
                     else -> rates.gold21k
                 }
-                val calculatedPrice = grams * rateForKarat
-                val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
+                val finalPurchasePrice = if (purchasePriceOverride != null) {
+                    purchasePriceOverride
+                } else {
+                    if (!rates.isAvailable || !rates.countryCode.equals(current.selectedCountry.code, ignoreCase = true) || !rateForKarat.isValidAmount()) {
+                        val msg = "Live market rates unavailable. Please enter purchase price manually."
+                        _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                        onError(msg)
+                        return@launch
+                    }
+                    grams * rateForKarat
+                }
 
                 val asset = AssetEntity(
                     userId = resolveActiveUserId(),
@@ -208,6 +234,8 @@ class WealthViewModel(
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (ex: Exception) {
                 val msg = ex.message ?: "Failed to acquire asset"
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
@@ -227,7 +255,7 @@ class WealthViewModel(
         onError: (String) -> Unit = {}
     ) {
         if (_uiState.value.isSubmitting) return
-        if (grams <= 0.0 || (purchasePriceOverride != null && purchasePriceOverride <= 0.0)) {
+        if (!grams.isValidAmount() || (purchasePriceOverride != null && !purchasePriceOverride.isValidAmount())) {
             val msg = "Weight and purchase price must be greater than zero."
             _uiState.update { it.copy(errorMessage = msg) }
             onError(msg)
@@ -244,8 +272,17 @@ class WealthViewModel(
                     "900" -> rates.silver900
                     else -> rates.silver999
                 }
-                val calculatedPrice = grams * rateForPurity
-                val finalPurchasePrice = purchasePriceOverride ?: calculatedPrice
+                val finalPurchasePrice = if (purchasePriceOverride != null) {
+                    purchasePriceOverride
+                } else {
+                    if (!rates.isAvailable || !rates.countryCode.equals(current.selectedCountry.code, ignoreCase = true) || !rateForPurity.isValidAmount()) {
+                        val msg = "Live market rates unavailable. Please enter purchase price manually."
+                        _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
+                        onError(msg)
+                        return@launch
+                    }
+                    grams * rateForPurity
+                }
 
                 val asset = AssetEntity(
                     userId = resolveActiveUserId(),
@@ -268,6 +305,8 @@ class WealthViewModel(
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (ex: Exception) {
                 val msg = ex.message ?: "Failed to acquire asset"
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
@@ -286,7 +325,7 @@ class WealthViewModel(
         onError: (String) -> Unit = {}
     ) {
         if (_uiState.value.isSubmitting) return
-        if (principal <= 0.0 || annualInterestRate < 0.0 || fundingAccountId.isNullOrBlank()) {
+        if (!principal.isValidAmount() || !annualInterestRate.isValidNonNegativeAmount() || fundingAccountId.isNullOrBlank()) {
             val msg = if (fundingAccountId.isNullOrBlank()) {
                 "Please select a funding account for this certificate."
             } else {
@@ -322,6 +361,8 @@ class WealthViewModel(
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (ex: Exception) {
                 val msg = ex.message ?: "Failed to acquire asset"
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
@@ -357,8 +398,8 @@ class WealthViewModel(
         onError: (String) -> Unit = {}
     ) {
         if (_uiState.value.isSubmitting) return
-        if (actualSaleAmount <= 0.0 || destinationAccountId.isBlank()) {
-            val msg = "Please enter valid sale proceeds and destination account."
+        if (!actualSaleAmount.isValidAmount() || !gramsSold.isValidAmount() || destinationAccountId.isBlank()) {
+            val msg = "Please enter valid sale quantity, proceeds, and destination account."
             _uiState.update { it.copy(errorMessage = msg) }
             onError(msg)
             return
@@ -383,6 +424,8 @@ class WealthViewModel(
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (ex: Exception) {
                 val msg = ex.message ?: "Failed to sell asset"
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }

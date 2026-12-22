@@ -40,14 +40,19 @@ data class AssetEntity(
 @Entity(tableName = "live_market_rates")
 data class LiveMarketRatesEntity(
     @PrimaryKey val id: String = "singleton_rates",
-    val gold24k: Double = 4120.0,
-    val gold21k: Double = 3605.0,
-    val gold18k: Double = 3090.0,
-    val silver999: Double = 52.0,
-    val silver925: Double = 48.0,
-    val silver900: Double = 46.8,
-    val lastUpdated: Long = System.currentTimeMillis()
-)
+    val gold24k: Double = 0.0,
+    val gold21k: Double = 0.0,
+    val gold18k: Double = 0.0,
+    val silver999: Double = 0.0,
+    val silver925: Double = 0.0,
+    val silver900: Double = 0.0,
+    val currency: String = "",
+    val countryCode: String = "",
+    val lastUpdated: Long = 0L
+) {
+    val isAvailable: Boolean
+        get() = currency.isNotBlank() && (gold24k > 0.0 || gold21k > 0.0 || gold18k > 0.0 || silver999 > 0.0)
+}
 
 @Serializable
 @Entity(tableName = "portfolio_history")
@@ -346,7 +351,14 @@ data class BackupData(
     val transactions: List<Transaction>,
     val loans: List<Loan>,
     val loanPayments: List<LoanPayment> = emptyList(),
-    val streakDates: Set<String> = emptySet()
+    val streakDates: Set<String> = emptySet(),
+    val accounts: List<Account> = emptyList(),
+    val accountTransactions: List<AccountTransaction> = emptyList(),
+    val pendingTransactions: List<PendingTransaction> = emptyList(),
+    val assets: List<AssetEntity> = emptyList(),
+    val subscriptions: List<SubscriptionEntity> = emptyList(),
+    val journalEntries: List<JournalEntryEntity> = emptyList(),
+    val postings: List<PostingEntity> = emptyList()
 )
 
 @Serializable

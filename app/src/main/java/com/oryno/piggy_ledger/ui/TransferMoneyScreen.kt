@@ -38,6 +38,7 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.ui.transfer.TransferViewModel
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -209,7 +210,8 @@ fun TransferMoneyScreen(
                             fontWeight = FontWeight.Black,
                             color = if (isOverdraft) Color(0xFFEF4444) else NavyDark,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         if (isOverdraft) {
                             Text(
@@ -490,7 +492,8 @@ private fun TransferAccountSlotCard(
                         fontSize = 14.sp,
                         color = NavyDark,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask(account != null)
                     )
                     Text(
                         text = if (account != null) {
@@ -501,7 +504,8 @@ private fun TransferAccountSlotCard(
                         fontSize = 11.sp,
                         color = TextLight,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask(account != null)
                     )
                 }
             }
@@ -588,12 +592,14 @@ private fun AccountPickerBottomSheet(
                                         text = acc.name,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.5.sp,
-                                        color = NavyDark
+                                        color = NavyDark,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                     Text(
                                         text = "${acc.type.name} • ${String.format(Locale.getDefault(), "%,.2f", acc.current_balance)} ${acc.currency}",
                                         fontSize = 12.sp,
-                                        color = TextLight
+                                        color = TextLight,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                 }
                                 when {

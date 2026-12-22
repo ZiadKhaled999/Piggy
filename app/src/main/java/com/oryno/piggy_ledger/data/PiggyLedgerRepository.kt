@@ -54,6 +54,7 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         val userId = user?.id ?: "local_user"
         val updatedLoan = if (loan.userId.isBlank()) loan.copy(userId = userId) else loan
         dao.insertLoanWithAccountEffect(updatedLoan)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
@@ -65,12 +66,16 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         val userId = user?.id ?: "local_user"
         val updatedPayment = if (payment.userId.isBlank()) payment.copy(userId = userId) else payment
         dao.insertLoanPaymentWithAccountEffect(updatedPayment, accountId)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
     suspend fun deleteLoanPayment(id: String) {
         dao.deleteLoanPaymentWithAccountEffect(id)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
     
@@ -89,10 +94,28 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         val now = System.currentTimeMillis()
         val updatedAccount = if (account.userId.isBlank()) account.copy(userId = userId, isSynced = false, updatedAt = now) else account.copy(isSynced = false, updatedAt = now)
         dao.updateAccount(updatedAccount)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
+    }
+    suspend fun updateAccountEdits(accountId: String, transform: (Account) -> Account) {
+        val user = com.clerk.api.Clerk.userFlow.value
+        val userId = user?.id ?: "local_user"
+        val updated = dao.updateAccountWithTransform(accountId) { latest ->
+            val edited = transform(latest)
+            if (edited.userId.isBlank()) edited.copy(userId = userId) else edited
+        }
+        if (updated) {
+            com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+            triggerSync()
+        }
     }
     suspend fun deleteAccount(id: String) {
         dao.softDeleteAccountAndDetach(id)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
     suspend fun insertAccountTransaction(transaction: AccountTransaction) {
@@ -118,18 +141,24 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         val user = com.clerk.api.Clerk.userFlow.value
         val userId = user?.id ?: "local_user"
         dao.markLoanAsPaidWithAccountEffect(id, accountId, userIdFallback = userId)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
     suspend fun deleteLoan(id: String) {
         dao.deleteLoanWithAccountEffect(id)
+        com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
 
     suspend fun deleteGoal(id: String) {
-        dao.deleteTransactionsForGoal(id)
-        dao.deleteGoalById(id)
+        dao.deleteGoalWithTransactions(id)
+        com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+        com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
 
@@ -139,7 +168,14 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
             transactions = dao.getAllTransactions(),
             loans = dao.getAllLoansSync(),
             loanPayments = dao.getAllLoanPaymentsSync(),
-            streakDates = streakDates
+            streakDates = streakDates,
+            accounts = dao.getAllAccountsSync(),
+            accountTransactions = dao.getAllAccountTransactionsSync(),
+            pendingTransactions = dao.getAllPendingTransactionsSync(),
+            assets = dao.getAllAssetsSyncFull(),
+            subscriptions = dao.getAllSubscriptionsSyncFull(),
+            journalEntries = dao.getAllJournalEntriesSync(),
+            postings = dao.getAllPostingsSync()
         )
     }
 

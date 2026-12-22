@@ -28,6 +28,8 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.ui.theme.SlateDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import androidx.compose.material.icons.filled.CheckCircle
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,6 +45,7 @@ fun CreateGoalScreen(
     var goalName by remember { mutableStateOf("") }
     var targetAmount by remember { mutableStateOf("") }
     var isOpenedBalance by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -76,6 +79,8 @@ fun CreateGoalScreen(
             textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold, color = NavyDark, fontSize = 16.sp),
             modifier = Modifier
                 .fillMaxWidth()
+                .piggyReplayMask()
+                .piggyAutocaptureIgnore()
                 .testTag("create_goal_name_field"),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -228,6 +233,8 @@ fun CreateGoalScreen(
                 textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold, color = NavyDark, fontSize = 16.sp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore()
                     .testTag("create_goal_amount_field"),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -265,6 +272,7 @@ fun CreateGoalScreen(
         
         Button(
             onClick = { 
+                if (isSubmitting) return@Button
                 try {
                     com.posthog.PostHog.capture(event = "button_clicked", properties = mapOf("button_name" to "Create Goal", "screen" to "CreateGoalScreen"))
                 } catch (_: Exception) {}
@@ -274,11 +282,17 @@ fun CreateGoalScreen(
                     return@Button
                 }
                 if (isOpenedBalance) {
+                    isSubmitting = true
                     com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_goal_created), Toast.LENGTH_SHORT)
                     onGoalCreated(trimmedName, 0.0)
                 } else {
-                    val amount = targetAmount.replace(currencySymbol, "").replace("$", "").replace(",", "").trim().toDoubleOrNull()
-                    if (amount != null && amount > 0.0) {
+                    val sanitized = targetAmount
+                        .replace(currencySymbol, "", ignoreCase = true)
+                        .replace(appCurrency, "", ignoreCase = true)
+                        .replace(Regex("[^0-9.-]"), "")
+                    val amount = sanitized.toDoubleOrNull()
+                    if (amount != null && amount.isValidAmount()) {
+                        isSubmitting = true
                         com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_goal_created), Toast.LENGTH_SHORT)
                         onGoalCreated(trimmedName, amount)
                     } else {
@@ -286,6 +300,7 @@ fun CreateGoalScreen(
                     }
                 }
             },
+            enabled = !isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(60.dp)

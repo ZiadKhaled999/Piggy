@@ -46,6 +46,8 @@ import com.oryno.piggy_ledger.service.BankProviderRegistry
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 
 data class InstalledAppInfo(
     val packageName: String,
@@ -301,6 +303,8 @@ fun NotificationAutomationSection(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .piggyReplayMask()
+                    .piggyAutocaptureIgnore()
                     .testTag("custom_keywords_input"),
                 shape = RoundedCornerShape(12.dp),
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)

@@ -107,6 +107,8 @@ import com.clerk.api.user.reload
 import com.clerk.api.user.setProfileImage
 import com.clerk.api.user.update
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
@@ -387,7 +389,8 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
                     onClick = {
                         showPhotoSourceSheet = false
                         try {
-                            val tempFile = File(context.cacheDir, "camera_profile_${System.currentTimeMillis()}.jpg")
+                            val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+                            val tempFile = File(sharedDir, "camera_profile_${System.currentTimeMillis()}.jpg")
                             val uri = FileProvider.getUriForFile(
                                 context,
                                 "${context.packageName}.fileprovider",
@@ -1047,6 +1050,8 @@ private fun ProfileFieldCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore()
                             .testTag(inputTestTag)
                     )
                 } else {
@@ -1057,7 +1062,9 @@ private fun ProfileFieldCard(
                         color = if (value.isNotBlank()) NavyDark else Color(0xFF94A3B8),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag(inputTestTag)
+                        modifier = Modifier
+                            .piggyReplayMask(value.isNotBlank())
+                            .testTag(inputTestTag)
                     )
                 }
             }

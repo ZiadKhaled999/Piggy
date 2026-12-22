@@ -38,8 +38,11 @@ import com.oryno.piggy_ledger.data.BackupExportOptions
 import com.oryno.piggy_ledger.data.BackupHelper
 import com.oryno.piggy_ledger.data.FullBackupData
 import com.oryno.piggy_ledger.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.LocalDate
 
 sealed class ImportState {
@@ -76,18 +79,24 @@ fun BackupSettingsView(
         includeGoals = includeGoals
     )
 
+    var isRestoring by remember { mutableStateOf(false) }
+
     val filteredJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         uri?.let {
             viewModel.exportData(options = exportOptions) { jsonString ->
-                try {
-                    context.contentResolver.openOutputStream(it)?.use { stream ->
-                        stream.write(jsonString.toByteArray())
+                coroutineScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val stream = context.contentResolver.openOutputStream(it)
+                                ?: throw IOException("Unable to open output stream")
+                            stream.use { s -> s.write(jsonString.toByteArray()) }
+                        }
+                        ToastUtil.show(context, context.getString(R.string.export_success, "JSON"), android.widget.Toast.LENGTH_SHORT)
+                    } catch (e: Exception) {
+                        ToastUtil.show(context, context.getString(R.string.export_failed, e.message ?: "Unknown error"), android.widget.Toast.LENGTH_LONG)
                     }
-                    ToastUtil.show(context, context.getString(R.string.export_success, "JSON"), android.widget.Toast.LENGTH_SHORT)
-                } catch (e: Exception) {
-                    ToastUtil.show(context, context.getString(R.string.export_failed, e.message.toString()), android.widget.Toast.LENGTH_LONG)
                 }
             }
         }
@@ -98,13 +107,17 @@ fun BackupSettingsView(
     ) { uri ->
         uri?.let {
             viewModel.exportCSVData(options = exportOptions) { csvString ->
-                try {
-                    context.contentResolver.openOutputStream(it)?.use { stream ->
-                        stream.write(csvString.toByteArray())
+                coroutineScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val stream = context.contentResolver.openOutputStream(it)
+                                ?: throw IOException("Unable to open output stream")
+                            stream.use { s -> s.write(csvString.toByteArray()) }
+                        }
+                        ToastUtil.show(context, context.getString(R.string.export_success, "CSV"), android.widget.Toast.LENGTH_SHORT)
+                    } catch (e: Exception) {
+                        ToastUtil.show(context, context.getString(R.string.export_failed, e.message ?: "Unknown error"), android.widget.Toast.LENGTH_LONG)
                     }
-                    ToastUtil.show(context, context.getString(R.string.export_success, "CSV"), android.widget.Toast.LENGTH_SHORT)
-                } catch (e: Exception) {
-                    ToastUtil.show(context, context.getString(R.string.export_failed, e.message.toString()), android.widget.Toast.LENGTH_LONG)
                 }
             }
         }
@@ -115,13 +128,17 @@ fun BackupSettingsView(
     ) { uri ->
         uri?.let {
             viewModel.exportExcelData(options = exportOptions) { excelString ->
-                try {
-                    context.contentResolver.openOutputStream(it)?.use { stream ->
-                        stream.write(excelString.toByteArray())
+                coroutineScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val stream = context.contentResolver.openOutputStream(it)
+                                ?: throw IOException("Unable to open output stream")
+                            stream.use { s -> s.write(excelString.toByteArray()) }
+                        }
+                        ToastUtil.show(context, context.getString(R.string.export_success, "EXCEL"), android.widget.Toast.LENGTH_SHORT)
+                    } catch (e: Exception) {
+                        ToastUtil.show(context, context.getString(R.string.export_failed, e.message ?: "Unknown error"), android.widget.Toast.LENGTH_LONG)
                     }
-                    ToastUtil.show(context, context.getString(R.string.export_success, "EXCEL"), android.widget.Toast.LENGTH_SHORT)
-                } catch (e: Exception) {
-                    ToastUtil.show(context, context.getString(R.string.export_failed, e.message.toString()), android.widget.Toast.LENGTH_LONG)
                 }
             }
         }
@@ -135,9 +152,11 @@ fun BackupSettingsView(
             coroutineScope.launch {
                 importState = ImportState.Scanning
                 try {
-                    val content = context.contentResolver.openInputStream(fileUri)?.use { stream ->
-                        stream.bufferedReader().use { it.readText() }
-                    } ?: ""
+                    val content = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(fileUri)?.use { stream ->
+                            stream.bufferedReader().use { it.readText() }
+                        } ?: throw IOException("Unable to open selected file")
+                    }
 
                     // Smooth scanning animation delay
                     delay(1200)
@@ -148,13 +167,21 @@ fun BackupSettingsView(
                         return@launch
                     }
 
-                    val backupData = BackupHelper.parseBackupFile(content, exportType)
+                    val backupData = withContext(Dispatchers.IO) {
+                        BackupHelper.parseBackupFile(content, exportType)
+                    }
                     if (backupData.goals.isEmpty() &&
                         backupData.loans.isEmpty() &&
+                        backupData.loanPayments.isEmpty() &&
                         backupData.accounts.isEmpty() &&
                         backupData.transactions.isEmpty() &&
                         backupData.accountTransactions.isEmpty() &&
                         backupData.pendingTransactions.isEmpty() &&
+                        backupData.assets.isEmpty() &&
+                        backupData.subscriptions.isEmpty() &&
+                        backupData.journalEntries.isEmpty() &&
+                        backupData.postings.isEmpty() &&
+                        backupData.streakDates.isEmpty() &&
                         backupData.warnings.isEmpty()
                     ) {
                         ToastUtil.show(context, "No valid ledger entries found in the file.", android.widget.Toast.LENGTH_LONG)
@@ -452,8 +479,12 @@ fun BackupSettingsView(
                     is ImportState.Preview -> {
                         ImportPreviewCategorizedView(
                             data = state.backupData,
+                            isRestoring = isRestoring,
                             onConfirmRestore = {
+                                if (isRestoring) return@ImportPreviewCategorizedView
+                                isRestoring = true
                                 viewModel.restoreBackup(state.backupData) { success ->
+                                    isRestoring = false
                                     if (success) {
                                         importState = ImportState.Success
                                         ToastUtil.show(context, context.getString(R.string.import_success_msg), android.widget.Toast.LENGTH_LONG)
@@ -463,7 +494,9 @@ fun BackupSettingsView(
                                 }
                             },
                             onPickAnother = {
-                                importState = ImportState.Idle
+                                if (!isRestoring) {
+                                    importState = ImportState.Idle
+                                }
                             }
                         )
                     }
@@ -706,6 +739,7 @@ fun ImportScanningView() {
 @Composable
 fun ImportPreviewCategorizedView(
     data: FullBackupData,
+    isRestoring: Boolean = false,
     onConfirmRestore: () -> Unit,
     onPickAnother: () -> Unit
 ) {
@@ -778,7 +812,7 @@ fun ImportPreviewCategorizedView(
                 primaryText = "${data.loans.size} Loans / Payoffs",
                 secondaryText = if (data.loans.isNotEmpty()) {
                     "Contacts: " + data.loans.take(3).joinToString(", ") { it.contactName } +
-                            if (data.loans.size > 3) "..." else "" +
+                            (if (data.loans.size > 3) "..." else "") +
                             " • ${data.loanPayments.size} Payment Logs"
                 } else {
                     "No loans found in backup"
@@ -793,7 +827,7 @@ fun ImportPreviewCategorizedView(
                 primaryText = "${data.accounts.size} Accounts Registered",
                 secondaryText = if (data.accounts.isNotEmpty()) {
                     "Accounts: " + data.accounts.take(3).joinToString(", ") { it.name } +
-                            if (data.accounts.size > 3) "..." else "" +
+                            (if (data.accounts.size > 3) "..." else "") +
                             " • ${data.accountTransactions.size} Transactions"
                 } else {
                     "No bank accounts found in backup"
@@ -808,7 +842,7 @@ fun ImportPreviewCategorizedView(
                 primaryText = "${data.goals.size} Savings Goals",
                 secondaryText = if (data.goals.isNotEmpty()) {
                     "Goals: " + data.goals.take(3).joinToString(", ") { it.name } +
-                            if (data.goals.size > 3) "..." else "" +
+                            (if (data.goals.size > 3) "..." else "") +
                             " • ${data.transactions.size} Deposits Logged"
                 } else {
                     "No savings goals found in backup"
@@ -821,7 +855,7 @@ fun ImportPreviewCategorizedView(
                 icon = Icons.Default.Sms,
                 iconBg = Color(0xFFF59E0B),
                 primaryText = "${data.pendingTransactions.size} Pending SMS Queue",
-                secondaryText = "${data.streakDates.size} Active Streak Days Recorded"
+                secondaryText = "${data.streakDates.size} Active Streak Days Recorded • ${data.assets.size} Assets • ${data.subscriptions.size} Subscriptions"
             )
         }
 
@@ -830,25 +864,35 @@ fun ImportPreviewCategorizedView(
         // Confirmation Actions
         Button(
             onClick = onConfirmRestore,
+            enabled = !isRestoring,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
             shape = RoundedCornerShape(25.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary, contentColor = Color.White)
         ) {
-            Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.confirm_restore_action),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
+            if (isRestoring) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.confirm_restore_action),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
         OutlinedButton(
             onClick = onPickAnother,
+            enabled = !isRestoring,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),

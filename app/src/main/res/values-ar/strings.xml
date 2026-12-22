@@ -2372,4 +2372,5 @@
     <string name="biometric_unavailable_error">المصادقة بالبصمة غير متاحة حالياً. حاول مرة أخرى أو راجع إعدادات القفل.</string>
     <string name="biometric_open_security_settings">إعداد قفل الشاشة</string>
     <string name="biometric_disable_lock_recovery">إيقاف قفل التطبيق</string>
+    <string name="invalid_amount_error">يرجى إدخال مبلغ صحيح.</string>
 </resources>

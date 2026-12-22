@@ -56,6 +56,8 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkAccent
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -161,7 +163,8 @@ internal fun LoanDetailBottomSheet(
                     fontWeight = FontWeight.Black,
                     color = typeColor,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.piggyReplayMask()
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -175,7 +178,8 @@ internal fun LoanDetailBottomSheet(
                     },
                     fontSize = 13.sp,
                     color = TextLight,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.piggyReplayMask()
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -268,7 +272,8 @@ internal fun LoanDetailBottomSheet(
                         // Person row
                         DetailInfoRow(
                             label = stringResource(R.string.detail_label_person),
-                            value = loan.contactName
+                            value = loan.contactName,
+                            maskValue = true
                         )
 
                         // Phone Number row (with copy icon)
@@ -308,7 +313,9 @@ internal fun LoanDetailBottomSheet(
                                         textAlign = TextAlign.End,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .piggyReplayMask()
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Box(
@@ -341,7 +348,8 @@ internal fun LoanDetailBottomSheet(
                             )
                             DetailInfoRow(
                                 label = stringResource(R.string.email_label),
-                                value = loan.email
+                                value = loan.email,
+                                maskValue = true
                             )
                         }
 
@@ -353,7 +361,8 @@ internal fun LoanDetailBottomSheet(
                             )
                             DetailInfoRow(
                                 label = stringResource(R.string.detail_label_social),
-                                value = loan.social
+                                value = loan.social,
+                                maskValue = true
                             )
                         }
 
@@ -366,7 +375,8 @@ internal fun LoanDetailBottomSheet(
                         DetailInfoRow(
                             label = stringResource(R.string.loan_linked_account_label),
                             value = linkedAccount?.let { "${it.name} (${it.type.name})" }
-                                ?: stringResource(R.string.general_ledger)
+                                ?: stringResource(R.string.general_ledger),
+                            maskValue = linkedAccount != null
                         )
 
                         HorizontalDivider(
@@ -438,7 +448,8 @@ internal fun LoanDetailBottomSheet(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Normal,
                             color = LoanInkColor,
-                            lineHeight = 22.sp
+                            lineHeight = 22.sp,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }
@@ -547,7 +558,8 @@ internal fun LoanDetailBottomSheet(
                                 text = stringResource(R.string.settle_remaining_fmt, formattedRemaining),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = NavyDark
+                                color = NavyDark,
+                                modifier = Modifier.piggyReplayMask()
                             )
                             Text(
                                 text = stringResource(R.string.payoff_account_label),
@@ -581,7 +593,9 @@ internal fun LoanDetailBottomSheet(
                                         color = effectColor,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                        modifier = Modifier
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                            .piggyReplayMask()
                                     )
                                 }
                             }
@@ -675,7 +689,8 @@ internal fun LoanDetailBottomSheet(
 @Composable
 private fun DetailInfoRow(
     label: String,
-    value: String
+    value: String,
+    maskValue: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -699,7 +714,9 @@ private fun DetailInfoRow(
             textAlign = TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .piggyReplayMask(maskValue)
         )
     }
 }
@@ -770,6 +787,8 @@ private fun LoanTimelineSheetContent(
                     label = { Text(stringResource(R.string.payment_amount)) },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore()
                         .testTag("payoff_amount_input"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(16.dp),
@@ -806,7 +825,8 @@ private fun LoanTimelineSheetContent(
                                 text = stringResource(R.string.payoff_full_remaining_btn, formattedRem),
                                 color = PinkPrimary,
                                 fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                     }
@@ -818,6 +838,8 @@ private fun LoanTimelineSheetContent(
                     label = { Text(stringResource(R.string.payment_note)) },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore()
                         .testTag("payoff_note_input"),
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -867,7 +889,9 @@ private fun LoanTimelineSheetContent(
                             color = effectColor,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .piggyReplayMask()
                         )
                     }
                 }
@@ -1018,10 +1042,16 @@ private fun LoanTimelineSheetContent(
                                         },
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
-                                        color = NavyDark
+                                        color = NavyDark,
+                                        modifier = Modifier.piggyReplayMask()
                                     )
                                     if (!payment.note.isNullOrBlank()) {
-                                        Text(payment.note, fontSize = 13.sp, color = TextLight)
+                                        Text(
+                                            text = payment.note,
+                                            fontSize = 13.sp,
+                                            color = TextLight,
+                                            modifier = Modifier.piggyReplayMask()
+                                        )
                                     }
                                     val sdf = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
                                     Text(
@@ -1122,13 +1152,15 @@ private fun LoanAccountSelectorStrip(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (isSelected) accentColor else NavyDark,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         Text(
                             text = "${getCurrencySymbol(account.currency)}${String.format(Locale.US, "%,.0f", account.current_balance)}",
                             fontSize = 10.5.sp,
                             color = TextLight,
-                            maxLines = 1
+                            maxLines = 1,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }

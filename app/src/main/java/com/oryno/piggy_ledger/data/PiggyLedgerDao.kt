@@ -119,6 +119,7 @@ interface PiggyLedgerDao {
     @androidx.room.Transaction
     suspend fun insertLoanWithAccountEffect(loan: Loan) {
         insertLoan(loan)
+        if (loan.is_deleted) return
         val linkedAccountId = loan.accountId?.takeIf { it.isNotBlank() } ?: return
         val signedAmount = LoanAccountLedgerHelper.computeLoanCreationSignedAmount(loan.type, loan.amount)
         LoanAccountLedgerHelper.applyAccountBalanceEffect(
@@ -134,8 +135,10 @@ interface PiggyLedgerDao {
 
     @androidx.room.Transaction
     suspend fun insertLoanPaymentWithAccountEffect(payment: LoanPayment, accountId: String?) {
-        insertLoanPayment(payment)
+        require(payment.amount.isFinite() && payment.amount > 0.0) { "Loan payment amount must be a positive finite number." }
         val loan = getLoanById(payment.loanId) ?: return
+        if (loan.is_deleted) return
+        insertLoanPayment(payment)
         val now = System.currentTimeMillis()
         val totalPaid = getPaymentsForLoanSync(loan.id).sumOf { it.amount }
         if (!loan.isPaidOff && totalPaid >= loan.amount - 0.0001) {
@@ -161,7 +164,7 @@ interface PiggyLedgerDao {
         userIdFallback: String = "local_user"
     ) {
         val loan = getLoanById(loanId) ?: return
-        if (loan.isPaidOff) return
+        if (loan.is_deleted || loan.isPaidOff) return
         val now = System.currentTimeMillis()
         val existingPayments = getPaymentsForLoanSync(loanId)
         val paidSoFar = existingPayments.sumOf { it.amount }
@@ -207,11 +210,21 @@ interface PiggyLedgerDao {
 
     @androidx.room.Transaction
     suspend fun deleteLoanPaymentWithAccountEffect(paymentId: String) {
+        val existingPayment = getLoanPaymentById(paymentId)
         LoanAccountLedgerHelper.reverseTransactionsByReference(
             dao = this,
             reference = LoanAccountLedgerHelper.loanPaymentReference(paymentId)
         )
         deleteLoanPaymentById(paymentId)
+        if (existingPayment != null) {
+            val loan = getLoanById(existingPayment.loanId)
+            if (loan != null && !loan.is_deleted && loan.isPaidOff) {
+                val totalPaid = getPaymentsForLoanSync(loan.id).sumOf { it.amount }
+                if (totalPaid < loan.amount - 0.0001) {
+                    updateLoan(loan.copy(isPaidOff = false, isSynced = false, updatedAt = System.currentTimeMillis()))
+                }
+            }
+        }
     }
 
     @androidx.room.Transaction
@@ -272,6 +285,18 @@ interface PiggyLedgerDao {
 
     @Update
     suspend fun updateAccount(account: Account)
+
+    @androidx.room.Transaction
+    suspend fun updateAccountWithTransform(
+        accountId: String,
+        updatedAt: Long = System.currentTimeMillis(),
+        transform: (Account) -> Account
+    ): Boolean {
+        val latest = getAccountById(accountId) ?: return false
+        val transformed = transform(latest).copy(updatedAt = updatedAt, isSynced = false)
+        updateAccount(transformed)
+        return true
+    }
 
     @Query("UPDATE accounts SET is_deleted = 1, isSynced = 0, updatedAt = :updatedAt WHERE id = :id")
     suspend fun deleteAccountById(id: String, updatedAt: Long = System.currentTimeMillis())
@@ -345,7 +370,7 @@ interface PiggyLedgerDao {
         date: Long,
         userIdFallback: String
     ): JournalEntryEntity {
-        require(amount > 0.0) { "Transfer amount must be greater than zero." }
+        require(amount.isFinite() && amount > 0.0) { "Transfer amount must be a positive finite number." }
         require(fromAccountId != toAccountId) { "Source and destination accounts cannot be the same." }
 
         val fromAccount = getAccountById(fromAccountId)
@@ -379,7 +404,7 @@ interface PiggyLedgerDao {
             amount,
             fromAccount.currency,
             toAccount.currency
-        )
+        ) ?: throw IllegalStateException("Exchange rate unavailable for ${fromAccount.currency} → ${toAccount.currency}.")
         val isCrossCurrency = !fromAccount.currency.equals(toAccount.currency, ignoreCase = true)
 
         val resolvedUserId = fromAccount.userId.ifBlank {
@@ -388,7 +413,8 @@ interface PiggyLedgerDao {
         val journalEntryId = java.util.UUID.randomUUID().toString()
         val baseDesc = description.ifBlank { "Transfer from ${fromAccount.name} to ${toAccount.name}" }
         val desc = if (isCrossCurrency) {
-            "$baseDesc (${String.format(java.util.Locale.US, "%.2f", amount)} ${fromAccount.currency} → ${String.format(java.util.Locale.US, "%.2f", creditedAmount)} ${toAccount.currency})"
+            val rate = creditedAmount / amount
+            "$baseDesc (${String.format(java.util.Locale.US, "%.2f", amount)} ${fromAccount.currency} → ${String.format(java.util.Locale.US, "%.2f", creditedAmount)} ${toAccount.currency}, rate ${String.format(java.util.Locale.US, "%.6f", rate)})"
         } else {
             baseDesc
         }
@@ -401,11 +427,12 @@ interface PiggyLedgerDao {
             type = JournalType.TRANSFER
         )
 
+        // Post both sides in one functional currency (fromAccount.currency) so journal balances to zero.
         val debitPosting = PostingEntity(
             userId = resolvedUserId,
             journalEntryId = journalEntryId,
             accountId = toAccountId,
-            amount = creditedAmount,
+            amount = amount,
             isDebit = true
         )
         val creditPosting = PostingEntity(
@@ -555,11 +582,14 @@ interface PiggyLedgerDao {
             val bankAccount = getAccountById(fundingAccountId)
                 ?: throw IllegalArgumentException("Funding account not found.")
 
+            require(normalizedAsset.purchasePrice.isFinite() && normalizedAsset.purchasePrice > 0.0) {
+                "Purchase price must be a positive finite number."
+            }
             val debitInAccountCurrency = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
                 normalizedAsset.purchasePrice,
                 marketCurrency,
                 bankAccount.currency
-            )
+            ) ?: throw IllegalStateException("Exchange rate unavailable for $marketCurrency → ${bankAccount.currency}.")
 
             when (bankAccount.type) {
                 AccountType.CARD -> {
@@ -585,7 +615,8 @@ interface PiggyLedgerDao {
 
             val isCrossCurrency = !marketCurrency.equals(bankAccount.currency, ignoreCase = true)
             val fxSuffix = if (isCrossCurrency) {
-                " (${String.format(java.util.Locale.US, "%.2f", normalizedAsset.purchasePrice)} $marketCurrency → ${String.format(java.util.Locale.US, "%.2f", debitInAccountCurrency)} ${bankAccount.currency})"
+                val rate = debitInAccountCurrency / normalizedAsset.purchasePrice
+                " (${String.format(java.util.Locale.US, "%.2f", normalizedAsset.purchasePrice)} $marketCurrency → ${String.format(java.util.Locale.US, "%.2f", debitInAccountCurrency)} ${bankAccount.currency}, rate ${String.format(java.util.Locale.US, "%.6f", rate)})"
             } else {
                 ""
             }
@@ -597,6 +628,7 @@ interface PiggyLedgerDao {
                 type = JournalType.ASSET_BUY
             )
 
+            // Post both sides in one functional currency (marketCurrency) so journal balances to zero.
             val debitAsset = PostingEntity(
                 userId = resolvedUserId,
                 journalEntryId = journalEntryId,
@@ -608,7 +640,7 @@ interface PiggyLedgerDao {
                 userId = resolvedUserId,
                 journalEntryId = journalEntryId,
                 accountId = fundingAccountId,
-                amount = debitInAccountCurrency,
+                amount = normalizedAsset.purchasePrice,
                 isDebit = false
             )
 
@@ -694,7 +726,7 @@ interface PiggyLedgerDao {
         saleCurrency: String,
         userIdFallback: String
     ): Boolean {
-        require(actualSaleAmount > 0.0) { "Sale proceeds must be greater than zero." }
+        require(actualSaleAmount.isFinite() && actualSaleAmount > 0.0) { "Sale proceeds must be a positive finite number." }
         val asset = getAssetByIdSync(assetId)
             ?: throw IllegalArgumentException("Asset not found.")
         val destinationAccount = getAccountById(destinationAccountId)
@@ -702,7 +734,7 @@ interface PiggyLedgerDao {
 
         val totalQuantity = if (asset.type == AssetType.CERTIFICATE) 1.0 else asset.weightGrams
         if (asset.type != AssetType.CERTIFICATE) {
-            require(quantitySoldGrams > 0.0) { "Quantity to sell must be greater than zero." }
+            require(quantitySoldGrams.isFinite() && quantitySoldGrams > 0.0) { "Quantity to sell must be a positive finite number." }
             require(quantitySoldGrams <= totalQuantity + 0.0001) {
                 "Cannot sell more than owned weight (${asset.weightGrams} g)."
             }
@@ -719,10 +751,11 @@ interface PiggyLedgerDao {
             actualSaleAmount,
             saleCurrency,
             destinationAccount.currency
-        )
+        ) ?: throw IllegalStateException("Exchange rate unavailable for $saleCurrency → ${destinationAccount.currency}.")
         val isCrossCurrency = !saleCurrency.equals(destinationAccount.currency, ignoreCase = true)
         val fxSuffix = if (isCrossCurrency) {
-            " (${String.format(java.util.Locale.US, "%.2f", actualSaleAmount)} $saleCurrency → ${String.format(java.util.Locale.US, "%.2f", proceedsInAccountCurrency)} ${destinationAccount.currency})"
+            val rate = proceedsInAccountCurrency / actualSaleAmount
+            " (${String.format(java.util.Locale.US, "%.2f", actualSaleAmount)} $saleCurrency → ${String.format(java.util.Locale.US, "%.2f", proceedsInAccountCurrency)} ${destinationAccount.currency}, rate ${String.format(java.util.Locale.US, "%.6f", rate)})"
         } else {
             ""
         }
@@ -737,11 +770,12 @@ interface PiggyLedgerDao {
             type = JournalType.INCOME
         )
 
+        // Post all lines in one functional currency (saleCurrency) so journal balances to zero.
         val debitDestination = PostingEntity(
             userId = resolvedUserId,
             journalEntryId = journalEntryId,
             accountId = destinationAccountId,
-            amount = proceedsInAccountCurrency,
+            amount = actualSaleAmount,
             isDebit = true
         )
         val creditAsset = PostingEntity(
@@ -807,6 +841,7 @@ interface PiggyLedgerDao {
         reference: String? = null,
         userId: String? = null
     ): String? {
+        if (!amount.isFinite() || amount <= 0.0) return null
         val account = getAccountById(accountId) ?: return null
         val now = System.currentTimeMillis()
         val resolvedUserId = userId?.takeIf { it.isNotBlank() }
@@ -814,7 +849,7 @@ interface PiggyLedgerDao {
             ?: "local_user"
 
         var finalAmount = amount
-        if (!isIncome && applyInstaPayFee) {
+        if (!isIncome && applyInstaPayFee && account.currency.equals("EGP", ignoreCase = true)) {
             val fee = minOf(amount * 0.001, 20.0)
             finalAmount += fee
         }
@@ -855,6 +890,12 @@ interface PiggyLedgerDao {
 
     @Query("UPDATE transactions SET is_deleted = 1, isSynced = 0, updatedAt = :updatedAt WHERE goalId = :goalId")
     suspend fun deleteTransactionsForGoal(goalId: String, updatedAt: Long = System.currentTimeMillis())
+
+    @androidx.room.Transaction
+    suspend fun deleteGoalWithTransactions(goalId: String, updatedAt: Long = System.currentTimeMillis()) {
+        deleteTransactionsForGoal(goalId, updatedAt)
+        deleteGoalById(goalId, updatedAt)
+    }
 
     @Query("SELECT * FROM transactions")
     suspend fun getAllTransactions(): List<Transaction>
@@ -941,6 +982,17 @@ interface PiggyLedgerDao {
         WHERE timestamp >= :since AND is_deleted = 0
     """)
     suspend fun getRecentRowsForDedup(since: Long): List<RecentRow>
+
+    @Query("""
+        SELECT COUNT(*) > 0 FROM (
+            SELECT 1 FROM account_transactions
+            WHERE source = :source AND sourceKey = :sourceKey AND is_deleted = 0
+            UNION ALL
+            SELECT 1 FROM pending_transactions
+            WHERE source = :source AND sourceKey = :sourceKey AND is_deleted = 0
+        )
+    """)
+    suspend fun hasSourceKeyInHistory(source: String, sourceKey: String): Boolean
 
     @Query("""
         UPDATE pending_transactions
@@ -1055,7 +1107,7 @@ interface PiggyLedgerDao {
             absAmount,
             sourceCurrency,
             account.currency
-        )
+        ) ?: throw IllegalStateException("Exchange rate unavailable for $sourceCurrency → ${account.currency}.")
         val combinedText = "${pending.sender} ${pending.merchant} ${pending.raw_sms_body} ${pending.sourceKey ?: ""}".lowercase()
         val isInstaPayTx = combinedText.contains("instapay") || combinedText.contains("انستاباي")
         val txId = processSmsTransaction(
@@ -1070,6 +1122,43 @@ interface PiggyLedgerDao {
             userId = pending.userId.ifBlank { account.userId }
         ) ?: throw IllegalStateException("Failed to record resolved transaction for account $accountId")
         return txId.isNotBlank()
+    }
+
+    @androidx.room.Transaction
+    suspend fun mergeSmsIntoPendingTransaction(
+        pendingId: String,
+        accountId: String,
+        rawAmount: Double,
+        sourceCurrency: String,
+        merchant: String,
+        applyInstaPayFee: Boolean,
+        isIncome: Boolean,
+        source: String,
+        sourceKey: String?,
+        reference: String?,
+        userId: String
+    ): String? {
+        if (!rawAmount.isFinite() || rawAmount <= 0.0) return null
+        val account = getAccountById(accountId) ?: return null
+        val convertedAmount = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
+            rawAmount,
+            sourceCurrency,
+            account.currency
+        ) ?: return null
+        val now = System.currentTimeMillis()
+        val claimedRows = claimPendingTransactionForResolution(pendingId, now)
+        if (claimedRows != 1) return null
+        return processSmsTransaction(
+            accountId = accountId,
+            amount = convertedAmount,
+            merchant = merchant,
+            applyInstaPayFee = applyInstaPayFee,
+            isIncome = isIncome,
+            source = source,
+            sourceKey = sourceKey,
+            reference = reference,
+            userId = userId
+        ) ?: throw IllegalStateException("Failed to merge SMS into pending transaction $pendingId")
     }
 
     @Query("SELECT * FROM ai_conversations WHERE is_deleted = 0 ORDER BY isPinned DESC, updatedAt DESC")
@@ -1089,6 +1178,12 @@ interface PiggyLedgerDao {
 
     @Query("UPDATE ai_chat_messages SET is_deleted = 1, isSynced = 0, updatedAt = :updatedAt WHERE conversationId = :conversationId")
     suspend fun deleteChatMessagesForConversation(conversationId: String, updatedAt: Long = System.currentTimeMillis())
+
+    @androidx.room.Transaction
+    suspend fun deleteConversationWithMessages(id: String, updatedAt: Long = System.currentTimeMillis()) {
+        deleteConversationById(id, updatedAt)
+        deleteChatMessagesForConversation(id, updatedAt)
+    }
 
     @Query("SELECT * FROM ai_chat_messages WHERE conversationId = :conversationId AND is_deleted = 0 ORDER BY timestamp ASC")
     fun getChatMessagesForConversationFlow(conversationId: String): Flow<List<AiChatMessage>>
@@ -1317,6 +1412,102 @@ interface PiggyLedgerDao {
     @Query("UPDATE onboarding_answers SET isSynced = 1 WHERE id IN (:ids)")
     suspend fun markOnboardingAnswersSynced(ids: Set<String>)
 
+    @Query("UPDATE assets SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markAssetSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE subscriptions SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markSubscriptionSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE journal_entries SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markJournalEntrySyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE postings SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markPostingSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE goals SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markGoalSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE transactions SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markTransactionSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE loans SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markLoanSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE loan_payments SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markLoanPaymentSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE accounts SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markAccountSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE account_transactions SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markAccountTransactionSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE pending_transactions SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markPendingTransactionSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE user_preferences SET isSynced = 1 WHERE userId = :id AND updatedAt = :pushedAt")
+    suspend fun markUserPreferencesSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE streak_dates SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markStreakDateSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE ai_conversations SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markAiConversationSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE ai_chat_messages SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markAiChatMessageSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE onboarding_answers SET isSynced = 1 WHERE id = :id AND updatedAt = :pushedAt")
+    suspend fun markOnboardingAnswerSyncedIfUnchanged(id: String, pushedAt: Long): Int
+
+    @Query("UPDATE onboarding_answers SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeOnboardingAnswerUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE user_preferences SET updatedAt = :ts WHERE userId = :id AND updatedAt <= 0")
+    suspend fun normalizeUserPreferencesUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE streak_dates SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeStreakDateUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE goals SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeGoalUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE accounts SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeAccountUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE loans SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeLoanUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE assets SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeAssetUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE subscriptions SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeSubscriptionUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE journal_entries SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeJournalEntryUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE postings SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizePostingUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE transactions SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeTransactionUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE loan_payments SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeLoanPaymentUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE account_transactions SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeAccountTransactionUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE pending_transactions SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizePendingTransactionUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE ai_conversations SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeAiConversationUpdatedAt(id: String, ts: Long): Int
+
+    @Query("UPDATE ai_chat_messages SET updatedAt = :ts WHERE id = :id AND updatedAt <= 0")
+    suspend fun normalizeAiChatMessageUpdatedAt(id: String, ts: Long): Int
+
     // Activity Heatmap Queries
     @Query("SELECT timestamp FROM account_transactions WHERE is_deleted = 0 AND timestamp >= :since")
     suspend fun getAccountTransactionTimestampsSince(since: Long): List<Long>
@@ -1451,7 +1642,15 @@ interface PiggyLedgerDao {
     @Query("DELETE FROM loans WHERE isSynced = 1 AND id NOT IN (SELECT DISTINCT loanId FROM loan_payments WHERE isSynced = 0)")
     suspend fun deleteSyncedLoans()
 
-    @Query("DELETE FROM accounts WHERE isSynced = 1 AND NOT (isSystemAccount = 1 AND id IN ('SYS_UNCAT_EXPENSE', 'SYS_UNCAT_INCOME', 'SYS_OPENING_BALANCE')) AND id NOT IN (SELECT DISTINCT account_id FROM account_transactions WHERE isSynced = 0)")
+    @Query("""
+        DELETE FROM accounts
+        WHERE isSynced = 1
+          AND NOT (isSystemAccount = 1 AND id IN ('SYS_UNCAT_EXPENSE', 'SYS_UNCAT_INCOME', 'SYS_OPENING_BALANCE'))
+          AND id NOT IN (SELECT DISTINCT account_id FROM account_transactions WHERE isSynced = 0 AND account_id IS NOT NULL)
+          AND id NOT IN (SELECT DISTINCT accountId FROM loans WHERE isSynced = 0 AND accountId IS NOT NULL)
+          AND id NOT IN (SELECT DISTINCT accountId FROM subscriptions WHERE isSynced = 0 AND accountId IS NOT NULL)
+          AND id NOT IN (SELECT DISTINCT accountId FROM postings WHERE isSynced = 0 AND accountId IS NOT NULL)
+    """)
     suspend fun deleteSyncedAccounts()
 
     @Query("DELETE FROM goals WHERE isSynced = 1 AND id NOT IN (SELECT DISTINCT goalId FROM transactions WHERE isSynced = 0)")
@@ -1498,6 +1697,9 @@ interface PiggyLedgerDao {
 
     @Query("DELETE FROM sync_rejections WHERE tableName = :tableName AND rowId = :rowId")
     suspend fun deleteSyncRejection(tableName: String, rowId: String)
+
+    @Query("DELETE FROM sync_rejections WHERE tableName = :tableName AND rowId = :rowId AND rejectedUpdatedAt <= :rejectedUpdatedAt")
+    suspend fun deleteSyncRejectionIfVersion(tableName: String, rowId: String, rejectedUpdatedAt: Long)
 
     @Query("DELETE FROM sync_rejections")
     suspend fun clearSyncRejections()

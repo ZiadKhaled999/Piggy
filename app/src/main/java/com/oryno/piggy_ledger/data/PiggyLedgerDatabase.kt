@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import java.io.File
 
-@Database(entities = [Goal::class, Transaction::class, Loan::class, LoanPayment::class, Account::class, AccountTransaction::class, PendingTransaction::class, AiChatMessage::class, AiConversation::class, UserPreferencesEntity::class, StreakDateEntity::class, OnboardingAnswer::class, JournalEntryEntity::class, PostingEntity::class, SubscriptionEntity::class, AssetEntity::class, LiveMarketRatesEntity::class, PortfolioHistoryEntity::class, SyncRejectionEntity::class], version = 29, exportSchema = true)
+@Database(entities = [Goal::class, Transaction::class, Loan::class, LoanPayment::class, Account::class, AccountTransaction::class, PendingTransaction::class, AiChatMessage::class, AiConversation::class, UserPreferencesEntity::class, StreakDateEntity::class, OnboardingAnswer::class, JournalEntryEntity::class, PostingEntity::class, SubscriptionEntity::class, AssetEntity::class, LiveMarketRatesEntity::class, PortfolioHistoryEntity::class, SyncRejectionEntity::class], version = 30, exportSchema = true)
 abstract class PiggyLedgerDatabase : RoomDatabase() {
 
     companion object {
@@ -67,6 +67,13 @@ abstract class PiggyLedgerDatabase : RoomDatabase() {
                         PRIMARY KEY(`tableName`, `rowId`)
                     )
                 """.trimIndent())
+            }
+        }
+
+        val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `live_market_rates` ADD COLUMN `currency` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `live_market_rates` ADD COLUMN `countryCode` TEXT NOT NULL DEFAULT ''")
             }
         }
 
@@ -418,7 +425,7 @@ abstract class PiggyLedgerDatabase : RoomDatabase() {
             )
                 .openHelperFactory(QuarantineAwareOpenHelperFactory())
                 .apply { if (allowMainThreadQueries) allowMainThreadQueries() }
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30)
                 // Do NOT re-add fallbackToDestructiveMigration — local writes are unrecoverable. A migration crash is better than silent data loss.
                 .build()
         }
@@ -491,23 +498,29 @@ abstract class PiggyLedgerDatabase : RoomDatabase() {
             val existingFiles = sidecarNames.map { File(parentDir, it) }.filter { it.exists() }
             if (existingFiles.isEmpty()) return null
 
+            val backupDir = File(appContext.noBackupFilesDir, "corrupt_db_backups").apply { mkdirs() }
             var attempt = 0
             var suffix = "corrupt.$timestampMs"
-            while (sidecarNames.any { File(parentDir, "$it.$suffix").exists() }) {
+            while (sidecarNames.any { File(backupDir, "$it.$suffix").exists() }) {
                 attempt++
                 suffix = "corrupt.${timestampMs}_$attempt"
             }
 
             var movedMain: File? = null
             for (file in existingFiles) {
-                val backupFile = File(parentDir, "${file.name}.$suffix")
+                val backupFile = File(backupDir, "${file.name}.$suffix")
                 val moved = if (file.renameTo(backupFile)) {
                     true
                 } else {
                     try {
                         file.copyTo(backupFile, overwrite = false)
-                        file.delete()
-                        true
+                        if (!file.delete()) {
+                            Log.e(TAG, "Failed to delete original corrupt database file ${file.name} after copy")
+                            backupFile.delete()
+                            false
+                        } else {
+                            true
+                        }
                     } catch (copyErr: Exception) {
                         Log.e(TAG, "Failed to move corrupt database file ${file.name}", copyErr)
                         false

@@ -200,36 +200,60 @@ object CurrencyConverter {
         "GHS" to 15.8
     )
 
-    fun convert(amount: Double, fromCurrency: String?, toCurrency: String?): Double {
+    fun convert(amount: Double, fromCurrency: String?, toCurrency: String?): Double? {
+        if (!amount.isFinite()) return null
         if (amount == 0.0) return 0.0
         val from = fromCurrency?.trim()?.uppercase().orEmpty()
         val to = toCurrency?.trim()?.uppercase().orEmpty()
-        if (from.isBlank() || to.isBlank() || from == to) return amount
-        val fromRate = unitsPerUsd[from] ?: return amount
-        val toRate = unitsPerUsd[to] ?: return amount
-        if (fromRate <= 0.0) return amount
-        return (amount / fromRate) * toRate
+        if (from.isBlank() || to.isBlank()) return null
+        if (from == to) return amount
+        val fromRate = unitsPerUsd[from] ?: return null
+        val toRate = unitsPerUsd[to] ?: return null
+        if (fromRate <= 0.0 || toRate <= 0.0) return null
+        val converted = (amount / fromRate) * toRate
+        return converted.takeIf { it.isFinite() }
     }
 }
 
+fun Double.isValidAmount(): Boolean = isFinite() && this > 0.0
+
+fun Double.isValidNonNegativeAmount(): Boolean = isFinite() && this >= 0.0
+
+private val currencyTokenPatterns: List<Pair<String, Regex>> = listOf(
+    "EGP" to Regex("""\bEGP\b|\bLE\b|L\.E\.|ج\.م|جنيه""", RegexOption.IGNORE_CASE),
+    "USD" to Regex("""\bUSD\b|\$""", RegexOption.IGNORE_CASE),
+    "EUR" to Regex("""\bEUR\b|€""", RegexOption.IGNORE_CASE),
+    "GBP" to Regex("""\bGBP\b|£""", RegexOption.IGNORE_CASE),
+    "SAR" to Regex("""\bSAR\b|ريال""", RegexOption.IGNORE_CASE),
+    "AED" to Regex("""\bAED\b|درهم""", RegexOption.IGNORE_CASE),
+    "KWD" to Regex("""\bKWD\b""", RegexOption.IGNORE_CASE),
+    "QAR" to Regex("""\bQAR\b""", RegexOption.IGNORE_CASE),
+    "NGN" to Regex("""\bNGN\b|₦""", RegexOption.IGNORE_CASE),
+    "INR" to Regex("""\bINR\b|₹""", RegexOption.IGNORE_CASE),
+    "TRY" to Regex("""\bTRY\b|₺""", RegexOption.IGNORE_CASE),
+    "CAD" to Regex("""\bCAD\b""", RegexOption.IGNORE_CASE),
+    "AUD" to Regex("""\bAUD\b""", RegexOption.IGNORE_CASE)
+)
+
+private val amountNumberRegex = Regex("""\d[\d,]*(?:\.\d+)?""")
+
 fun inferCurrencyFromPendingBody(rawBody: String, fallbackCurrency: String = "EGP"): String {
-    val body = rawBody.uppercase()
-    return when {
-        Regex("""\bEGP\b|\bLE\b|L\.E\.|ج\.م|جنيه""").containsMatchIn(rawBody) -> "EGP"
-        Regex("""\bUSD\b|\$""").containsMatchIn(rawBody) -> "USD"
-        Regex("""\bEUR\b|€""").containsMatchIn(rawBody) -> "EUR"
-        Regex("""\bGBP\b|£""").containsMatchIn(rawBody) -> "GBP"
-        Regex("""\bSAR\b|ريال""").containsMatchIn(rawBody) -> "SAR"
-        Regex("""\bAED\b|درهم""").containsMatchIn(rawBody) -> "AED"
-        Regex("""\bKWD\b""").containsMatchIn(body) -> "KWD"
-        Regex("""\bQAR\b""").containsMatchIn(body) -> "QAR"
-        Regex("""\bNGN\b|₦""").containsMatchIn(rawBody) -> "NGN"
-        Regex("""\bINR\b|₹""").containsMatchIn(rawBody) -> "INR"
-        Regex("""\bTRY\b|₺""").containsMatchIn(rawBody) -> "TRY"
-        Regex("""\bCAD\b""").containsMatchIn(body) -> "CAD"
-        Regex("""\bAUD\b""").containsMatchIn(body) -> "AUD"
-        else -> fallbackCurrency.ifBlank { "EGP" }
+    val adjacentPattern = """(?:\b(EGP|LE|USD|EUR|GBP|SAR|AED|KWD|QAR|NGN|INR|TRY|CAD|AUD)\b|L\.E\.|ج\.م|جنيه|ريال|درهم|\$|€|£|₦|₹|₺)"""
+    val currencyBeforeAmount = Regex("""$adjacentPattern\s{0,4}\d[\d,]*(?:\.\d+)?""", RegexOption.IGNORE_CASE)
+    val currencyAfterAmount = Regex("""\d[\d,]*(?:\.\d+)?\s{0,4}$adjacentPattern""", RegexOption.IGNORE_CASE)
+
+    val adjacentMatch = currencyBeforeAmount.find(rawBody)?.value
+        ?: currencyAfterAmount.find(rawBody)?.value
+    if (adjacentMatch != null) {
+        for ((code, regex) in currencyTokenPatterns) {
+            if (regex.containsMatchIn(adjacentMatch)) return code
+        }
     }
+
+    for ((code, regex) in currencyTokenPatterns) {
+        if (regex.containsMatchIn(rawBody)) return code
+    }
+    return fallbackCurrency.ifBlank { "EGP" }
 }
 
 

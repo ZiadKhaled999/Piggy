@@ -50,6 +50,7 @@ import com.oryno.piggy_ledger.ui.theme.NavyDark
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
 import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +95,7 @@ fun AddAccountScreen(
 
     // Fees
     var instaPayFee by remember { mutableStateOf(true) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     // Color & Icon Picker State
     var selectedColorHex by remember { mutableStateOf("#1E3A8A") }
@@ -437,6 +439,7 @@ fun AddAccountScreen(
                         excludeFromAll = excludeFromAll,
                         onExcludeFromAllChange = { excludeFromAll = it },
                         trackingChannel = trackingChannel,
+                        isSubmitting = isSubmitting,
                         linkedNotificationPackage = linkedNotificationPackage,
                         linkedNotificationAppLabel = linkedNotificationAppLabel,
                         isAutoSuggestedApp = isAutoSuggestedApp,
@@ -450,6 +453,7 @@ fun AddAccountScreen(
                             isAutoSuggestedApp = false
                         },
                         onCreateAccount = {
+                            if (isSubmitting) return@Slide4AutomationAndReview
                             PiggyAnalytics.trackEvent(
                                 "add_account_submit_clicked",
                                 mapOf(
@@ -460,13 +464,33 @@ fun AddAccountScreen(
                             )
 
                             if (name.isNotBlank() && viewModel.canAddAccount(accounts.size)) {
-                                val limit = creditLimit.toDoubleOrNull() ?: 0.0
-                                val available = availableCredit.toDoubleOrNull() ?: limit
-                                val initialBalance = if (type == AccountType.CARD) {
-                                    available - limit
-                                } else {
-                                    startingBalance.toDoubleOrNull() ?: 0.0
+                                val parsedCreditLimit = creditLimit.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                                if (type == AccountType.CARD && creditLimit.isNotBlank() && parsedCreditLimit == null) {
+                                    ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
+                                    return@Slide4AutomationAndReview
                                 }
+                                val limit = parsedCreditLimit ?: 0.0
+
+                                val parsedAvailable = availableCredit.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { it.isFinite() }
+                                if (type == AccountType.CARD && availableCredit.isNotBlank() && parsedAvailable == null) {
+                                    ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
+                                    return@Slide4AutomationAndReview
+                                }
+                                val available = parsedAvailable ?: limit
+
+                                val parsedStarting = startingBalance.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { it.isFinite() }
+                                if (type != AccountType.CARD && startingBalance.isNotBlank() && parsedStarting == null) {
+                                    ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
+                                    return@Slide4AutomationAndReview
+                                }
+
+                                val initialBalance = if (type == AccountType.CARD) {
+                                    (available - limit).takeIf { it.isFinite() } ?: 0.0
+                                } else {
+                                    parsedStarting ?: 0.0
+                                }
+                                val clampedDueDay = paymentDueDay.trim().toIntOrNull()?.coerceIn(1, 31)
+                                val effectiveInstaPayFee = if (currency.equals("EGP", ignoreCase = true)) instaPayFee else false
 
                                 val finalLogoUrl = logoUrl ?: getOnlineProviderLogoUrl(provider)
                                 val parsedKeywords = customKeywordsInput
@@ -480,6 +504,7 @@ fun AddAccountScreen(
                                     null
                                 }
 
+                                isSubmitting = true
                                 viewModel.addAccount(
                                     account = Account(
                                         name = name.trim(),
@@ -490,13 +515,13 @@ fun AddAccountScreen(
                                         currency = currency,
                                         starting_balance = initialBalance,
                                         exclude_from_all = excludeFromAll,
-                                        credit_limit = creditLimit.toDoubleOrNull(),
-                                        available_credit = availableCredit.toDoubleOrNull() ?: creditLimit.toDoubleOrNull(),
-                                        payment_due_day = paymentDueDay.toIntOrNull(),
+                                        credit_limit = parsedCreditLimit,
+                                        available_credit = parsedAvailable ?: parsedCreditLimit,
+                                        payment_due_day = clampedDueDay,
                                         card_numbers = cardNumbers.takeIf { it.isNotBlank() },
                                         bank_account_no = bankAccountNo.takeIf { it.isNotBlank() },
                                         provider = provider.takeIf { it.isNotBlank() },
-                                        insta_pay_fee = instaPayFee,
+                                        insta_pay_fee = effectiveInstaPayFee,
                                         label = accountLabel.takeIf { it.isNotBlank() }
                                     ),
                                     linkedNotificationPackage = finalLinkedPackage,
@@ -1139,6 +1164,8 @@ fun Slide2NameAndCustomization(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore()
                         .testTag("account_name_input"),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1171,6 +1198,8 @@ fun Slide2NameAndCustomization(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore()
                         .testTag("account_label_input"),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1442,7 +1471,8 @@ fun Slide3CurrencyAndBalance(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .piggyReplayMask(),
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore(),
                     shape = RoundedCornerShape(16.dp),
                     leadingIcon = {
                         Text(
@@ -1478,7 +1508,8 @@ fun Slide3CurrencyAndBalance(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .piggyReplayMask(),
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore(),
                         shape = RoundedCornerShape(16.dp),
                         leadingIcon = {
                             Text(
@@ -1508,7 +1539,8 @@ fun Slide3CurrencyAndBalance(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .piggyReplayMask(),
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore(),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = Color.White,
@@ -1698,6 +1730,7 @@ fun Slide4AutomationAndReview(
     onOpenAppPicker: () -> Unit,
     onClearLinkedApp: () -> Unit,
     trackingChannel: AccountTrackingChannel = AccountTrackingChannel.SMS,
+    isSubmitting: Boolean = false,
     onCreateAccount: () -> Unit
 ) {
     val currencySym = getCurrencySymbol(currency)
@@ -1802,13 +1835,15 @@ fun Slide4AutomationAndReview(
                             text = name,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color.White,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         if (accountLabel.isNotBlank()) {
                             Text(
                                 text = accountLabel,
                                 fontSize = 12.sp,
-                                color = Color.White.copy(alpha = 0.8f)
+                                color = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.piggyReplayMask()
                             )
                         }
                     }
@@ -1818,7 +1853,8 @@ fun Slide4AutomationAndReview(
                             text = "•••• ${cardNumbers.takeLast(4)}",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }
@@ -1854,6 +1890,7 @@ fun Slide4AutomationAndReview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .piggyReplayMask()
+                            .piggyAutocaptureIgnore()
                             .testTag("card_digits_input"),
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -1868,6 +1905,7 @@ fun Slide4AutomationAndReview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .piggyReplayMask()
+                            .piggyAutocaptureIgnore()
                             .testTag("bank_account_no_input"),
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -1902,6 +1940,7 @@ fun Slide4AutomationAndReview(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .piggyReplayMask()
+                                    .piggyAutocaptureIgnore()
                                     .testTag("custom_keywords_input"),
                                 shape = RoundedCornerShape(12.dp),
                                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp)
@@ -1975,27 +2014,29 @@ fun Slide4AutomationAndReview(
                     HorizontalDivider(color = Color(0xFFF1F5F9))
                 }
 
-                // InstaPay Fee Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.add_instapay_fee_label), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NavyDark)
-                        Text(stringResource(R.string.instapay_fee_desc_detail), fontSize = 11.sp, color = TextLight)
-                    }
-                    Switch(
-                        checked = instaPayFee,
-                        onCheckedChange = onInstaPayFeeChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PinkPrimary
+                if (currency.equals("EGP", ignoreCase = true)) {
+                    // InstaPay Fee Toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.add_instapay_fee_label), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NavyDark)
+                            Text(stringResource(R.string.instapay_fee_desc_detail), fontSize = 11.sp, color = TextLight)
+                        }
+                        Switch(
+                            checked = instaPayFee,
+                            onCheckedChange = onInstaPayFeeChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = PinkPrimary
+                            )
                         )
-                    )
-                }
+                    }
 
-                HorizontalDivider(color = Color(0xFFF1F5F9))
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                }
 
                 // Exclude from Total Toggle
                 Row(
@@ -2024,7 +2065,7 @@ fun Slide4AutomationAndReview(
         // Save Button
         Button(
             onClick = onCreateAccount,
-            enabled = name.isNotBlank(),
+            enabled = name.isNotBlank() && !isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)

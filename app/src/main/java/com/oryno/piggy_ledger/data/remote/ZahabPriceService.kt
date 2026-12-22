@@ -2,12 +2,16 @@ package com.oryno.piggy_ledger.data.remote
 
 import android.util.Log
 import com.oryno.piggy_ledger.data.ApiClient
+import com.oryno.piggy_ledger.ui.wealth.MarketCountries
 import io.ktor.client.call.body
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class ZahabMcpRequest(
@@ -49,17 +53,10 @@ object ZahabPriceService {
     private const val TAG = "MarketRateService"
     private const val CACHE_DURATION_MS = 50_000L // 50 seconds cache requirement
 
-    @Volatile
-    private var cachedGoldPrices: LiveGoldPrices? = null
+    private data class CachedEntry<T>(val value: T, val fetchedAtMs: Long)
 
-    @Volatile
-    private var lastGoldFetchTime: Long = 0L
-
-    @Volatile
-    private var cachedSilverPrices: LiveSilverPrices? = null
-
-    @Volatile
-    private var lastSilverFetchTime: Long = 0L
+    private val cachedGoldPricesByCountry = ConcurrentHashMap<String, CachedEntry<LiveGoldPrices>>()
+    private val cachedSilverPricesByCountry = ConcurrentHashMap<String, CachedEntry<LiveSilverPrices>>()
 
     // Default fallback rates (EGP) in case device is offline or endpoint fails
     val FALLBACK_GOLD = LiveGoldPrices(
@@ -78,11 +75,30 @@ object ZahabPriceService {
         rawText = "Market fallback rates"
     )
 
+    private fun resolveCurrency(countryCode: String): String =
+        MarketCountries.findByCode(countryCode).currency
+
+    private fun fallbackGoldFor(currency: String): LiveGoldPrices =
+        if (currency == FALLBACK_GOLD.currency) {
+            FALLBACK_GOLD
+        } else {
+            FALLBACK_GOLD.copy(currency = currency, isLive = false)
+        }
+
+    private fun fallbackSilverFor(currency: String): LiveSilverPrices =
+        if (currency == FALLBACK_SILVER.currency) {
+            FALLBACK_SILVER
+        } else {
+            FALLBACK_SILVER.copy(currency = currency, isLive = false)
+        }
+
     suspend fun getGoldPrice(countryCode: String = "EG", forceRefresh: Boolean = false): LiveGoldPrices {
+        val normalizedCountry = countryCode.trim().uppercase(Locale.US).ifBlank { "EG" }
+        val currency = resolveCurrency(normalizedCountry)
         val now = System.currentTimeMillis()
-        val cached = cachedGoldPrices
-        if (!forceRefresh && cached != null && (now - lastGoldFetchTime) < CACHE_DURATION_MS) {
-            return cached
+        val cached = cachedGoldPricesByCountry[normalizedCountry]
+        if (!forceRefresh && cached != null && (now - cached.fetchedAtMs) < CACHE_DURATION_MS) {
+            return cached.value
         }
 
         return try {
@@ -91,31 +107,34 @@ object ZahabPriceService {
                 setBody(
                     ZahabMcpRequest(
                         name = "get_gold_price",
-                        arguments = mapOf("country" to countryCode.uppercase())
+                        arguments = mapOf("country" to normalizedCountry)
                     )
                 )
             }.body()
 
             val textContent = response.content.firstOrNull()?.text.orEmpty()
             val parsed = if (textContent.isNotBlank()) {
-                parseGoldPrices(textContent)
+                parseGoldPrices(textContent, currency)
             } else {
-                FALLBACK_GOLD
+                fallbackGoldFor(currency)
             }
-            cachedGoldPrices = parsed
-            lastGoldFetchTime = System.currentTimeMillis()
+            cachedGoldPricesByCountry[normalizedCountry] = CachedEntry(parsed, System.currentTimeMillis())
             parsed
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch market gold price", e)
-            cachedGoldPrices ?: FALLBACK_GOLD
+            cached?.value ?: fallbackGoldFor(currency)
         }
     }
 
     suspend fun getSilverPrice(countryCode: String = "EG", forceRefresh: Boolean = false): LiveSilverPrices {
+        val normalizedCountry = countryCode.trim().uppercase(Locale.US).ifBlank { "EG" }
+        val currency = resolveCurrency(normalizedCountry)
         val now = System.currentTimeMillis()
-        val cached = cachedSilverPrices
-        if (!forceRefresh && cached != null && (now - lastSilverFetchTime) < CACHE_DURATION_MS) {
-            return cached
+        val cached = cachedSilverPricesByCountry[normalizedCountry]
+        if (!forceRefresh && cached != null && (now - cached.fetchedAtMs) < CACHE_DURATION_MS) {
+            return cached.value
         }
 
         return try {
@@ -124,27 +143,28 @@ object ZahabPriceService {
                 setBody(
                     ZahabMcpRequest(
                         name = "get_silver_price",
-                        arguments = mapOf("country" to countryCode.uppercase())
+                        arguments = mapOf("country" to normalizedCountry)
                     )
                 )
             }.body()
 
             val textContent = response.content.firstOrNull()?.text.orEmpty()
             val parsed = if (textContent.isNotBlank()) {
-                parseSilverPrices(textContent)
+                parseSilverPrices(textContent, currency)
             } else {
-                FALLBACK_SILVER
+                fallbackSilverFor(currency)
             }
-            cachedSilverPrices = parsed
-            lastSilverFetchTime = System.currentTimeMillis()
+            cachedSilverPricesByCountry[normalizedCountry] = CachedEntry(parsed, System.currentTimeMillis())
             parsed
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch market silver price", e)
-            cachedSilverPrices ?: FALLBACK_SILVER
+            cached?.value ?: fallbackSilverFor(currency)
         }
     }
 
-    private fun parseGoldPrices(text: String): LiveGoldPrices {
+    internal fun parseGoldPrices(text: String, currency: String = "EGP"): LiveGoldPrices {
         var p24 = 0.0
         var p21 = 0.0
         var p18 = 0.0
@@ -154,36 +174,40 @@ object ZahabPriceService {
         val regex21 = Regex("""21\s*(?:k|karat)?\s*[:=\-]?\s*([0-9,]+(?:\.[0-9]+)?)""", RegexOption.IGNORE_CASE)
         val regex18 = Regex("""18\s*(?:k|karat)?\s*[:=\-]?\s*([0-9,]+(?:\.[0-9]+)?)""", RegexOption.IGNORE_CASE)
 
-        regex24.find(text)?.groupValues?.get(1)?.let {
-            p24 = it.replace(",", "").toDoubleOrNull() ?: 0.0
+        regex24.find(text)?.groupValues?.get(1)?.let { raw ->
+            val v = raw.replace(",", "").toDoubleOrNull()
+            if (v != null && v.isFinite() && v > 0.0) p24 = v
         }
-        regex21.find(text)?.groupValues?.get(1)?.let {
-            p21 = it.replace(",", "").toDoubleOrNull() ?: 0.0
+        regex21.find(text)?.groupValues?.get(1)?.let { raw ->
+            val v = raw.replace(",", "").toDoubleOrNull()
+            if (v != null && v.isFinite() && v > 0.0) p21 = v
         }
-        regex18.find(text)?.groupValues?.get(1)?.let {
-            p18 = it.replace(",", "").toDoubleOrNull() ?: 0.0
+        regex18.find(text)?.groupValues?.get(1)?.let { raw ->
+            val v = raw.replace(",", "").toDoubleOrNull()
+            if (v != null && v.isFinite() && v > 0.0) p18 = v
         }
 
         // If specific Karats were found
-        if (p24 > 0 || p21 > 0 || p18 > 0) {
-            if (p21 > 0 && p24 == 0.0) p24 = p21 * (24.0 / 21.0)
-            if (p24 > 0 && p21 == 0.0) p21 = p24 * (21.0 / 24.0)
-            if (p21 > 0 && p18 == 0.0) p18 = p21 * (18.0 / 21.0)
+        if (p24 > 0.0 || p21 > 0.0 || p18 > 0.0) {
+            if (p21 > 0.0 && p24 == 0.0) p24 = p21 * (24.0 / 21.0)
+            if (p24 > 0.0 && p21 == 0.0) p21 = p24 * (21.0 / 24.0)
+            if (p21 > 0.0 && p18 == 0.0) p18 = p21 * (18.0 / 21.0)
 
             return LiveGoldPrices(
                 price24k = p24,
                 price21k = p21,
                 price18k = p18,
+                currency = currency,
                 isLive = true,
                 rawText = text
             )
         }
 
-        // Alternative generic numbers extractor
-        val numbers = Regex("""([0-9,]+(?:\.[0-9]+)?)""")
+        // Alternative generic positive numbers extractor without EGP-only magnitude thresholds
+        val numbers = Regex("""(?<![\d.])([0-9,]+(?:\.[0-9]+)?)""")
             .findAll(text)
             .mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }
-            .filter { it > 1000.0 } // Gold price per gram in EGP is > 1000
+            .filter { it.isFinite() && it > 0.0 }
             .toList()
 
         return if (numbers.isNotEmpty()) {
@@ -192,26 +216,32 @@ object ZahabPriceService {
                 price24k = primary * (24.0 / 21.0),
                 price21k = primary,
                 price18k = primary * (18.0 / 21.0),
+                currency = currency,
                 isLive = true,
                 rawText = text
             )
         } else {
-            FALLBACK_GOLD
+            fallbackGoldFor(currency)
         }
     }
 
-    private fun parseSilverPrices(text: String): LiveSilverPrices {
-        val numbers = Regex("""([0-9,]+(?:\.[0-9]+)?)""")
+    internal fun parseSilverPrices(text: String, currency: String = "EGP"): LiveSilverPrices {
+        val numbers = Regex("""(?<![\d.])([0-9,]+(?:\.[0-9]+)?)""")
             .findAll(text)
             .mapNotNull { it.groupValues[1].replace(",", "").toDoubleOrNull() }
-            .filter { it in 10.0..500.0 } // Silver per gram reasonable range
+            .filter { it.isFinite() && it > 0.0 }
             .toList()
 
-        val price = numbers.firstOrNull() ?: 52.0
-        return LiveSilverPrices(
-            pricePerGram = price,
-            isLive = numbers.isNotEmpty(),
-            rawText = text
-        )
+        val price = numbers.firstOrNull()
+        return if (price != null) {
+            LiveSilverPrices(
+                pricePerGram = price,
+                currency = currency,
+                isLive = true,
+                rawText = text
+            )
+        } else {
+            fallbackSilverFor(currency)
+        }
     }
 }

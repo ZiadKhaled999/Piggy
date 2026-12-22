@@ -40,6 +40,8 @@ import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.data.Loan
 import com.oryno.piggy_ledger.data.LoanType
 import com.oryno.piggy_ledger.ui.getCurrencySymbol
+import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
+import com.oryno.piggy_ledger.analytics.piggyReplayMask
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -137,7 +139,8 @@ private fun SummaryMetricCard(
                 fontWeight = FontWeight.ExtraBold,
                 color = valueColor,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.piggyReplayMask()
             )
         }
     }
@@ -202,6 +205,8 @@ internal fun LoansSearchAndAddBar(
                         cursorBrush = SolidColor(LoanCoralColor),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore()
                             .testTag(searchTestTag)
                             .onFocusChanged { isFocused = it.isFocused }
                     )
@@ -388,7 +393,8 @@ internal fun LoanDrillDownCard(
                             color = if (isPaid) LoanSlateTextColor else LoanInkColor,
                             textDecoration = if (isPaid) TextDecoration.LineThrough else null,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -412,7 +418,8 @@ internal fun LoanDrillDownCard(
                             fontWeight = FontWeight.ExtraBold,
                             color = if (isPaid) accentColor.copy(alpha = 0.65f) else accentColor,
                             textDecoration = if (isPaid) TextDecoration.LineThrough else null,
-                            maxLines = 1
+                            maxLines = 1,
+                            modifier = Modifier.piggyReplayMask()
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(

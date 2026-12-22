@@ -353,9 +353,9 @@ class MainActivity : AppCompatActivity() {
   }
 
   private fun applyBiometricUnavailableState(statusCode: Int) {
-      val notEnrolled = statusCode == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+      val notEnrolled = shouldOfferDisableLockRecovery(statusCode)
       canOpenSecuritySettings = notEnrolled
-      showBiometricRecovery = true
+      showBiometricRecovery = notEnrolled
       biometricStatusMessage = getString(
           if (notEnrolled) R.string.biometric_not_enrolled_error
           else R.string.biometric_unavailable_error
@@ -427,7 +427,7 @@ class MainActivity : AppCompatActivity() {
               }
           } catch (e: Exception) {
               android.util.Log.e("MainActivity", "checkBiometricLock failed", e)
-              showBiometricRecovery = true
+              showBiometricRecovery = false
               canOpenSecuritySettings = false
               biometricStatusMessage = getString(R.string.biometric_unavailable_error)
               isAuthenticatedByBiometric = false
@@ -637,8 +637,10 @@ override fun onResume() {
 
   override fun onStop() {
       super.onStop()
-      lifecycleScope.launch {
-          userPreferences.saveLastExitTime(System.currentTimeMillis())
+      if (isAuthenticatedByBiometric && isBiometricCheckComplete) {
+          lifecycleScope.launch {
+              userPreferences.saveLastExitTime(System.currentTimeMillis())
+          }
       }
   }
 
@@ -707,9 +709,8 @@ override fun onResume() {
               val timeoutSeconds = userPreferences.lockTimeoutSeconds.first()
 
               val currentTime = System.currentTimeMillis()
-              val elapsedSeconds = (currentTime - lastExit) / 1000
 
-              if (lastExit == 0L || elapsedSeconds >= timeoutSeconds) {
+              if (shouldLockApp(lastExit = lastExit, currentTime = currentTime, timeoutSeconds = timeoutSeconds)) {
                   isAuthenticatedByBiometric = false
                   isBiometricCheckComplete = true
                   launchBiometricPrompt(userPreferences)
@@ -720,7 +721,7 @@ override fun onResume() {
               }
           } catch (e: Exception) {
               android.util.Log.e("MainActivity", "checkLockStatus failed", e)
-              showBiometricRecovery = true
+              showBiometricRecovery = false
               canOpenSecuritySettings = false
               biometricStatusMessage = getString(R.string.biometric_unavailable_error)
               isAuthenticatedByBiometric = false
@@ -746,6 +747,17 @@ override fun onResume() {
           activeShortcutAction = it
           PiggyAnalytics.trackEvent("app_shortcut_launched", mapOf("shortcut_action" to it, "source" to "new_intent"))
       }
+  }
+
+  companion object {
+      internal fun shouldLockApp(lastExit: Long, currentTime: Long, timeoutSeconds: Long): Boolean {
+          if (lastExit == 0L || currentTime < lastExit) return true
+          val elapsedSeconds = (currentTime - lastExit) / 1000L
+          return elapsedSeconds >= timeoutSeconds
+      }
+
+      internal fun shouldOfferDisableLockRecovery(statusCode: Int): Boolean =
+          statusCode == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
   }
 }
 

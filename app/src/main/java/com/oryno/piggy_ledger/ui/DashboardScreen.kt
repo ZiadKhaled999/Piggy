@@ -175,7 +175,7 @@ fun DashboardScreen(
     val accountCurrencyMap = remember(accounts) { accounts.associate { it.id to it.currency } }
     val totalBalance = remember(accounts, appCurrency) {
         accounts.filter { !it.exclude_from_all }.sumOf {
-            CurrencyConverter.convert(it.current_balance, it.currency, appCurrency)
+            CurrencyConverter.convert(it.current_balance, it.currency, appCurrency) ?: 0.0
         }
     }
     val activeLoans = loans.filter { !it.is_deleted && !it.isPaidOff }
@@ -183,7 +183,7 @@ fun DashboardScreen(
         activeLoans.sumOf { loan ->
             val rem = com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, loanPayments)
             val loanCurrency = loan.accountId?.let { accountCurrencyMap[it] } ?: appCurrency
-            CurrencyConverter.convert(rem, loanCurrency, appCurrency)
+            CurrencyConverter.convert(rem, loanCurrency, appCurrency) ?: 0.0
         }
     }
 
@@ -331,7 +331,8 @@ fun DashboardScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = NavyDark,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
                         )
                     }
                 }
@@ -409,7 +410,7 @@ fun DashboardScreen(
                                         }
                                         .sumOf { tx ->
                                             val txCurr = accountCurrencyMap[tx.account_id] ?: appCurrency
-                                            CurrencyConverter.convert(kotlin.math.abs(tx.amount), txCurr, appCurrency)
+                                            CurrencyConverter.convert(kotlin.math.abs(tx.amount), txCurr, appCurrency) ?: 0.0
                                         }
                                 }
                                 Text(
@@ -981,7 +982,8 @@ fun PendingTransactionDashboardCard(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.piggyReplayMask()
                     )
                 }
             }

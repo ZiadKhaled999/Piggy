@@ -243,4 +243,5 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
 - [x] **Public Changelog Format (`changelog/README.md`)**: Standardized all entries using `[New]`, `[Improved]`, and `[Fixed]` single-line tags ready for `piggyapp.top/changelog`, removed internal/service details from public notes, and added the `4.4.1.2026.12.10` baseline snapshot section.
 - [x] **Fix Log Cleanup (`changelog/fixes/02_fix_log.md`)**: Removed the accidental duplicate `Deposit Note Editor Sheet, About Changelog & Direct License Cards` block at the end of the file.
 - [x] **Dedicated Public Changelog (`CHANGELOG.md`)**: Created root `CHANGELOG.md` exclusively for `piggyapp.top/changelog` using dated `MAJOR.MINOR.PATCH.YYYY.MM.DD` headings (base version `4.4.6` from `app/build.gradle.kts`, baseline `4.4.1.2026.12.10`) with no `Unreleased` labels, keeping `changelog/` for per-fix logs.
+- [x] **Real Date Alignment (`CHANGELOG.md`)**: Populated every real dated section from `changelog/` (`2026-12-10`, `2026-12-11`, `2026-12-12`, `2026-12-16`, `2026-12-17`, `2026-12-18`, `2026-12-22`, and `2026-12-23`) instead of grouping items onto only two dates.
 

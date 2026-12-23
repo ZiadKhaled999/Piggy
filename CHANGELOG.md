@@ -1,7 +1,6 @@
 # Piggy Ledger Changelog (`piggyapp.top/changelog`)
 
-Format: **`MAJOR.MINOR.PATCH.YYYY.MM.DD`** — strictly tagged with **`[New]`**, **`[Improved]`**, and **`[Fixed]`**.
-Detailed per-fix technical logs live separately inside the [`changelog/`](changelog/) folder.
+Format: **`MAJOR.MINOR.PATCH.YYYY.MM.DD`** — strictly tagged with **`[New]`**, **`[Improved]`**, and **`[Fixed]`**, mapped to the real dates of every file inside [`changelog/`](changelog/).
 
 ---
 
@@ -25,29 +24,85 @@ Detailed per-fix technical logs live separately inside the [`changelog/`](change
 
 ## 4.4.6.2026.12.22
 
+- **[New]** Added validation for custom subscription trial periods (1–3,650 days) and full quarterly subscription support.
+- **[New]** Stored country and currency alongside cached live market rates instead of defaulting to EGP when offline.
 - **[Improved]** Made screen, top-bar, empty-state, and bottom-sheet titles scale smoothly to screen width and tighten gently for longer translated titles across phones and tablets.
-- **[Improved]** Made the photo editor noticeably smoother with a static background, hardware-accelerated transforms, instant pinch-to-zoom, uninterrupted crop/perspective/straighten gestures, and background undo/redo processing.
-- **[Improved]** Standardized session replay privacy masking so personal balances, account names, keywords, inputs, and chat text stay hidden while public market prices stay visible.
+- **[Improved]** Made the photo editor smoother with a static background, hardware-accelerated transforms, instant pinch-to-zoom, uninterrupted crop/perspective/straighten gestures, and background undo/redo processing.
+- **[Improved]** Hardened backup export and import to preserve exact IDs and timestamps, warn on older lossy files, guard exports against spreadsheet formula injection, and restore atomically.
+- **[Improved]** Made transfers, asset buys/sells, loans, deposits, subscription payments, and pending transaction approvals execute atomically with balance validation.
+- **[Improved]** Enforced Privacy Mode masking across Home Screen summary and goal widgets, lock-screen notifications, and session replays while keeping public market prices visible.
+- **[Improved]** Normalized mixed-currency totals in Accounts and Financial Rings widgets, matched summary currency symbols to active account filters, and scaled Spending Velocity budget pace lines accurately across Week, Month, and Year.
 - **[Improved]** Organized changelog and crash-fix notes under `/changelog/` and removed unused leftover project files.
-- **[Fixed]** Resolved build issues affecting portfolio snapshots, account screens, unavailable wealth labels, and localized invalid-amount errors.
-- **[Fixed]** Cleared old sync rejection notices properly after editing a previously rejected record.
-- **[Fixed]** Fixed duplicate chart element identifiers on the Spending Velocity screen.
+- **[Fixed]** Closed App Lock bypasses on backgrounding or rolling the device clock backward, prevented duplicate biometric prompts, and restricted the Disable App Lock button to cases with no enrolled screen lock.
+- **[Fixed]** Prevented older sync acknowledgments from overwriting newer local edits, held sync checkpoints until incoming data is saved, kept failed server records marked instead of dropping them, and cleared old rejection notices after editing a record.
+- **[Fixed]** Fixed quarterly subscription billing math, calendar-month projections, withdrawal notification titles, duplicate sign-in/sign-up/payment taps, reminder slot collisions, and credit card balance resets on non-limit edits.
+- **[Fixed]** Improved English and Arabic OTP SMS filtering and ignored ongoing or group-summary notifications so codes and noise are not logged as transactions.
+- **[Fixed]** Resolved build issues affecting portfolio snapshots, account screens, unavailable wealth labels, localized invalid-amount errors, and duplicate Spending Velocity chart identifiers.
+- **[Fixed]** Resolved database upgrade crashes with orphaned postings, backed up corrupt files separately during recovery, fixed account-deletion crashes with linked subscriptions, and stopped missing exchange rates from silently defaulting to 1:1.
 
 ---
 
-## 4.4.6.2026.12.19 — Audit & Reliability Hardening
+## 4.4.6.2026.12.18
 
-- **[New]** Added validation for custom subscription trial periods (1–3,650 days) and full quarterly subscription support.
-- **[New]** Stored country and currency alongside cached live market rates instead of defaulting to EGP when offline.
-- **[Improved]** Hardened backup export and import to preserve exact IDs and timestamps, warn on older lossy files, guard exports against spreadsheet formula injection, and restore inside a single all-or-nothing transaction.
-- **[Improved]** Made transfers, asset buys/sells, loans, deposits, subscription payments, and pending transaction approvals execute atomically with balance validation.
-- **[Improved]** Enforced Privacy Mode masking across Home Screen summary and goal widgets, hid sensitive content in lock-screen notifications, scrubbed private details from logs, and hardened web/deep links.
-- **[Improved]** Normalized mixed-currency totals in Accounts and Financial Rings widgets, matched summary currency symbols to active account filters, and scaled Spending Velocity budget pace lines accurately across Week, Month, and Year.
-- **[Fixed]** Closed App Lock bypasses when backgrounding while locked or rolling the device clock backward, prevented duplicate biometric prompts, failed closed when authentication is unavailable, and restricted the Disable App Lock button to cases with no enrolled screen lock.
-- **[Fixed]** Prevented older sync acknowledgments from overwriting newer local edits, held sync checkpoints until incoming data is saved, kept failed server records marked instead of dropping them, blocked stale background writes after logout, and stopped bad responses from triggering needless full resyncs.
-- **[Fixed]** Fixed quarterly subscription billing math, calendar-month projections, withdrawal notification titles, duplicate sign-in/sign-up/payment taps, reminder slot collisions, and credit card balance resets when editing non-limit fields.
-- **[Fixed]** Improved English and Arabic OTP SMS filtering and ignored ongoing or group-summary notifications so codes and noise are not logged as transactions.
-- **[Fixed]** Resolved upgrade crashes with orphaned postings, switched corrupt database recovery to back up bad files separately, fixed crashes when deleting accounts linked to subscriptions, and prevented missing exchange rates from silently defaulting to 1:1.
+- **[New]** Added adaptive launcher icon layers for all six dynamic app logos and the default icon so every logo fills shaped home-screen masks cleanly.
+- **[New]** Added support for remotely managed paywalls and experiments with automatic offline fallback to the built-in paywall.
+- **[Improved]** Updated the Financial Pulse Rings widget preview to match the light theme, darkened unfilled ring tracks for readability, and hid `0%` labels when no metric data is recorded yet.
+- **[Improved]** Cleaned up subscription amounts to hide trailing `.00`, switched month labels to short abbreviations (e.g., `15 Dec`), and removed hardcoded currency labels from monthly expense totals.
+- **[Improved]** Replaced the Transfer screen top bar with a clean floating circular back button.
+- **[Improved]** Simplified the Expense & Income header to a single back button, improved step spacing, fixed the transfer-fee checkbox label, and refined Egyptian Arabic phrasing.
+- **[Improved]** Optimized app launch and first-frame loading by moving heavy initialization work off the main thread.
+- **[Improved]** Upgraded subscription billing support and improved paywall fallback diagnostics.
+- **[Fixed]** Fixed home-screen streak counts staying out of sync after actions, cloud sync updates, or rebuilds.
+
+---
+
+## 4.4.6.2026.12.17
+
+- **[New]** Added instant push notifications and silent background sync for announcements, app updates, and direct messages, plus an on-demand notifications inbox with deep-link routing.
+- **[New]** Added a compact floating navigation bar layout for tablets that anchors comfortably without stretching across wide screens.
+- **[Improved]** Converted the Financial Rings widget to a crisp light theme with dark slate text, soft tracks, and refined borders.
+- **[Improved]** Replaced emoji toggle icons on Subscriptions with vector icons and added responsive font scaling to Subscriptions, Loans, and Goal Detail tabs.
+- **[Improved]** Connected Dashboard savings goal cards directly to their individual goal detail screens.
+- **[Improved]** Removed the retired streak widget, legacy polling worker, and unused remote configuration files.
+- **[Fixed]** Improved push registration reliability across cold starts, sign-ins, reconnects, and resume refreshes.
+
+---
+
+## 4.4.6.2026.12.16
+
+- **[New]** Added a market country selector pill in Wealth & Assets supporting 20 countries (18 Arab/MENA countries, USA, and UK) with saved country persistence and dynamic currency symbols.
+- **[New]** Added an animated Pink Safe Vault graphic to the biometric lock screen.
+- **[New]** Added privacy-first analytics, funnel tracking, and session replay with masking for sensitive financial screens.
+- **[Improved]** Rebuilt the profile photo editor with a light Pink Mist design, bottom-sheet menus, and multi-touch gestures.
+- **[Improved]** Aligned the My Goals screen and Habit Hive canvas to a pure white background matching the rest of the app.
+- **[Improved]** Replaced solid top bars on About and Open Source Licenses with a floating circular back button.
+- **[Improved]** Made title and subtitle sizing responsive in the Check Updates bottom sheet.
+- **[Improved]** Connected live gold and silver market rate fetching across all supported countries.
+- **[Improved]** Upgraded AI chat to use authenticated gateway requests with automatic token refresh.
+- **[Fixed]** Fixed a photo editor issue that blocked loading and uploading images across formats and extensions.
+
+---
+
+## 4.4.6.2026.12.12
+
+- **[New]** Added an interactive solutions review deck inside onboarding to highlight user feedback before the final steps.
+- **[New]** Added a one-time firecracker launch and confetti celebration overlay after completing a new subscription.
+
+---
+
+## 4.4.6.2026.12.11
+
+- **[New]** Redesigned the App Logos screen with an interactive parallax wheel and live phone preview featuring Piggy Ledger’s real logo icons.
+- **[Improved]** Added a persistent back button on the App Logos wheel screen and refined preview subtitle placement, weight, and contrast.
+- **[Improved]** Replaced solid white top bars on Subscriptions and Wealth & Assets with floating circular back and privacy toggle controls.
+- **[Improved]** Scaled the home-screen app icon preview to fill the frame edge-to-edge.
+
+---
+
+## 4.4.6.2026.12.10
+
+- **[Improved]** Scaled up the interactive 3D cylindrical feature wheel on the welcome showcase screen for stronger visual presence on standard and compact devices.
+- **[Improved]** Updated app version from `4.4.5.2026.12.10` to `4.4.6.2026.12.10`.
 
 ---
 

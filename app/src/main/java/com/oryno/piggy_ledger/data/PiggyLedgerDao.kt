@@ -368,7 +368,8 @@ interface PiggyLedgerDao {
         amount: Double,
         description: String,
         date: Long,
-        userIdFallback: String
+        userIdFallback: String,
+        customExchangeRate: Double? = null
     ): JournalEntryEntity {
         require(amount.isFinite() && amount > 0.0) { "Transfer amount must be a positive finite number." }
         require(fromAccountId != toAccountId) { "Source and destination accounts cannot be the same." }
@@ -400,12 +401,19 @@ interface PiggyLedgerDao {
             }
         }
 
-        val creditedAmount = com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
-            amount,
-            fromAccount.currency,
-            toAccount.currency
-        ) ?: throw IllegalStateException("Exchange rate unavailable for ${fromAccount.currency} → ${toAccount.currency}.")
         val isCrossCurrency = !fromAccount.currency.equals(toAccount.currency, ignoreCase = true)
+        val creditedAmount = if (!isCrossCurrency) {
+            amount
+        } else if (customExchangeRate != null && customExchangeRate.isFinite() && customExchangeRate > 0.0) {
+            (amount * customExchangeRate).takeIf { it.isFinite() && it > 0.0 }
+                ?: throw IllegalStateException("Invalid custom exchange rate.")
+        } else {
+            com.oryno.piggy_ledger.ui.CurrencyConverter.convert(
+                amount,
+                fromAccount.currency,
+                toAccount.currency
+            ) ?: throw IllegalStateException("Exchange rate unavailable for ${fromAccount.currency} → ${toAccount.currency}.")
+        }
 
         val resolvedUserId = fromAccount.userId.ifBlank {
             toAccount.userId.ifBlank { userIdFallback }

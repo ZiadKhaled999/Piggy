@@ -552,15 +552,24 @@ private fun PaywallSlideBody(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val paywallSubtitle = stringResource(slide.subtitleRes)
+        val paywallSubtitleSize = responsiveTitleSize(
+            baseSp = 14f,
+            text = paywallSubtitle,
+            minSp = 11.5f,
+            maxSp = 15f
+        )
         Text(
-            text = stringResource(slide.subtitleRes),
+            text = paywallSubtitle,
             color = secondaryTextColor,
-            fontSize = 14.sp,
+            fontSize = paywallSubtitleSize,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            lineHeight = 20.sp
+            maxLines = 4,
+            lineHeight = paywallSubtitleSize * 1.4f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
         )
     }
 }

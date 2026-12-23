@@ -46,31 +46,14 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
                         val goals = db.piggyLedgerDao().getActiveGoalsSync()
                         val transactions = db.piggyLedgerDao().getActiveTransactionsSync()
 
-                        if (goals.isNotEmpty()) {
-                            val goalsWithProgress = goals.map { goal ->
-                                val savedAmount = transactions.filter { it.goalId == goal.id }.sumOf { it.amount }
-                                Pair(goal, savedAmount)
-                            }
-                            val closestGoalPair = goalsWithProgress.filter { it.second < it.first.targetAmount }
-                                .minByOrNull { it.first.targetAmount - it.second }
-
+                        val closestGoalPair = NotificationHelper.findClosestIncompleteGoal(goals, transactions)
+                        if (closestGoalPair != null) {
+                            val amountLeft = closestGoalPair.first.targetAmount - closestGoalPair.second
                             val userPrefs = com.oryno.piggy_ledger.data.UserPreferences(context)
                             val currencyCode = userPrefs.appCurrency.first()
                             val currencySymbol = com.oryno.piggy_ledger.ui.getCurrencySymbol(currencyCode)
-
-                            if (closestGoalPair != null) {
-                                val amountLeft = closestGoalPair.first.targetAmount - closestGoalPair.second
-                                val amountStr = String.format("%s%.2f", currencySymbol, amountLeft)
-                                notificationHelper.showGoalReminderNotification(closestGoalPair.first.name, amountStr)
-                            } else {
-                                // All goals completed or no incomplete goals
-                                val firstGoal = goals.first()
-                                notificationHelper.showGoalReminderNotification(firstGoal.name, "${currencySymbol}0.00")
-                            }
-                        } else {
-                            // Friendly reminder if no goals created yet
-                            val goalMsg = NotificationHelper.getLocalizedContext(context).getString(R.string.my_goals)
-                            notificationHelper.showGoalReminderNotification(goalMsg, "")
+                            val amountStr = String.format("%s%.2f", currencySymbol, amountLeft)
+                            notificationHelper.showGoalReminderNotification(closestGoalPair.first.name, amountStr)
                         }
                     }
                     NotificationWorker.TYPE_DEADLINE -> {

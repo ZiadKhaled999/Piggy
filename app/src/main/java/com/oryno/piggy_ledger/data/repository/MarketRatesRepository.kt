@@ -19,6 +19,10 @@ class MarketRatesRepository(
     var currentMarketCurrency: String = ""
         private set
 
+    @Volatile
+    var lastFetchUsedCache: Boolean = false
+        private set
+
     suspend fun getOrFetchMarketRates(countryCode: String = "EG", forceRefresh: Boolean = false): LiveMarketRatesEntity {
         val cached = dao.getLiveMarketRatesSync()
         val now = System.currentTimeMillis()
@@ -31,6 +35,7 @@ class MarketRatesRepository(
 
         if (!forceRefresh && cachedMatchesCountryAndCurrency && (now - cached!!.lastUpdated) < 60_000L) {
             currentMarketCurrency = cached.currency
+            lastFetchUsedCache = false
             return cached
         }
 
@@ -86,6 +91,9 @@ class MarketRatesRepository(
 
             if (updatedEntity.isAvailable) {
                 dao.insertOrUpdateMarketRates(updatedEntity)
+                lastFetchUsedCache = false
+            } else {
+                lastFetchUsedCache = false
             }
             updatedEntity
         } catch (e: CancellationException) {
@@ -93,8 +101,10 @@ class MarketRatesRepository(
         } catch (e: ZahabError) {
             if (cachedMatchesCountryAndCurrency) {
                 currentMarketCurrency = cached!!.currency
+                lastFetchUsedCache = true
                 cached
             } else {
+                lastFetchUsedCache = false
                 LiveMarketRatesEntity(
                     currency = "",
                     countryCode = normalizedCountry,
@@ -104,8 +114,10 @@ class MarketRatesRepository(
         } catch (e: Exception) {
             if (cachedMatchesCountryAndCurrency) {
                 currentMarketCurrency = cached!!.currency
+                lastFetchUsedCache = true
                 cached
             } else {
+                lastFetchUsedCache = false
                 LiveMarketRatesEntity(
                     currency = "",
                     countryCode = normalizedCountry,

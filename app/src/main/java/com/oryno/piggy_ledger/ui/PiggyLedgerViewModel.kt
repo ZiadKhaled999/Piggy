@@ -475,7 +475,7 @@ class PiggyLedgerViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5000), null
     )
 
-    fun setAppLanguage(lang: String) {
+    fun setAppLanguage(lang: String, onPersisted: (() -> Unit)? = null) {
         viewModelScope.launch {
             userPreferences.saveAppLanguage(lang)
             val currentLocales = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
@@ -492,6 +492,7 @@ class PiggyLedgerViewModel(
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+            onPersisted?.invoke()
         }
     }
 

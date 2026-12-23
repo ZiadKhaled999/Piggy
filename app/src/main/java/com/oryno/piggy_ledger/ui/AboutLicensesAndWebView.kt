@@ -62,187 +62,27 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.oryno.piggy_ledger.R
 
-data class OpenSourceLibrary(
+data class OpenSourceLicense(
     val name: String,
-    val author: String,
-    val version: String,
-    val licenseType: String,
-    val url: String,
-    val licenseText: String
+    val url: String
 )
 
-private const val APACHE_2_TEXT = """Apache License
-Version 2.0, January 2004
-http://www.apache.org/licenses/
-
-TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-1. Definitions.
-"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
-
-2. Grant of Copyright License.
-Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
-
-3. Grant of Patent License.
-Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work.
-
-4. Redistribution.
-You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the conditions of the Apache License 2.0.
-
-7. Disclaimer of Warranty.
-Unless required by applicable law or agreed to in writing, Licensor provides the Work on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied."""
-
-private const val MIT_LICENSE_TEMPLATE = """MIT License
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
-
-private const val EPL_1_TEXT = """Eclipse Public License - v 1.0
-
-THE ACCOMPANYING PROGRAM IS PROVIDED UNDER THE TERMS OF THIS ECLIPSE PUBLIC LICENSE ("AGREEMENT"). ANY USE, REPRODUCTION OR DISTRIBUTION OF THE PROGRAM CONSTITUTES RECIPIENT'S ACCEPTANCE OF THIS AGREEMENT.
-
-Each Contributor grants Recipient a non-exclusive, worldwide, royalty-free copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, distribute and sublicense the Contribution of such Contributor, if any, and such derivative works, in source code and object code form."""
-
-private const val ICONS8_LICENSE_TEXT = """Icons8 Free & Attribution License
-
-Icons and select visual UI assets used across Piggy Ledger are provided by Icons8 (https://icons8.com).
-
-Usage Terms:
-- Icons are licensed under the Icons8 Universal Multimedia Licensing Agreement.
-- Attribution is provided directly inside Piggy Ledger's About & Open Source Licenses screens.
-- Redistributing raw icon packs as standalone icon libraries is prohibited."""
-
-private val APP_OPEN_SOURCE_LIBRARIES = listOf(
-    OpenSourceLibrary(
-        name = "Jetpack Compose (UI, Material 3, Foundation, Navigation)",
-        author = "Google / Android Open Source Project",
-        version = "BOM 2024.09.00",
-        licenseType = "Apache-2.0",
-        url = "https://developer.android.com/jetpack/compose",
-        licenseText = "Copyright (C) The Android Open Source Project\n\n$APACHE_2_TEXT"
+private val APP_LICENSES = listOf(
+    OpenSourceLicense(
+        name = "Apache License 2.0",
+        url = "https://www.apache.org/licenses/LICENSE-2.0"
     ),
-    OpenSourceLibrary(
-        name = "Kotlin, Coroutines & Kotlinx Serialization",
-        author = "JetBrains s.r.o.",
-        version = "2.1.10 / 1.10.2 / 1.8.0",
-        licenseType = "Apache-2.0",
-        url = "https://kotlinlang.org",
-        licenseText = "Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.\n\n$APACHE_2_TEXT"
+    OpenSourceLicense(
+        name = "MIT License",
+        url = "https://opensource.org/license/mit"
     ),
-    OpenSourceLibrary(
-        name = "AndroidX Room, DataStore, WorkManager & Biometric",
-        author = "Google / Android Open Source Project",
-        version = "Room 2.7.0 / Work 2.10.0 / DataStore 1.1.7",
-        licenseType = "Apache-2.0",
-        url = "https://developer.android.com/jetpack/androidx",
-        licenseText = "Copyright (C) The Android Open Source Project\n\n$APACHE_2_TEXT"
+    OpenSourceLicense(
+        name = "Eclipse Public License 1.0",
+        url = "https://www.eclipse.org/legal/epl-v10.html"
     ),
-    OpenSourceLibrary(
-        name = "AndroidX Credentials & Google Identity",
-        author = "Google / Android Open Source Project",
-        version = "1.5.0-rc01 / 1.1.1",
-        licenseType = "Apache-2.0",
-        url = "https://developer.android.com/identity/sign-in/credential-manager",
-        licenseText = "Copyright (C) The Android Open Source Project\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "Ktor Client",
-        author = "JetBrains s.r.o.",
-        version = "3.0.0",
-        licenseType = "Apache-2.0",
-        url = "https://ktor.io",
-        licenseText = "Copyright 2014-2026 JetBrains s.r.o.\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "OkHttp & Logging Interceptor",
-        author = "Square, Inc.",
-        version = "4.10.0",
-        licenseType = "Apache-2.0",
-        url = "https://square.github.io/okhttp/",
-        licenseText = "Copyright 2019 Square, Inc.\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "Coil Compose (Image Loading)",
-        author = "Coil Contributors",
-        version = "2.7.0",
-        licenseType = "Apache-2.0",
-        url = "https://coil-kt.github.io/coil/",
-        licenseText = "Copyright 2024 Coil Contributors\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "Vico Charts (Compose & M3)",
-        author = "Patryk Goworowski & Patrick Michalik",
-        version = "1.15.0",
-        licenseType = "Apache-2.0",
-        url = "https://github.com/patrykandpatrick/vico",
-        licenseText = "Copyright 2024 Patryk Goworowski & Patrick Michalik\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "Lottie Compose",
-        author = "Airbnb, Inc.",
-        version = "6.6.2",
-        licenseType = "Apache-2.0",
-        url = "https://airbnb.io/lottie/",
-        licenseText = "Copyright 2018 Airbnb, Inc.\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "Multiplatform Markdown Renderer M3",
-        author = "Mike Penz",
-        version = "0.27.0",
-        licenseType = "Apache-2.0",
-        url = "https://github.com/mikepenz/multiplatform-markdown-renderer",
-        licenseText = "Copyright 2024 Mike Penz\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "PostHog Android SDK",
-        author = "PostHog, Inc.",
-        version = "3.x",
-        licenseType = "MIT",
-        url = "https://github.com/PostHog/posthog-android",
-        licenseText = "Copyright (c) PostHog, Inc.\n\n$MIT_LICENSE_TEMPLATE"
-    ),
-    OpenSourceLibrary(
-        name = "RevenueCat Purchases Android",
-        author = "RevenueCat, Inc.",
-        version = "10.14.1",
-        licenseType = "MIT",
-        url = "https://github.com/RevenueCat/purchases-android",
-        licenseText = "Copyright (c) RevenueCat, Inc.\n\n$MIT_LICENSE_TEMPLATE"
-    ),
-    OpenSourceLibrary(
-        name = "Clerk Android SDK",
-        author = "Clerk, Inc.",
-        version = "1.0.10",
-        licenseType = "MIT",
-        url = "https://clerk.com",
-        licenseText = "Copyright (c) Clerk, Inc.\n\n$MIT_LICENSE_TEMPLATE"
-    ),
-    OpenSourceLibrary(
-        name = "Firebase Android SDK (Analytics & Crashlytics)",
-        author = "Google LLC",
-        version = "BOM 34.15.0",
-        licenseType = "Apache-2.0",
-        url = "https://firebase.google.com",
-        licenseText = "Copyright 2026 Google LLC\n\n$APACHE_2_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "Robolectric, Roborazzi & JUnit",
-        author = "Robolectric / Takahiro Menju / JUnit",
-        version = "4.16.1 / 1.59.0 / 4.13.2",
-        licenseType = "MIT / Apache-2.0 / EPL-1.0",
-        url = "https://robolectric.org",
-        licenseText = "Robolectric & Roborazzi: MIT / Apache-2.0\n\n$MIT_LICENSE_TEMPLATE\n\nJUnit 4:\n$EPL_1_TEXT"
-    ),
-    OpenSourceLibrary(
-        name = "Icons8 (App Icons & Visual Assets)",
-        author = "Icons8 LLC",
-        version = "icons8.com",
-        licenseType = "Icons8 License",
-        url = "https://icons8.com",
-        licenseText = ICONS8_LICENSE_TEXT
+    OpenSourceLicense(
+        name = "Icons8 License",
+        url = "https://icons8.com/license"
     )
 )
 
@@ -552,48 +392,39 @@ fun OpenSourceLicensesScreen(
                 }
             }
 
-            items(APP_OPEN_SOURCE_LIBRARIES, key = { it.name }) { lib ->
+            items(APP_LICENSES, key = { it.name }) { license ->
                 Surface(
-                    onClick = { onOpenUrl(lib.name, lib.url) },
+                    onClick = { onOpenUrl(license.name, license.url) },
                     shape = RoundedCornerShape(16.dp),
                     color = Color.White.copy(alpha = 0.92f),
                     border = BorderStroke(1.dp, Color(0xFFFBCFE8).copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("license_item_${lib.name}")
+                        .defaultMinSize(minHeight = 56.dp)
+                        .testTag("license_item_${license.name}")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
                                 horizontal = if (responsive.isTinyWidth) 14.dp else 16.dp,
-                                vertical = if (responsive.isTinyWidth) 12.dp else 14.dp
+                                vertical = if (responsive.isTinyWidth) 14.dp else 16.dp
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = lib.name,
-                                color = Color(0xFF0F172A),
-                                fontSize = responsive.sp(14.5f, min = 13f, max = 14.5f),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${lib.author} • ${lib.licenseType}",
-                                color = Color(0xFF64748B),
-                                fontSize = responsive.sp(12f, min = 11f, max = 12f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = license.name,
+                            color = Color(0xFF0F172A),
+                            fontSize = responsive.sp(15f, min = 13.5f, max = 15.5f),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                         Spacer(modifier = Modifier.width(12.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = lib.url,
+                            contentDescription = license.url,
                             tint = Color(0xFFBE185D),
                             modifier = Modifier.size(18.dp)
                         )

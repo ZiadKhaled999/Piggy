@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 
 import androidx.compose.material.icons.filled.Star
 
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Star
 
 import androidx.compose.material.icons.filled.Security
@@ -730,42 +731,55 @@ fun DetailSettingsView(
                     val savedLang by viewModel.appLanguage.collectAsStateWithLifecycle()
                     val currentLocale = AppCompatDelegate.getApplicationLocales().toLanguageTags()
                     val effectiveLocale = if (!savedLang.isNullOrBlank()) savedLang!! else currentLocale
-                    
+                    val languageContext = LocalContext.current
+
+                    val isEnglishSelected = effectiveLocale.startsWith("en")
+                    val isArabicSelected = (effectiveLocale.startsWith("ar") && !effectiveLocale.contains("EG")) ||
+                        (effectiveLocale.isEmpty() && java.util.Locale.getDefault().language == "ar")
+                    val isEgyptianSelected = effectiveLocale.contains("ar-EG")
+
+                    fun switchLanguageAndRestart(lang: String, alreadySelected: Boolean) {
+                        if (alreadySelected) return
+                        PiggyAnalytics.trackEvent("language_changed", mapOf("language" to lang, "source" to "settings"))
+                        viewModel.setAppLanguage(lang) {
+                            restartAppProcess(languageContext)
+                        }
+                    }
+
+                    PiggyInfoNoteBanner(
+                        text = stringResource(R.string.language_restart_note),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp)
+                            .testTag("language_restart_note_banner")
+                    )
+
                     SettingsLanguageOption(
                         title = stringResource(id = R.string.english),
                         subtitle = stringResource(id = R.string.united_states),
                         flagResId = R.drawable.ic_flag_us,
-                        isSelected = effectiveLocale.startsWith("en"),
-                        onClick = {
-                            PiggyAnalytics.trackEvent("language_changed", mapOf("language" to "en", "source" to "settings"))
-                            viewModel.setAppLanguage("en")
-                        }
+                        isSelected = isEnglishSelected,
+                        onClick = { switchLanguageAndRestart("en", isEnglishSelected) }
                     )
-                    
+
                     Spacer(modifier = Modifier.height(12.dp))
-                    
+
                     SettingsLanguageOption(
                         title = stringResource(id = R.string.arabic),
                         subtitle = stringResource(id = R.string.saudi_arabia),
                         flagResId = R.drawable.ic_flag_sa,
-                        isSelected = (effectiveLocale.startsWith("ar") && !effectiveLocale.contains("EG")) || (effectiveLocale.isEmpty() && java.util.Locale.getDefault().language == "ar"),
-                        onClick = {
-                            PiggyAnalytics.trackEvent("language_changed", mapOf("language" to "ar", "source" to "settings"))
-                            viewModel.setAppLanguage("ar")
-                        }
+                        isSelected = isArabicSelected,
+                        onClick = { switchLanguageAndRestart("ar", isArabicSelected) }
                     )
-                    
+
                     Spacer(modifier = Modifier.height(12.dp))
-                    
+
                     SettingsLanguageOption(
                         title = stringResource(id = R.string.egyptian),
                         subtitle = stringResource(id = R.string.egypt),
                         flagResId = R.drawable.ic_flag_eg,
-                        isSelected = effectiveLocale.contains("ar-EG"),
-                        onClick = {
-                            PiggyAnalytics.trackEvent("language_changed", mapOf("language" to "ar-EG", "source" to "settings"))
-                            viewModel.setAppLanguage("ar-EG")
-                        }
+                        isSelected = isEgyptianSelected,
+                        onClick = { switchLanguageAndRestart("ar-EG", isEgyptianSelected) }
                     )
                 }
             }
@@ -2043,4 +2057,51 @@ fun android.content.Context.findActivity(): android.app.Activity? {
     return null
 }
 
+@Composable
+internal fun PiggyInfoNoteBanner(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFF1F5F9),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = Color(0xFF475569),
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(18.dp)
+            )
+            Text(
+                text = text,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF334155),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
 
+private fun restartAppProcess(context: android.content.Context) {
+    val activity = context.findActivity()
+    val launchIntent = context.packageManager?.getLaunchIntentForPackage(context.packageName)
+    if (activity != null && launchIntent != null) {
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        activity.startActivity(launchIntent)
+        activity.finishAffinity()
+        Runtime.getRuntime().exit(0)
+    }
+}

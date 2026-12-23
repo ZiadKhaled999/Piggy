@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -119,6 +120,7 @@ fun AboutScreen(
 
     val privacyTitle = stringResource(R.string.privacy_policy)
     val termsTitle = stringResource(R.string.terms_of_service)
+    val changelogTitle = stringResource(R.string.about_changelog)
     val icons8Title = stringResource(R.string.about_icons8_credit)
     val websiteTitle = stringResource(R.string.about_website_title)
 
@@ -440,6 +442,26 @@ fun AboutScreen(
                                 webTarget = AboutWebTarget(
                                     title = termsTitle,
                                     url = "https://piggyapp.top/terms"
+                                )
+                            }
+                        )
+                        HorizontalDivider(
+                            color = Color(0xFFF1F5F9),
+                            modifier = Modifier.padding(horizontal = dividerPad)
+                        )
+                        AboutMenuRow(
+                            icon = Icons.Outlined.History,
+                            title = changelogTitle,
+                            subtitle = null,
+                            isTiny = isTinyWidth,
+                            isCompact = isCompactWidth,
+                            responsive = responsive,
+                            testTag = "about_changelog_row",
+                            onClick = {
+                                PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "changelog"))
+                                webTarget = AboutWebTarget(
+                                    title = changelogTitle,
+                                    url = "https://piggyapp.top/changelog"
                                 )
                             }
                         )

@@ -434,6 +434,24 @@ fun WealthCommoditiesScreen(
                         }
                     }
 
+                    if (uiState.isUsingCachedRates) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PiggyInfoNoteBanner(
+                            text = stringResource(R.string.wealth_offline_cached_note),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("wealth_offline_cached_note_banner")
+                        )
+                    } else if (uiState.isOfflineNoCache || (!uiState.liveRates.isAvailable && !uiState.isLoadingPrices)) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PiggyInfoNoteBanner(
+                            text = stringResource(R.string.wealth_offline_no_cache_note),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("wealth_offline_no_cache_note_banner")
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(12.dp))
 
                     val overallGoldRate = (uiState.liveRates.gold24k + uiState.liveRates.gold21k + uiState.liveRates.gold18k) / 3.0
@@ -711,19 +729,7 @@ private fun MarketCountryPickerBottomSheet(
     onDismiss: () -> Unit,
     onCountrySelected: (com.oryno.piggy_ledger.ui.wealth.SupportedMarketCountry) -> Unit
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    val countries = remember(searchQuery) {
-        if (searchQuery.isBlank()) {
-            com.oryno.piggy_ledger.ui.wealth.MarketCountries.SUPPORTED_COUNTRIES
-        } else {
-            com.oryno.piggy_ledger.ui.wealth.MarketCountries.SUPPORTED_COUNTRIES.filter {
-                it.nameEn.contains(searchQuery, ignoreCase = true) ||
-                        it.nameAr.contains(searchQuery) ||
-                        it.currency.contains(searchQuery, ignoreCase = true) ||
-                        it.code.contains(searchQuery, ignoreCase = true)
-            }
-        }
-    }
+    val countries = com.oryno.piggy_ledger.ui.wealth.MarketCountries.SUPPORTED_COUNTRIES
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -757,15 +763,6 @@ private fun MarketCountryPickerBottomSheet(
                     )
                 }
             }
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(stringResource(R.string.search_country_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                singleLine = true
-            )
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),

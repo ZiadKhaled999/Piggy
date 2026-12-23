@@ -24,7 +24,8 @@ class CreateTransferUseCase(private val dao: PiggyLedgerDao) {
         toAccountId: String,
         amount: Double,
         description: String = "",
-        date: Long = System.currentTimeMillis()
+        date: Long = System.currentTimeMillis(),
+        customExchangeRate: Double? = null
     ): Result<JournalEntryEntity> {
         if (!amount.isValidAmount()) {
             return Result.failure(IllegalArgumentException("Transfer amount must be greater than zero."))
@@ -40,7 +41,8 @@ class CreateTransferUseCase(private val dao: PiggyLedgerDao) {
                 amount = amount,
                 description = description,
                 date = date,
-                userIdFallback = resolveActiveUserId()
+                userIdFallback = resolveActiveUserId(),
+                customExchangeRate = customExchangeRate
             )
             Result.success(journalEntry)
         } catch (e: Exception) {

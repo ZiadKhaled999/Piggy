@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 data class WealthUiState(
     val liveRates: LiveMarketRatesEntity = LiveMarketRatesEntity(),
     val isLoadingPrices: Boolean = false,
+    val isUsingCachedRates: Boolean = false,
+    val isOfflineNoCache: Boolean = false,
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val selectedCountry: SupportedMarketCountry = MarketCountries.DefaultCountry,
@@ -148,21 +150,32 @@ class WealthViewModel(
             try {
                 val rates = marketRatesRepository.getOrFetchMarketRates(targetCountry, forceRefresh)
                 val repoCurrency = marketRatesRepository.currentMarketCurrency
+                val usedCache = marketRatesRepository.lastFetchUsedCache
                 _uiState.update {
                     it.copy(
                         liveRates = rates,
                         marketCurrency = if (repoCurrency.isNotBlank() && repoCurrency != "???") repoCurrency else it.selectedCountry.currency,
                         isLoadingPrices = false,
+                        isUsingCachedRates = usedCache && rates.isAvailable,
+                        isOfflineNoCache = !rates.isAvailable,
                         errorMessage = if (!rates.isAvailable) "Live market rates are currently unavailable." else null
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val hasCachedForCountry = _uiState.value.liveRates.isAvailable &&
+                    _uiState.value.liveRates.countryCode.equals(targetCountry, ignoreCase = true)
                 _uiState.update {
                     it.copy(
                         isLoadingPrices = false,
-                        errorMessage = "Failed to load live rates. Using cached rates if available."
+                        isUsingCachedRates = hasCachedForCountry,
+                        isOfflineNoCache = !hasCachedForCountry,
+                        errorMessage = if (hasCachedForCountry) {
+                            "Failed to load live rates. Using cached rates."
+                        } else {
+                            "No saved prices are available offline yet."
+                        }
                     )
                 }
             }

@@ -197,6 +197,7 @@ class NotificationHelper(private val context: Context) {
     }
 
     fun showGoalReminderNotification(goalName: String, amountLeft: String) {
+        if (isZeroOrEmptyGoalAmount(amountLeft)) return
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val title = localizedContext.getString(R.string.notif_goal_title)
         val message = localizedContext.getString(R.string.notif_goal_msg, amountLeft)
@@ -441,5 +442,31 @@ class NotificationHelper(private val context: Context) {
                 com.oryno.piggy_ledger.service.SmsActionType.PURCHASE -> R.string.notif_tx_title_purchase
                 com.oryno.piggy_ledger.service.SmsActionType.UNKNOWN -> R.string.notif_tx_title_unknown
             }
+
+        const val GOAL_REMINDER_MIN_REMAINING = 0.01
+
+        fun findClosestIncompleteGoal(
+            goals: List<com.oryno.piggy_ledger.data.Goal>,
+            transactions: List<com.oryno.piggy_ledger.data.Transaction>
+        ): Pair<com.oryno.piggy_ledger.data.Goal, Double>? {
+            if (goals.isEmpty()) return null
+            val savedByGoal = transactions
+                .filter { !it.is_deleted }
+                .groupBy { it.goalId }
+                .mapValues { (_, list) -> list.sumOf { it.amount } }
+            return goals
+                .filter { !it.is_deleted && it.targetAmount > 0.0 }
+                .map { goal -> goal to (savedByGoal[goal.id] ?: 0.0) }
+                .filter { (goal, saved) -> (goal.targetAmount - saved) >= GOAL_REMINDER_MIN_REMAINING }
+                .minByOrNull { (goal, saved) -> goal.targetAmount - saved }
+        }
+
+        internal fun isZeroOrEmptyGoalAmount(amountLeft: String): Boolean {
+            val trimmed = amountLeft.trim()
+            if (trimmed.isEmpty()) return true
+            val numeric = Regex("""[-+]?\d+(?:[.,]\d+)?""").find(trimmed)?.value?.replace(",", ".")
+                ?.toDoubleOrNull() ?: return false
+            return numeric < GOAL_REMINDER_MIN_REMAINING
+        }
     }
 }

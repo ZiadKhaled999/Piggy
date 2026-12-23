@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transfer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f9fa;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Hide number input spin buttons */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        /* Custom Bottom Sheet Transition */
+        .bottom-sheet-backdrop {
+            transition: opacity 0.3s ease;
+        }
+        .bottom-sheet-panel {
+            transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+        }
+        /* Smooth Swap Animations */
+        .swap-card {
+            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+        }
+        .swap-icon {
+            transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        /* Quiet Receipt Animations */
+        @keyframes receiptFadeUp {
+            from {
+                opacity: 0;
+                transform: translateY(12px) scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        @keyframes checkDraw {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+        .receipt-enter {
+            animation: receiptFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .check-path {
+            stroke-dasharray: 28;
+            stroke-dashoffset: 28;
+            animation: checkDraw 0.42s cubic-bezier(0.65, 0, 0.35, 1) 0.12s forwards;
+        }
+    </style>
+</head>
+<body class="bg-gray-100/70 sm:bg-gray-100 text-gray-900 min-h-screen flex items-center justify-center sm:p-6">
+
+    <!-- Responsive Mobile/App Card Container -->
+    <div class="w-full max-w-md min-h-screen sm:min-h-0 bg-gray-50 sm:bg-white sm:rounded-[36px] sm:shadow-[0_20px_50px_rgba(0,0,0,0.06)] sm:border sm:border-gray-200/70 flex flex-col justify-between relative overflow-hidden">
+
+        <!-- Transfer Form View -->
+        <div id="transferFormView" class="flex-1 flex flex-col justify-between transition-opacity duration-200">
+            <!-- Main Container -->
+            <div class="flex-1 flex flex-col px-5 sm:px-7 pt-6 sm:pt-8 pb-6">
+                
+                <!-- Top Header -->
+                <header class="flex items-center justify-between mb-8 relative">
+                    <button id="closeBtn" aria-label="Clear transfer" class="w-9 h-9 rounded-full bg-gray-200/70 hover:bg-gray-200 active:scale-95 transition flex items-center justify-center text-gray-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                    <h1 class="text-base sm:text-lg font-semibold tracking-tight text-gray-900 absolute left-1/2 -translate-x-1/2">Transfer</h1>
+                    <div class="w-9"></div>
+                </header>
+
+                <!-- Send Section -->
+                <section class="mb-0.5">
+                    <div class="flex items-center justify-between mb-2 px-1">
+                        <label for="sendAmount" class="text-xs font-medium uppercase tracking-wider text-gray-400">From</label>
+                        <span id="sendBalanceHint" class="text-[11px] font-medium text-gray-400">Bal: 12,500.00 EGP</span>
+                    </div>
+                    <div id="sendCard" class="swap-card bg-white sm:bg-gray-50/80 rounded-3xl p-5 shadow-[0_1px_3px_rgba(0,0,0,0.02)] border border-gray-200/70 transition-colors">
+                        
+                        <!-- Top Row: Account Selector Pill -->
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <span class="text-xs font-medium text-gray-400">Account</span>
+                            <button 
+                                type="button"
+                                onclick="openBottomSheet('send')"
+                                class="flex items-center gap-2 bg-gray-100 hover:bg-gray-200/70 active:scale-95 transition rounded-full py-1.5 pl-1.5 pr-3 shrink-0"
+                            >
+                                <div id="sendCoinLogo" class="w-6 h-6 rounded-full flex items-center justify-center shrink-0">
+                                    <!-- Bank Checking SVG -->
+                                    <svg viewBox="0 0 32 32" class="w-6 h-6">
+                                        <circle cx="16" cy="16" r="16" fill="#3B82F6"/>
+                                        <path d="M16 7L8 12v1.5h16V12L16 7zm-6 8v6h2v-6h-2zm5 0v6h2v-6h-2zm5 0v6h2v-6h-2zM8 22.5V24h16v-1.5H8z" fill="#FFFFFF"/>
+                                    </svg>
+                                </div>
+                                <span id="sendCoinTicker" class="font-medium text-xs sm:text-sm text-gray-800 whitespace-nowrap">Main Bank (EGP)</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Full-Width Amount Input Row -->
+                        <div class="mb-2">
+                            <input 
+                                type="number" 
+                                id="sendAmount" 
+                                placeholder="0" 
+                                step="any"
+                                class="w-full text-3xl sm:text-4xl font-normal tracking-tight text-gray-900 placeholder-gray-300 bg-transparent focus:outline-none"
+                            />
+                        </div>
+
+                        <!-- Fiat Currency Equivalent Row -->
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="sendUsdValue" class="text-xs font-medium text-gray-400">0.00 EGP</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Center Swap/Flip Divider -->
+                <div class="relative flex items-center justify-center my-3.5">
+                    <div class="w-full h-[1px] bg-gray-200/80"></div>
+                    <button 
+                        type="button"
+                        id="flipDirectionBtn"
+                        aria-label="Switch accounts"
+                        class="absolute w-10 h-10 rounded-full bg-white hover:bg-gray-50 active:scale-90 transition shadow-sm border border-gray-200/90 flex items-center justify-center text-gray-600"
+                    >
+                        <svg id="flipIcon" xmlns="http://www.w3.org/2000/svg" class="swap-icon w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Receive Section (Display Only for Amount, Interactive for Account Selection) -->
+                <section class="mt-0.5">
+                    <div class="flex items-center justify-between mb-2 px-1">
+                        <label class="text-xs font-medium uppercase tracking-wider text-gray-400">To</label>
+                        <span id="receiveBalanceHint" class="text-[11px] font-medium text-gray-400">Bal: 850.00 USD</span>
+                    </div>
+                    <div id="receiveCard" class="swap-card bg-white sm:bg-gray-50/80 rounded-3xl p-5 shadow-[0_1px_3px_rgba(0,0,0,0.02)] border border-gray-200/70">
+                        
+                        <!-- Top Row: Account Selector Pill -->
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <span class="text-xs font-medium text-gray-400">Account</span>
+                            <button 
+                                type="button"
+                                onclick="openBottomSheet('receive')"
+                                class="flex items-center gap-2 bg-gray-100 hover:bg-gray-200/70 active:scale-95 transition rounded-full py-1.5 pl-1.5 pr-3 shrink-0"
+                            >
+                                <div id="receiveCoinLogo" class="w-6 h-6 rounded-full flex items-center justify-center shrink-0">
+                                    <!-- USD Account SVG -->
+                                    <svg viewBox="0 0 32 32" class="w-6 h-6">
+                                        <circle cx="16" cy="16" r="16" fill="#0F172A"/>
+                                        <text x="16" y="21" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="bold" font-family="Inter, sans-serif">$</text>
+                                    </svg>
+                                </div>
+                                <span id="receiveCoinTicker" class="font-medium text-xs sm:text-sm text-gray-800 whitespace-nowrap">USD Account</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Read-Only Display Amount Row -->
+                        <div class="mb-2">
+                            <div 
+                                id="receiveAmountDisplay" 
+                                class="w-full text-3xl sm:text-4xl font-normal tracking-tight text-gray-300 select-none overflow-x-auto"
+                            >0</div>
+                        </div>
+
+                        <!-- Fiat Currency Equivalent Row -->
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="receiveUsdValue" class="text-xs font-medium text-gray-400">0.00 USD</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Minimalist Red Validation / Error Banner -->
+                <div id="errorBanner" class="hidden mt-4 px-0.5 sm:px-1">
+                    <div class="flex items-start gap-3 bg-red-50 border border-red-200 text-red-700 rounded-2xl px-4 py-3.5 text-xs">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-red-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                        </svg>
+                        <div class="leading-relaxed">
+                            <p id="errorTitle" class="font-semibold text-red-900 text-[13px]">Not enough money in this account</p>
+                            <p id="errorMessage" class="text-red-700 mt-0.5">You only have 12,500.00 EGP available.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Exchange Rate Bar (Appears only when transferring between different currencies) -->
+                <div id="exchangeRateContainer" class="hidden mt-4 px-0.5 sm:px-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white sm:bg-gray-50/80 border border-gray-200/70 rounded-2xl px-3.5 sm:px-4 py-3 text-xs">
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-gray-500 font-medium">Exchange Rate</span>
+                            <button 
+                                type="button" 
+                                onclick="openRateInfoSheet()" 
+                                aria-label="How exchange rate works"
+                                class="w-4 h-4 rounded-full bg-gray-200/80 hover:bg-gray-300 text-gray-600 flex items-center justify-center transition active:scale-90"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-1.5 font-semibold text-gray-800 ml-auto">
+                            <span id="rateFromLabel" class="whitespace-nowrap">1 USD =</span>
+                            <input 
+                                type="number" 
+                                id="customRateInput" 
+                                step="any" 
+                                aria-label="Exchange rate"
+                                class="w-20 sm:w-24 text-right bg-gray-100/90 hover:bg-gray-200/70 focus:bg-white focus:ring-1 focus:ring-pink-500 rounded-lg px-2 py-1 text-gray-900 font-semibold focus:outline-none transition"
+                            />
+                            <span id="rateToLabel" class="whitespace-nowrap">EGP</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Bottom Action Button -->
+            <div id="transferBtnContainer" class="px-5 sm:px-7 pb-8 pt-4">
+                <button 
+                    id="transferBtn"
+                    type="button"
+                    onclick="handleTransfer()"
+                    class="w-full py-3.5 rounded-2xl bg-gray-900 hover:bg-black active:scale-[0.98] transition text-white font-medium text-base shadow-[0_4px_14px_rgba(0,0,0,0.12)]"
+                >
+                    Log Transfer
+                </button>
+            </div>
+        </div>
+
+        <!-- Quiet Receipt View (Shown after logging a transfer) -->
+        <div id="receiptView" class="hidden flex-1 flex flex-col justify-between px-5 sm:px-7 pt-8 sm:pt-10 pb-8">
+            <div class="flex-1 flex flex-col items-center text-center justify-center my-auto">
+                <!-- Animated Checkmark Badge -->
+                <div class="w-14 h-14 rounded-full bg-pink-50 border border-pink-100 flex items-center justify-center mb-5">
+                    <svg class="w-6 h-6 text-pink-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path class="check-path" d="M5 13l4 4L19 7" />
+                    </svg>
+                </div>
+
+                <p class="text-xs font-medium uppercase tracking-widest text-gray-400 mb-1.5">Transfer Logged</p>
+                
+                <!-- Primary Transferred Amount -->
+                <h2 id="receiptSentAmount" class="text-3xl sm:text-4xl font-semibold tracking-tight text-gray-900">
+                    - 5,000.00 EGP
+                </h2>
+                
+                <!-- Converted Amount Pill (Shown when currencies differ) -->
+                <p id="receiptReceivedAmount" class="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-600 bg-emerald-50/80 px-3.5 py-1 rounded-full">
+                    + 99.01 USD
+                </p>
+
+                <!-- Minimalist Summary Card -->
+                <div class="w-full mt-7 bg-white sm:bg-gray-50/80 border border-gray-200/70 rounded-3xl p-5 text-left space-y-4">
+                    <!-- From Account Row -->
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div id="receiptFromLogo" class="w-8 h-8 rounded-full shrink-0"></div>
+                            <div class="truncate">
+                                <p class="text-[11px] font-medium uppercase tracking-wider text-gray-400">From</p>
+                                <p id="receiptFromName" class="text-sm font-medium text-gray-900 truncate">Main Bank (EGP)</p>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-[11px] text-gray-400">New Balance</p>
+                            <p id="receiptFromNewBal" class="text-xs font-semibold text-gray-700">7,500.00 EGP</p>
+                        </div>
+                    </div>
+
+                    <div class="h-[1px] bg-gray-200/60 w-full"></div>
+
+                    <!-- To Account Row -->
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div id="receiptToLogo" class="w-8 h-8 rounded-full shrink-0"></div>
+                            <div class="truncate">
+                                <p class="text-[11px] font-medium uppercase tracking-wider text-gray-400">To</p>
+                                <p id="receiptToName" class="text-sm font-medium text-gray-900 truncate">USD Account</p>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-[11px] text-gray-400">New Balance</p>
+                            <p id="receiptToNewBal" class="text-xs font-semibold text-gray-700">949.01 USD</p>
+                        </div>
+                    </div>
+
+                    <!-- Exchange Rate Footnote (Only for cross-currency transfers) -->
+                    <div id="receiptRateRow" class="pt-3 border-t border-gray-200/60 flex items-center justify-between text-xs">
+                        <span class="text-gray-400">Applied Rate</span>
+                        <span id="receiptRateText" class="font-medium text-gray-700">1 USD = 50.50 EGP</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quiet Receipt Actions -->
+            <div class="pt-6 space-y-2.5">
+                <button 
+                    type="button" 
+                    onclick="resetAfterReceipt()"
+                    class="w-full py-3.5 rounded-2xl bg-gray-900 hover:bg-black active:scale-[0.98] transition text-white font-medium text-base shadow-[0_4px_14px_rgba(0,0,0,0.12)]"
+                >
+                    Done
+                </button>
+                <button 
+                    type="button" 
+                    onclick="resetAfterReceipt()"
+                    class="w-full py-2.5 rounded-xl text-gray-500 hover:text-gray-900 text-xs font-medium transition"
+                >
+                    Log Another Transfer
+                </button>
+            </div>
+        </div>
+
+        <!-- Toast Notification (Replaces alert) -->
+        <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-xs sm:text-sm font-medium px-5 py-3 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50 whitespace-nowrap">
+            Cleared
+        </div>
+
+        <!-- Account Selection Bottom Sheet -->
+        <div id="bottomSheetBackdrop" onclick="closeBottomSheet()" class="bottom-sheet-backdrop fixed inset-0 bg-black/35 backdrop-blur-[2px] opacity-0 pointer-events-none z-40"></div>
+        
+        <div id="bottomSheetPanel" class="bottom-sheet-panel fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white rounded-t-[32px] p-6 pb-9 shadow-2xl translate-y-full z-50">
+            <!-- Drag Handle -->
+            <div class="w-9 h-1 bg-gray-200 rounded-full mx-auto mb-5"></div>
+            
+            <!-- Sheet Header -->
+            <div class="flex items-center justify-between mb-5">
+                <button onclick="closeBottomSheet()" aria-label="Close modal" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+                <h2 class="text-base font-semibold text-gray-900">Select Account</h2>
+                <div class="w-8"></div>
+            </div>
+
+            <!-- Accounts List (Only Account Names and Logos) -->
+            <div id="accountsList" class="space-y-2 max-h-[55vh] overflow-y-auto">
+                <!-- Populated via JS -->
+            </div>
+        </div>
+
+        <!-- Exchange Rate Info Bottom Sheet -->
+        <div id="rateInfoBackdrop" onclick="closeRateInfoSheet()" class="bottom-sheet-backdrop fixed inset-0 bg-black/35 backdrop-blur-[2px] opacity-0 pointer-events-none z-40"></div>
+        
+        <div id="rateInfoPanel" class="bottom-sheet-panel fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white rounded-t-[32px] px-7 pt-5 pb-9 shadow-2xl translate-y-full z-50">
+            <!-- Drag Handle -->
+            <div class="w-9 h-1 bg-gray-200 rounded-full mx-auto mb-6"></div>
+            
+            <!-- Sheet Header -->
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-base font-semibold tracking-tight text-gray-900">Exchange Rate Math</h2>
+                <button onclick="closeRateInfoSheet()" aria-label="Close info" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200/80 active:scale-95 transition flex items-center justify-center text-gray-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Minimalist Typographic Layout -->
+            <div class="divide-y divide-gray-100 text-sm">
+                <!-- Point 1 -->
+                <div class="pb-5">
+                    <p class="text-xs font-medium uppercase tracking-wider text-gray-400 mb-1.5">Cross-Currency Math</p>
+                    <p class="text-gray-600 leading-relaxed text-[13px]">
+                        Transfers work between any pair of currencies (such as <span class="font-medium text-gray-900">USD → EUR</span> or <span class="font-medium text-gray-900">SAR → USD</span>). <span class="font-medium text-gray-900">EGP</span> acts purely as a neutral reference anchor behind the scenes so cross-rates calculate automatically.
+                    </p>
+                </div>
+
+                <!-- Point 2 -->
+                <div class="py-5">
+                    <p class="text-xs font-medium uppercase tracking-wider text-gray-400 mb-1.5">Readable Formatting</p>
+                    <p class="text-gray-600 leading-relaxed text-[13px] mb-3.5">
+                        Regardless of transfer direction, the higher-value currency is placed first so you never deal with awkward decimals:
+                    </p>
+                    <div class="flex items-center justify-between bg-gray-50/90 rounded-2xl px-4 py-3 text-xs">
+                        <span class="font-semibold text-gray-900 tracking-tight">1 USD = 50.50 EGP</span>
+                        <span class="text-gray-400 line-through">1 EGP = 0.0198 USD</span>
+                    </div>
+                </div>
+
+                <!-- Point 3 -->
+                <div class="pt-4">
+                    <p class="text-xs text-gray-400 leading-relaxed">
+                        Edit the exchange rate directly to log the exact conversion rate from your bank.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Personal Fiat Budgeting Accounts (Multi-currency: EGP, USD, EUR, SAR)
+        const accounts = [
+            {
+                id: 'main_bank',
+                name: 'Main Bank (EGP)',
+                currency: 'EGP',
+                balance: 12500.00,
+                rateToBase: 1, // Base currency: EGP
+                logo: `<svg viewBox="0 0 32 32" class="w-9 h-9"><circle cx="16" cy="16" r="16" fill="#3B82F6"/><path d="M16 7L8 12v1.5h16V12L16 7zm-6 8v6h2v-6h-2zm5 0v6h2v-6h-2zm5 0v6h2v-6h-2zM8 22.5V24h16v-1.5H8z" fill="#FFFFFF"/></svg>`
+            },
+            {
+                id: 'savings',
+                name: 'Savings (EGP)',
+                currency: 'EGP',
+                balance: 45000.00,
+                rateToBase: 1,
+                logo: `<svg viewBox="0 0 32 32" class="w-9 h-9"><circle cx="16" cy="16" r="16" fill="#10B981"/><path d="M16 8c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8zm1 12.9V22h-2v-1.1c-1.7-.4-3-1.6-3.2-3.4h2c.2.9 1 1.5 2.2 1.5 1.3 0 2.1-.6 2.1-1.5 0-.8-.6-1.3-2.4-1.7-2.4-.5-3.7-1.4-3.7-3.2 0-1.6 1.2-2.8 3-3.2V8h2v1.3c1.6.4 2.7 1.5 2.9 3.1h-2c-.2-.8-.9-1.3-1.9-1.3-1.1 0-1.8.5-1.8 1.3 0 .8.6 1.2 2.4 1.6 2.4.5 3.7 1.4 3.7 3.3 0 1.7-1.2 3-3.1 3.6z" fill="#FFFFFF"/></svg>`
+            },
+            {
+                id: 'cash_wallet',
+                name: 'Cash Wallet (EGP)',
+                currency: 'EGP',
+                balance: 1850.00,
+                rateToBase: 1,
+                logo: `<svg viewBox="0 0 32 32" class="w-9 h-9"><circle cx="16" cy="16" r="16" fill="#F59E0B"/><path d="M22 11H10c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-6c0-1.1-.9-2-2-2zm0 8H10v-6h12v6zm-3-3c0 .8-.7 1.5-1.5 1.5S16 16.8 16 16s.7-1.5 1.5-1.5S19 15.2 19 16z" fill="#FFFFFF"/></svg>`
+            },
+            {
+                id: 'usd_account',
+                name: 'USD Account',
+                currency: 'USD',
+                balance: 850.00,
+                rateToBase: 50.50, // 1 USD = 50.50 EGP
+                logo: `<svg viewBox="0 0 32 32" class="w-9 h-9"><circle cx="16" cy="16" r="16" fill="#0F172A"/><text x="16" y="21" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="bold" font-family="Inter, sans-serif">$</text></svg>`
+            },
+            {
+                id: 'eur_account',
+                name: 'EUR Account',
+                currency: 'EUR',
+                balance: 420.00,
+                rateToBase: 53.20, // 1 EUR = 53.20 EGP
+                logo: `<svg viewBox="0 0 32 32" class="w-9 h-9"><circle cx="16" cy="16" r="16" fill="#2563EB"/><text x="16" y="21" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="bold" font-family="Inter, sans-serif">€</text></svg>`
+            },
+            {
+                id: 'sar_account',
+                name: 'SAR Travel Card',
+                currency: 'SAR',
+                balance: 2100.00,
+                rateToBase: 13.45, // 1 SAR = 13.45 EGP
+                logo: `<svg viewBox="0 0 32 32" class="w-9 h-9"><circle cx="16" cy="16" r="16" fill="#059669"/><text x="16" y="20" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="bold" font-family="Inter, sans-serif">SAR</text></svg>`
+            }
+        ];
+
+        // Current State
+        let sendAccount = accounts[0];      // Default: Main Bank (EGP)
+        let receiveAccount = accounts[3];   // Default: USD Account (USD)
+        let activeSelectionTarget = 'send'; // 'send' or 'receive'
+        let activeExchangeRate = 1;         // Rate from sendAccount -> receiveAccount
+        let rateInverted = false;           // True when converting weaker -> stronger currency (e.g. EGP -> USD)
+        let flipRotation = 0;               // Tracks rotation angle of center swap button
+
+        // DOM Elements
+        const sendCard = document.getElementById('sendCard');
+        const receiveCard = document.getElementById('receiveCard');
+        const sendAmountInput = document.getElementById('sendAmount');
+        const receiveAmountDisplay = document.getElementById('receiveAmountDisplay');
+        const sendUsdValue = document.getElementById('sendUsdValue');
+        const receiveUsdValue = document.getElementById('receiveUsdValue');
+        const sendBalanceHint = document.getElementById('sendBalanceHint');
+        const receiveBalanceHint = document.getElementById('receiveBalanceHint');
+        const errorBanner = document.getElementById('errorBanner');
+        const errorTitle = document.getElementById('errorTitle');
+        const errorMessage = document.getElementById('errorMessage');
+        const transferBtnContainer = document.getElementById('transferBtnContainer');
+        const sendCoinLogo = document.getElementById('sendCoinLogo');
+        const sendCoinTicker = document.getElementById('sendCoinTicker');
+        const receiveCoinLogo = document.getElementById('receiveCoinLogo');
+        const receiveCoinTicker = document.getElementById('receiveCoinTicker');
+        const exchangeRateContainer = document.getElementById('exchangeRateContainer');
+        const rateFromLabel = document.getElementById('rateFromLabel');
+        const rateToLabel = document.getElementById('rateToLabel');
+        const customRateInput = document.getElementById('customRateInput');
+        const flipDirectionBtn = document.getElementById('flipDirectionBtn');
+        const flipIcon = document.getElementById('flipIcon');
+        const transferFormView = document.getElementById('transferFormView');
+        const receiptView = document.getElementById('receiptView');
+
+        // Helper to show a brief non-blocking toast notification
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        // Synchronize default exchange rate whenever accounts change
+        function syncDefaultRate() {
+            if (sendAccount.currency === receiveAccount.currency) {
+                activeExchangeRate = 1;
+                rateInverted = false;
+                exchangeRateContainer.classList.add('hidden');
+                return;
+            }
+
+            exchangeRateContainer.classList.remove('hidden');
+
+            // Raw conversion multiplier from send currency to receive currency
+            activeExchangeRate = sendAccount.rateToBase / receiveAccount.rateToBase;
+
+            // Display higher-value currency first for clean, readable numbers (e.g., 1 USD = 50.50 EGP)
+            if (sendAccount.rateToBase >= receiveAccount.rateToBase) {
+                rateInverted = false;
+                rateFromLabel.textContent = `1 ${sendAccount.currency} =`;
+                rateToLabel.textContent = receiveAccount.currency;
+                customRateInput.value = parseFloat(activeExchangeRate.toFixed(4));
+            } else {
+                rateInverted = true;
+                rateFromLabel.textContent = `1 ${receiveAccount.currency} =`;
+                rateToLabel.textContent = sendAccount.currency;
+                customRateInput.value = parseFloat((1 / activeExchangeRate).toFixed(4));
+            }
+        }
+
+        // Render Account Selection List in Bottom Sheet (Only Account Names & Logos)
+        function renderAccountsList() {
+            const listContainer = document.getElementById('accountsList');
+            const selectedAccount = activeSelectionTarget === 'send' ? sendAccount : receiveAccount;
+
+            listContainer.innerHTML = accounts.map(account => {
+                const isSelected = account.id === selectedAccount.id;
+                return `
+                    <button
+                        type="button"
+                        onclick="selectAccount('${account.id}')"
+                        class="w-full flex items-center justify-between p-3.5 rounded-2xl transition ${isSelected ? 'bg-pink-50/70' : 'hover:bg-gray-50 active:bg-gray-100'}"
+                    >
+                        <div class="flex items-center gap-3.5">
+                            <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0">
+                                ${account.logo}
+                            </div>
+                            <span class="font-medium text-sm text-gray-900">${account.name}</span>
+                        </div>
+                        ${isSelected ? `
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-pink-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                        ` : ''}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // Open Account Selection Bottom Sheet
+        function openBottomSheet(target) {
+            activeSelectionTarget = target;
+            renderAccountsList();
+            const backdrop = document.getElementById('bottomSheetBackdrop');
+            const panel = document.getElementById('bottomSheetPanel');
+            backdrop.classList.remove('opacity-0', 'pointer-events-none');
+            panel.classList.remove('translate-y-full');
+        }
+
+        // Close Account Selection Bottom Sheet
+        function closeBottomSheet() {
+            const backdrop = document.getElementById('bottomSheetBackdrop');
+            const panel = document.getElementById('bottomSheetPanel');
+            backdrop.classList.add('opacity-0', 'pointer-events-none');
+            panel.classList.add('translate-y-full');
+        }
+
+        // Select Account from Bottom Sheet
+        function selectAccount(accountId) {
+            const chosen = accounts.find(acc => acc.id === accountId);
+            if (!chosen) return;
+
+            if (activeSelectionTarget === 'send') {
+                // Swap automatically if user picks the same account as destination
+                if (chosen.id === receiveAccount.id) {
+                    receiveAccount = sendAccount;
+                }
+                sendAccount = chosen;
+            } else {
+                // Swap automatically if user picks the same account as source
+                if (chosen.id === sendAccount.id) {
+                    sendAccount = receiveAccount;
+                }
+                receiveAccount = chosen;
+            }
+
+            closeBottomSheet();
+            updateUI();
+        }
+
+        // Open Exchange Rate Info Bottom Sheet
+        function openRateInfoSheet() {
+            const backdrop = document.getElementById('rateInfoBackdrop');
+            const panel = document.getElementById('rateInfoPanel');
+            backdrop.classList.remove('opacity-0', 'pointer-events-none');
+            panel.classList.remove('translate-y-full');
+        }
+
+        // Close Exchange Rate Info Bottom Sheet
+        function closeRateInfoSheet() {
+            const backdrop = document.getElementById('rateInfoBackdrop');
+            const panel = document.getElementById('rateInfoPanel');
+            backdrop.classList.add('opacity-0', 'pointer-events-none');
+            panel.classList.add('translate-y-full');
+        }
+
+        // Update UI and calculate conversions
+        function updateUI() {
+            // Update Send Pill & Balance Hint
+            sendCoinLogo.innerHTML = sendAccount.logo.replace('w-9 h-9', 'w-6 h-6');
+            sendCoinTicker.textContent = sendAccount.name;
+            sendBalanceHint.textContent = `Bal: ${sendAccount.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${sendAccount.currency}`;
+
+            // Update Receive Pill & Balance Hint
+            receiveCoinLogo.innerHTML = receiveAccount.logo.replace('w-9 h-9', 'w-6 h-6');
+            receiveCoinTicker.textContent = receiveAccount.name;
+            receiveBalanceHint.textContent = `Bal: ${receiveAccount.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${receiveAccount.currency}`;
+
+            // Update rate bar & recalculate
+            syncDefaultRate();
+            calculateConversion();
+        }
+
+        // Validate Transfer State & Toggle Minimalist Red Alert Component + Action Button
+        function validateTransfer() {
+            const amount = parseFloat(sendAmountInput.value);
+            const rateVal = parseFloat(customRateInput.value);
+
+            // Reset card border highlight & show button by default
+            sendCard.classList.remove('border-red-300', 'bg-red-50/20');
+            sendCard.classList.add('border-gray-200/70');
+            sendBalanceHint.classList.remove('text-red-600', 'font-semibold');
+            sendBalanceHint.classList.add('text-gray-400', 'font-medium');
+            transferBtnContainer.classList.remove('hidden');
+
+            if (sendAccount.currency !== receiveAccount.currency && (!rateVal || rateVal <= 0)) {
+                errorTitle.textContent = 'Invalid exchange rate';
+                errorMessage.textContent = 'Please enter a conversion rate higher than 0.';
+                errorBanner.classList.remove('hidden');
+                transferBtnContainer.classList.add('hidden');
+                return false;
+            }
+
+            if (amount > sendAccount.balance) {
+                const availableFormatted = `${sendAccount.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${sendAccount.currency}`;
+                const shortfallFormatted = `${(amount - sendAccount.balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${sendAccount.currency}`;
+                
+                errorTitle.textContent = 'Not enough money in this account';
+                errorMessage.textContent = `You only have ${availableFormatted} in ${sendAccount.name}. Please lower the amount by ${shortfallFormatted}.`;
+                errorBanner.classList.remove('hidden');
+
+                // Hide the Log Transfer button on incompatible balance
+                transferBtnContainer.classList.add('hidden');
+
+                // Subtle red highlight on source card
+                sendCard.classList.remove('border-gray-200/70');
+                sendCard.classList.add('border-red-300', 'bg-red-50/20');
+                sendBalanceHint.classList.remove('text-gray-400', 'font-medium');
+                sendBalanceHint.classList.add('text-red-600', 'font-semibold');
+                return false;
+            }
+
+            errorBanner.classList.add('hidden');
+            return true;
+        }
+
+        // Calculate Fiat Currency Values & Read-Only Receive Amount Display
+        function calculateConversion() {
+            const amount = parseFloat(sendAmountInput.value);
+            if (!amount || amount <= 0) {
+                sendUsdValue.textContent = `0.00 ${sendAccount.currency}`;
+                receiveUsdValue.textContent = `0.00 ${receiveAccount.currency}`;
+                receiveAmountDisplay.textContent = '0';
+                receiveAmountDisplay.classList.remove('text-gray-900');
+                receiveAmountDisplay.classList.add('text-gray-300');
+                validateTransfer();
+                return;
+            }
+
+            const convertedAmount = sendAccount.currency === receiveAccount.currency 
+                ? amount 
+                : amount * activeExchangeRate;
+
+            sendUsdValue.textContent = `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${sendAccount.currency}`;
+            receiveUsdValue.textContent = `${convertedAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${receiveAccount.currency}`;
+            
+            const formattedReceive = sendAccount.currency === receiveAccount.currency 
+                ? amount.toLocaleString('en-US', { maximumFractionDigits: 6 })
+                : convertedAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            receiveAmountDisplay.textContent = formattedReceive;
+            receiveAmountDisplay.classList.remove('text-gray-300');
+            receiveAmountDisplay.classList.add('text-gray-900');
+
+            validateTransfer();
+        }
+
+        // Recalculate live when typing in the Send amount field
+        sendAmountInput.addEventListener('input', calculateConversion);
+
+        // Handle manual edits to the Exchange Rate input
+        customRateInput.addEventListener('input', () => {
+            const enteredRate = parseFloat(customRateInput.value);
+            if (!enteredRate || enteredRate <= 0) {
+                validateTransfer();
+                return;
+            }
+
+            activeExchangeRate = rateInverted ? (1 / enteredRate) : enteredRate;
+            calculateConversion();
+        });
+
+        // Flip Send and Receive Accounts with Smooth Animation
+        flipDirectionBtn.addEventListener('click', () => {
+            flipRotation += 180;
+            flipIcon.style.transform = `rotate(${flipRotation}deg)`;
+
+            // Subtle vertical glide on the cards
+            sendCard.style.transform = 'translateY(8px)';
+            sendCard.style.opacity = '0.75';
+            receiveCard.style.transform = 'translateY(-8px)';
+            receiveCard.style.opacity = '0.75';
+
+            setTimeout(() => {
+                const temp = sendAccount;
+                sendAccount = receiveAccount;
+                receiveAccount = temp;
+                updateUI();
+
+                sendCard.style.transform = 'translateY(0)';
+                sendCard.style.opacity = '1';
+                receiveCard.style.transform = 'translateY(0)';
+                receiveCard.style.opacity = '1';
+            }, 140);
+        });
+
+        // Handle Transfer Click (Logs the transfer and transitions to the Quiet Receipt)
+        function handleTransfer() {
+            const amount = parseFloat(sendAmountInput.value);
+            if (!amount || amount <= 0) {
+                errorTitle.textContent = 'Amount required';
+                errorMessage.textContent = 'Enter an amount greater than 0 to log this transfer.';
+                errorBanner.classList.remove('hidden');
+                sendAmountInput.focus();
+                return;
+            }
+
+            if (!validateTransfer()) {
+                return;
+            }
+
+            const isCrossCurrency = sendAccount.currency !== receiveAccount.currency;
+            const received = !isCrossCurrency 
+                ? amount 
+                : parseFloat((amount * activeExchangeRate).toFixed(2));
+
+            // Update simulated account balances after successful transfer
+            sendAccount.balance = Math.max(0, sendAccount.balance - amount);
+            receiveAccount.balance += received;
+
+            // Populate Quiet Receipt fields
+            const formatNum = (val) => val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            document.getElementById('receiptSentAmount').textContent = `- ${formatNum(amount)} ${sendAccount.currency}`;
+            
+            const receiptReceivedEl = document.getElementById('receiptReceivedAmount');
+            if (isCrossCurrency) {
+                receiptReceivedEl.textContent = `+ ${formatNum(received)} ${receiveAccount.currency}`;
+                receiptReceivedEl.classList.remove('hidden');
+            } else {
+                receiptReceivedEl.classList.add('hidden');
+            }
+
+            document.getElementById('receiptFromLogo').innerHTML = sendAccount.logo.replace('w-9 h-9', 'w-8 h-8');
+            document.getElementById('receiptFromName').textContent = sendAccount.name;
+            document.getElementById('receiptFromNewBal').textContent = `${formatNum(sendAccount.balance)} ${sendAccount.currency}`;
+
+            document.getElementById('receiptToLogo').innerHTML = receiveAccount.logo.replace('w-9 h-9', 'w-8 h-8');
+            document.getElementById('receiptToName').textContent = receiveAccount.name;
+            document.getElementById('receiptToNewBal').textContent = `${formatNum(receiveAccount.balance)} ${receiveAccount.currency}`;
+
+            const receiptRateRow = document.getElementById('receiptRateRow');
+            if (isCrossCurrency) {
+                receiptRateRow.classList.remove('hidden');
+                document.getElementById('receiptRateText').textContent = `${rateFromLabel.textContent} ${customRateInput.value} ${rateToLabel.textContent}`;
+            } else {
+                receiptRateRow.classList.add('hidden');
+            }
+
+            // Transition from Transfer Form to Quiet Receipt
+            transferFormView.classList.add('hidden');
+            receiptView.classList.remove('hidden', 'receipt-enter');
+            void receiptView.offsetWidth; // Restart entry animation
+            receiptView.classList.add('receipt-enter');
+        }
+
+        // Return from Quiet Receipt back to a clean Transfer Form
+        function resetAfterReceipt() {
+            sendAmountInput.value = '';
+            updateUI();
+            receiptView.classList.add('hidden');
+            transferFormView.classList.remove('hidden');
+        }
+
+        // Initialize UI on page load
+        updateUI();
+
+        // Close button feedback
+        document.getElementById('closeBtn').addEventListener('click', () => {
+            sendAmountInput.value = '';
+            calculateConversion();
+            showToast('Cleared');
+        });
+    </script>
+</body>
+</html>

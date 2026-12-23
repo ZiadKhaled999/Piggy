@@ -204,3 +204,36 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
 - [x] **Unit Test**: Added `ResponsiveTitleSizeTest.kt` verifying baseline (`390dp`), narrow (`320dp`), long localized titles, and tablet (`840dp`) clamping.
 - [x] **Verified**: `compile_applet` succeeded; `ResponsiveTitleSizeTest`, `AuthMultiStepFlowTest`, `SecuritySubScreensTest`, `PiggyProMembershipScreenTest`, `AppLogosScreenTest`, `SpendingVelocityTest`, and `AnalyticsAndPendingCardTest` passed (`BUILD SUCCESSFUL`).
 
+## Applied (Notifications Audit, Transfer Redesign, Paywall, Language Restart & Wealth Offline UX — 2026-12-23)
+
+- [x] **Notification Schedule Audit**: Documented all 7 notification types and why reminders cluster around 9:00 AM, 2:00 PM, and 6:00–8:00 PM (dual AlarmManager + WorkManager scheduling and shared evening/deadline windows).
+- [x] **Goal Reminder Guard (`NotificationHelper.kt`, `NotificationAlarmReceiver.kt`, `NotificationWorker.kt`)**:
+  - Added `GOAL_REMINDER_MIN_REMAINING = 0.01`, `findClosestIncompleteGoal(...)`, and `isZeroOrEmptyGoalAmount(...)` so goal reminders are skipped whenever remaining is `< 0.01`, blank, or all goals are completed/deleted.
+- [x] **Paywall Subtitles & Export-Only Copy (`TelegramPaywallSheet.kt`, `values/strings.xml`, `values-ar/strings.xml`, `values-ar-rEG/strings.xml`)**:
+  - Scaled `PaywallSlideBody` subtitles via `responsiveTitleSize(baseSp = 14f, minSp = 11.5f, maxSp = 15f)` with up to 4 wrapped lines so text is never clipped on small devices.
+  - Updated `pw_slide_export_sub` (EN/AR/AR-EG) and `export_csv_desc` (EN/AR) to reflect export-only (removed "restore" / import wording).
+- [x] **Transfer Screen Redesign (`TransferMoneyScreen.kt`, `TransferViewModel.kt`, `CreateTransferUseCase.kt`, `PiggyLedgerDao.kt`, strings)**:
+  - Rebuilt `TransferMoneyScreen` as a Compose clone of the uploaded HTML design keeping real Room/account/FX/transfer logic, with From/To cards, vertical swap glide + rotating button, read-only Receive display, minimalist red validation banner hiding `Log Transfer` on overdraft/invalid rate, editable cross-currency Exchange Rate bar (higher-value currency first) + Exchange Rate Math sheet, Select Account sheet (logo + name + pink check with auto-swap), dark pill `"Cleared"` toast, and Quiet Receipt view featuring an animated soft-pink circular checkmark (`Canvas` radial pulse + rounded stroke draw).
+  - Added optional `customExchangeRate: Double? = null` to `executeValidatedTransfer` and `CreateTransferUseCase`, plus `TransferReceipt` and receipt reset flow in `TransferViewModel`.
+- [x] **Language Switch Restart & Note (`UserPreferences.kt`, `PiggyLedgerViewModel.kt`, `SettingsScreen.kt`, strings)**:
+  - Added reusable `PiggyInfoNoteBanner` and displayed `language_restart_note` on the Language screen.
+  - Switched `saveAppLanguageSync` to `.commit()` and added `onPersisted` callback on `setAppLanguage` so switching to a different language commits both DataStore and SharedPreferences before cleanly restarting the app via launch intent (`FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`) + `finishAffinity()` + process exit.
+- [x] **Wealth & Assets Offline & Country Picker (`ZahabPriceService.kt`, `MarketRatesRepository.kt`, `WealthViewModel.kt`, `WealthCommoditiesScreen.kt`, strings)**:
+  - Removed `FALLBACK_GOLD`, `FALLBACK_SILVER`, `fallbackGoldFor`, and `fallbackSilverFor` mock fallback prices from `ZahabPriceService`; offline/parse failures return cached online values or `null`.
+  - Tracked `lastFetchUsedCache` in `MarketRatesRepository` and exposed `isUsingCachedRates` / `isOfflineNoCache` in `WealthViewModel`.
+  - Removed the search bar from `MarketCountryPickerBottomSheet` and rendered `PiggyInfoNoteBanner` under Live Commodity Rates with `wealth_offline_cached_note` (saved online rates) or `wealth_offline_no_cache_note` (no cached rates yet).
+- [x] **Verified**: `compile_applet` succeeded (`Build succeeded`); `./gradlew :app:testDebugUnitTest --tests "com.oryno.piggy_ledger.data.Batch3MoneyAndTransactionsTest" --tests "com.oryno.piggy_ledger.service.DeadlineAndReminderUtilsTest" --tests "com.oryno.piggy_ledger.ui.paywall.PaywallSheetTest" --tests "com.oryno.piggy_ledger.ui.ResponsiveTitleSizeTest"` passed (`BUILD SUCCESSFUL`).
+
+## Applied (Deposit Note Editor Sheet, About Changelog & Direct License Cards — 2026-12-23)
+
+- [x] **Deposit Bottom Sheet Note Editor (`DepositBottomSheet.kt`, strings)**:
+  - Replaced the misaligned inline `BasicTextField` pill (36-char limit) with an animated **"Add Note"** pill button (`deposit_note_button`) featuring spring press-scale feedback, color/border transition when saved, and a spring-animated emerald checkmark badge directly inside the button.
+  - Added a nested `DepositNoteEditorBottomSheet` opening over the deposit sheet with drag handle, close button (`sheetState.hide()`), optional animated **Clear** action, auto-focused multiline free-form text editor (`1000` char max with live counter and amber/red limit states), `imePadding()`/`navigationBarsPadding()`, and a full-width black **Done** button (`#111827`).
+  - Clamped the note preview on the green success screen to 2 lines with ellipsis so long notes never overflow.
+- [x] **About Screen Changelog Row (`AboutScreen.kt`, strings)**:
+  - Added **Changelog** (`about_changelog_row`) directly after Privacy Policy and Terms of Service (before Open Source Licenses), opening `https://piggyapp.top/changelog` in `DarkPinkWebViewScreen`.
+- [x] **Licenses Screen Simplification (`AboutLicensesAndWebView.kt`, `AboutLicensesScreenTest.kt`, strings)**:
+  - Removed the SDK/library/service list and author subtitles so services used are not disclosed.
+  - Replaced it with one card per unique license displaying only the license name and redirecting directly to each official license URL (`Apache License 2.0`, `MIT License`, `Eclipse Public License 1.0`, `Icons8 License`).
+  - Updated `about_licenses_subtitle` (EN/AR/AR-EG) and `AboutLicensesScreenTest` to assert no service names are shown and direct license URLs are opened.
+- [x] **Verified**: `compile_applet` succeeded (`Build succeeded`); `AboutLicensesScreenTest` passed (`BUILD SUCCESSFUL`).

@@ -11,6 +11,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -49,6 +51,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -87,8 +90,7 @@ fun DepositBottomSheet(
     var isSuccess by remember { mutableStateOf(false) }
     var hasCommitted by remember { mutableStateOf(false) }
     var confirmedAmount by remember { mutableDoubleStateOf(0.0) }
-    var isNoteFocused by remember { mutableStateOf(false) }
-    val noteFocusRequester = remember { FocusRequester() }
+    var showNoteSheet by remember { mutableStateOf(false) }
 
     val currentAmount = amountStr.toDoubleOrNull() ?: 0.0
 
@@ -203,6 +205,8 @@ fun DepositBottomSheet(
                                 fontWeight = FontWeight.Normal,
                                 color = Color.White.copy(alpha = 0.8f),
                                 textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.piggyReplayMask()
                             )
                         }
@@ -271,92 +275,100 @@ fun DepositBottomSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // 3. Distinguished Off-White Note Field with Smooth Rounded Corners & Click State
+                    // 3. Animated Add Note Button (opens nested note editor sheet over this sheet)
+                    val hasNote = note.isNotBlank()
+                    val noteButtonInteraction = remember { MutableInteractionSource() }
+                    val isNotePressed by noteButtonInteraction.collectIsPressedAsState()
+                    val noteButtonScale by animateFloatAsState(
+                        targetValue = if (isNotePressed) 0.94f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "DepositNoteButtonScale"
+                    )
                     val noteBgColor by animateColorAsState(
-                        targetValue = if (isNoteFocused) Color(0xFFF9FBFC) else Color(0xFFF1F3F6),
-                        animationSpec = tween(200),
+                        targetValue = if (hasNote) Color(0xFFECFDF5) else Color(0xFFF1F3F6),
+                        animationSpec = tween(220),
                         label = "NoteBgColor"
                     )
                     val noteBorderColor by animateColorAsState(
-                        targetValue = if (isNoteFocused) Color(0xFF10B981) else Color(0xFFE2E6ED),
-                        animationSpec = tween(200),
+                        targetValue = if (hasNote) Color(0xFF10B981).copy(alpha = 0.45f) else Color(0xFFE2E6ED),
+                        animationSpec = tween(220),
                         label = "NoteBorderColor"
                     )
+                    val noteContentColor by animateColorAsState(
+                        targetValue = if (hasNote) Color(0xFF047857) else Color(0xFF64748B),
+                        animationSpec = tween(220),
+                        label = "NoteContentColor"
+                    )
 
-                    Box(
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showNoteSheet = true
+                        },
+                        interactionSource = noteButtonInteraction,
+                        shape = RoundedCornerShape(22.dp),
+                        color = noteBgColor,
+                        border = BorderStroke(1.dp, noteBorderColor),
                         modifier = Modifier
-                            .wrapContentWidth()
-                            .widthIn(min = 210.dp, max = 310.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(noteBgColor)
-                            .border(
-                                border = BorderStroke(
-                                    width = if (isNoteFocused) 1.5.dp else 1.dp,
-                                    color = noteBorderColor
-                                ),
-                                shape = RoundedCornerShape(22.dp)
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                noteFocusRequester.requestFocus()
+                            .minimumInteractiveComponentSize()
+                            .graphicsLayer {
+                                scaleX = noteButtonScale
+                                scaleY = noteButtonScale
                             }
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
-                        contentAlignment = Alignment.Center
+                            .testTag("deposit_note_button")
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = null,
-                                tint = if (isNoteFocused) Color(0xFF10B981) else Color(0xFF94A3B8),
+                                tint = noteContentColor,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-
-                            BasicTextField(
-                                value = note,
-                                onValueChange = { if (it.length <= 36) note = it },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .focusRequester(noteFocusRequester)
-                                    .onFocusChanged { isNoteFocused = it.isFocused }
-                                    .piggyReplayMask()
-                                    .piggyAutocaptureIgnore(),
-                                textStyle = TextStyle(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = NavyDark,
-                                    textAlign = TextAlign.Center
+                            Text(
+                                text = stringResource(R.string.deposit_add_note_btn),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = noteContentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            AnimatedVisibility(
+                                visible = hasNote,
+                                enter = fadeIn(tween(180)) + scaleIn(
+                                    initialScale = 0.4f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
                                 ),
-                                cursorBrush = SolidColor(Color(0xFF10B981)),
-                                decorationBox = { innerTextField ->
-                                    if (note.isEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.note_placeholder_deposit),
-                                            fontSize = 13.sp,
-                                            color = Color(0xFF94A3B8),
-                                            textAlign = TextAlign.Center,
-                                            fontWeight = FontWeight.Normal
+                                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.5f)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF10B981))
+                                            .testTag("deposit_note_saved_check"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp)
                                         )
                                     }
-                                    innerTextField()
                                 }
-                            )
-
-                            if (note.isNotEmpty() && isNoteFocused) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear note",
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clickable { note = "" }
-                                )
                             }
                         }
                     }
@@ -410,6 +422,243 @@ fun DepositBottomSheet(
                         }
                     )
                 }
+            }
+        }
+    }
+
+    if (showNoteSheet) {
+        DepositNoteEditorBottomSheet(
+            initialNote = note,
+            onDone = { savedNote ->
+                note = savedNote
+                showNoteSheet = false
+            },
+            onDismiss = { showNoteSheet = false }
+        )
+    }
+}
+
+private const val MAX_DEPOSIT_NOTE_LENGTH = 1000
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DepositNoteEditorBottomSheet(
+    initialNote: String,
+    onDone: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var draftNote by remember(initialNote) { mutableStateOf(initialNote.take(MAX_DEPOSIT_NOTE_LENGTH)) }
+    val focusRequester = remember { FocusRequester() }
+    var isEditorFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        delay(180L)
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    val closeWithAnimation: () -> Unit = {
+        scope.launch {
+            runCatching { sheetState.hide() }
+            onDismiss()
+        }
+    }
+
+    val saveWithAnimation: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val trimmed = draftNote.trim().take(MAX_DEPOSIT_NOTE_LENGTH)
+        scope.launch {
+            runCatching { sheetState.hide() }
+            onDone(trimmed)
+        }
+    }
+
+    val editorBorderColor by animateColorAsState(
+        targetValue = if (isEditorFocused) Color(0xFF111827) else Color(0xFFE2E8F0),
+        animationSpec = tween(200),
+        label = "DepositNoteEditorBorder"
+    )
+    val countNearLimit = draftNote.length >= 900
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        scrimColor = Color.Black.copy(alpha = 0.42f),
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFCBD5E1))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp)
+                .padding(top = 6.dp, bottom = 22.dp)
+                .testTag("deposit_note_editor_sheet")
+        ) {
+            // Header: Close X left, centered title, optional Clear right
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(48.dp)
+                        .offset(x = (-8).dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = closeWithAnimation)
+                        .testTag("deposit_note_close_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF1F5F9)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = Color(0xFF475569),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.deposit_note_sheet_title),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF111827)
+                )
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = draftNote.isNotEmpty(),
+                    enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.85f),
+                    exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f),
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                ) {
+                    TextButton(
+                        onClick = { draftNote = "" },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.deposit_note_clear),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                }
+            }
+
+            // Free-form Note Editor Surface
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 160.dp, max = 260.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFFF8FAFC),
+                border = BorderStroke(
+                    width = if (isEditorFocused) 1.5.dp else 1.dp,
+                    color = editorBorderColor
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    if (draftNote.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.deposit_note_editor_placeholder),
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            color = Color(0xFF94A3B8)
+                        )
+                    }
+                    BasicTextField(
+                        value = draftNote,
+                        onValueChange = { incoming ->
+                            draftNote = incoming.take(MAX_DEPOSIT_NOTE_LENGTH)
+                        },
+                        textStyle = TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFF111827)
+                        ),
+                        cursorBrush = SolidColor(Color(0xFF111827)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 128.dp)
+                            .verticalScroll(rememberScrollState())
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { isEditorFocused = it.isFocused }
+                            .piggyReplayMask()
+                            .piggyAutocaptureIgnore()
+                            .testTag("deposit_note_text_field")
+                    )
+                }
+            }
+
+            // Character Counter
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Text(
+                    text = stringResource(R.string.deposit_note_char_count, draftNote.length, MAX_DEPOSIT_NOTE_LENGTH),
+                    fontSize = 12.sp,
+                    fontWeight = if (countNearLimit) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (draftNote.length >= MAX_DEPOSIT_NOTE_LENGTH) Color(0xFFDC2626)
+                    else if (countNearLimit) Color(0xFFD97706)
+                    else Color(0xFF94A3B8)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Full-width Black Done Button
+            Button(
+                onClick = saveWithAnimation,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("deposit_note_done_button"),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF111827),
+                    contentColor = Color.White
+                ),
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 2.dp,
+                    pressedElevation = 0.dp
+                )
+            ) {
+                Text(
+                    text = stringResource(R.string.deposit_note_done),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

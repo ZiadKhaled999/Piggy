@@ -1,12 +1,12 @@
-# Piggy Ledger — Changelog
+# Piggy Ledger — Changelog Folder Index & Test Guide
 
-Every release note uses three tags so changes are easy to scan and ready for `piggyapp.top/changelog`: **`[New]`**, **`[Improved]`**, and **`[Fixed]`**.
+> **Public `/changelog` file:** See [`../CHANGELOG.md`](../CHANGELOG.md) for the clean public release notes published to `piggyapp.top/changelog`. This folder stores one detailed file per fix/feature plus manual test checklists.
 
-> Older detailed engineering notes and dated logs remain linked in [Archive & Detailed Logs](#archive--detailed-logs) below.
+Every entry uses three tags: **`[New]`**, **`[Improved]`**, and **`[Fixed]`**.
 
 ---
 
-## Unreleased — 2026-12-23
+## 4.4.6.2026.12.23
 
 - **[New]** Added a dedicated full-height note editor sheet for goal deposits with a 1,000-character limit, live character counter, Clear action, and a full-width Done button.
 - **[New]** Added a **Changelog** row in the About screen right after Privacy Policy and Terms of Service that opens `piggyapp.top/changelog` inside the app.
@@ -33,7 +33,7 @@ Every release note uses three tags so changes are easy to scan and ready for `pi
 
 ---
 
-## Unreleased — 2026-12-22
+## 4.4.6.2026.12.22
 
 - **[Improved]** Made screen, top-bar, empty-state, and bottom-sheet titles scale smoothly to screen width and tighten gently for longer translated titles across phones and tablets.
 - **[Improved]** Made the photo editor noticeably smoother with a static background, hardware-accelerated transforms, instant pinch-to-zoom, uninterrupted crop/perspective/straighten gestures, and background undo/redo processing.
@@ -50,7 +50,7 @@ Every release note uses three tags so changes are easy to scan and ready for `pi
 
 ---
 
-## Unreleased — Audit & Reliability Hardening
+## 4.4.6.2026.12.19 — Audit & Reliability Hardening
 
 - **[New]** Added validation for custom subscription trial periods (1–3,650 days) and full quarterly subscription support.
 - **[New]** Stored country and currency alongside cached live market rates instead of defaulting to EGP when offline.
@@ -73,7 +73,7 @@ Every release note uses three tags so changes are easy to scan and ready for `pi
 
 ---
 
-## Unreleased — Sync & First-Install Stability
+## 4.4.6.2026.12.18 — Sync & First-Install Stability
 
 - **[Improved]** Refined background sync to coalesce cleanly, retry temporary failures, skip runs when signed out, push account and goal deletions via tombstones, cancel pending syncs before logout wipe, sync selected currency, and compare edit timestamps reliably.
 - **[Fixed]** Added corruption recovery for preferences and guarded optional startup checks when configuration keys are missing.

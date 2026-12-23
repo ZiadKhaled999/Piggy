@@ -237,3 +237,9 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
   - Replaced it with one card per unique license displaying only the license name and redirecting directly to each official license URL (`Apache License 2.0`, `MIT License`, `Eclipse Public License 1.0`, `Icons8 License`).
   - Updated `about_licenses_subtitle` (EN/AR/AR-EG) and `AboutLicensesScreenTest` to assert no service names are shown and direct license URLs are opened.
 - [x] **Verified**: `compile_applet` succeeded (`Build succeeded`); `AboutLicensesScreenTest` passed (`BUILD SUCCESSFUL`).
+
+## Applied (Changelog Format Refinement — 2026-12-23)
+
+- [x] **Public Changelog Format (`changelog/README.md`)**: Standardized all entries using `[New]`, `[Improved]`, and `[Fixed]` single-line tags ready for `piggyapp.top/changelog`, removed internal/service details from public notes, and added the `4.4.1.2026.12.10` baseline snapshot section.
+- [x] **Fix Log Cleanup (`changelog/fixes/02_fix_log.md`)**: Removed the accidental duplicate `Deposit Note Editor Sheet, About Changelog & Direct License Cards` block at the end of the file.
+

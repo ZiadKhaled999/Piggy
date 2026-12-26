@@ -6,6 +6,7 @@ Format: **`MAJOR.MINOR.PATCH.YYYY.MM.DD`** — strictly tagged with **`[New]`**,
 
 ## 4.4.7.2026.12.26
 
+- **[Fixed]** Fixed GitHub Actions builds so each completed build now publishes a versioned GitHub Release with the `.aab` file attached (while still keeping the workflow artifact).
 - **[Improved]** Temporarily hid the reviews step during onboarding so new users move smoothly from the insight step straight to their personalized roadmap, with progress rings and back navigation adjusted seamlessly.
 - **[Improved]** Redesigned the **Security** screen as a smooth vertical expressive carousel featuring atmospheric pink-mist cards, one-shot animated lock/fingerprint/eye emblems, auto-advance progress bars, interactive bottom pagination pills, swipe guidance, and tap-to-focus/configure gestures.
 - **[Improved]** Made the **Account Identifiers** search bar placeholder font scale dynamically to the available search bar width so text stays readable on one line across small phones, split-screen windows, and tablets.

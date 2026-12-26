@@ -278,4 +278,11 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
 - [x] **Verified**: `compile_applet` succeeded (`Build succeeded`); `OnboardingResponsivenessTest` passed (`BUILD SUCCESSFUL`).
 - [x] **Changelog**: Updated `CHANGELOG.md` (`4.4.7.2026.12.26`) and created `changelog/2026-12-26_hide_onboarding_reviews.md`.
 
+## Applied (GitHub Actions Release Upload — 2026-12-26)
+
+- [x] **Workflow (`.github/workflows/build-aab.yml`)**: Added `permissions: contents: write`, extracted `versionName`/`versionCode` from `app/build.gradle.kts` into a versioned asset (`release-dist/piggy-ledger-<versionName>-<versionCode>.aab`), and added `softprops/action-gh-release@v2` to publish/update the GitHub Release on `push` to `main` and `workflow_dispatch` while keeping `actions/upload-artifact@v4`.
+- [x] **Verified**: Confirmed `versionName=4.4.7.20261226` / `versionCode=834` extraction matches `app/build.gradle.kts` and YAML has no tabs/formatting issues.
+- [x] **Changelog**: Updated `CHANGELOG.md` (`4.4.7.2026.12.26`) and created `changelog/2026-12-26_github_release_upload.md`.
+
+
 

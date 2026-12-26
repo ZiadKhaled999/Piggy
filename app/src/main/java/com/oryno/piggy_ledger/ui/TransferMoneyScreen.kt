@@ -123,7 +123,7 @@ import kotlin.math.roundToInt
 // Design tokens matching the approved Transfer Screen UI design
 private val TransferPageBg = Color(0xFFF9FAFB)
 private val TransferSurfaceWhite = Color.White
-private val TransferBorderSubtle = Color(0xFFE5E7EB).copy(alpha = 0.75f)
+private val TransferBorderSubtle = TransferSurfaceWhite
 private val TransferDividerColor = Color(0xFFE5E7EB).copy(alpha = 0.85f)
 private val TransferDividerSoft = Color(0xFFF3F4F6)
 private val TransferTextPrimary = Color(0xFF111827)

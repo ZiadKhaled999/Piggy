@@ -65,4 +65,22 @@ class ResponsiveTitleSizeTest {
         ).value
         assertEquals(21.6f, tablet, 0.01f)
     }
+
+    @Test
+    fun searchPlaceholder_scalesAcrossNarrowStandardAndTabletWidths() {
+        val placeholder = "Search bank, e-wallet, or SMS keyword..."
+        val tiny = calculateSearchPlaceholderFontSize(260f, placeholder).value
+        val phone = calculateSearchPlaceholderFontSize(360f, placeholder).value
+        val tablet = calculateSearchPlaceholderFontSize(600f, placeholder).value
+        val arabicNarrow = calculateSearchPlaceholderFontSize(
+            availableWidthDp = 260f,
+            text = "ابحث عن بنك، محفظة، أو كلمة مفتاحية..."
+        ).value
+
+        assertTrue("Expected tiny ($tiny) < phone ($phone)", tiny < phone)
+        assertTrue("Expected phone ($phone) <= tablet ($tablet)", phone <= tablet)
+        assertTrue("Expected tiny ($tiny) >= 9.5f", tiny >= 9.5f)
+        assertTrue("Expected tablet ($tablet) <= 14.5f", tablet <= 14.5f)
+        assertTrue("Expected arabicNarrow ($arabicNarrow) >= 9.5f", arabicNarrow >= 9.5f)
+    }
 }

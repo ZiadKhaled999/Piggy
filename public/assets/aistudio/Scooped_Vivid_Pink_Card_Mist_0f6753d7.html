@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>M3 Expressive Minimalist Carousel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Material 3 Minimalist Light & Soft Tonal Tokens */
+      --md-sys-color-background: #ffffff;
+      --md-sys-color-surface: #f8f9fb;
+      --md-sys-color-icon-tile: #eff1f5;
+      --md-sys-color-on-surface: #181a1f;
+      --md-sys-color-on-surface-variant: #6e737d;
+      --md-sys-color-pill-bg: #e4e7ed;
+      --md-sys-color-pill-border: #d8dce4;
+      --md-sys-color-pill-text: #dc2626;
+      --md-sys-color-outline: rgba(24, 26, 31, 0.06);
+      --md-sys-color-emblem-pink: #db2777;
+
+      /* M3 Expressive Spatial Spring Curve */
+      --m3-expressive-spatial: cubic-bezier(0.34, 1.36, 0.24, 1.00);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--md-sys-color-background);
+      color: var(--md-sys-color-on-surface);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Pure Minimalist Fullscreen Frame */
+    .app-shell {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(20px, 4vw, 40px);
+      background-color: var(--md-sys-color-background);
+    }
+
+    /* Centered Stage + Bottom Pagination */
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 560px;
+      height: 100%;
+      max-height: 610px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .carousel-row {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Vertical M3 Expressive Carousel Viewport */
+    .m3-carousel {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      border-radius: 28px;
+      overflow: hidden;
+      touch-action: none;
+      cursor: grab;
+      background: transparent;
+    }
+
+    .m3-carousel:active {
+      cursor: grabbing;
+    }
+
+    /* Clean Rounded Card Matching Uploaded UI */
+    .m3-slide {
+      position: absolute;
+      left: 0;
+      right: 0;
+      width: 100%;
+      border-radius: 28px;
+      overflow: hidden;
+      will-change: transform, height;
+      background: var(--md-sys-color-surface);
+      border: 1px solid var(--md-sys-color-outline);
+    }
+
+    /* Compressed State Row (Visible when card is squished in the 20% zone) */
+    .compressed-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      will-change: opacity;
+    }
+
+    .compressed-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .compressed-mini-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--md-sys-color-icon-tile);
+      color: var(--md-sys-color-on-surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .compressed-label-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--md-sys-color-on-surface);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .compressed-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .compressed-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--md-sys-color-pill-bg);
+      border: 1px solid var(--md-sys-color-pill-border);
+      color: var(--md-sys-color-pill-text);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* Expanded Hero Content (Clean Setting Card Layout from Screenshot) */
+    .hero-content {
+      position: absolute;
+      inset: 0;
+      padding: 28px 28px;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      will-change: opacity, transform;
+    }
+
+    /* Centered Large Soft-Blurred Icon Watermark */
+    .hero-center-emblem {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-bottom: 56px;
+      pointer-events: none;
+      z-index: 1;
+      will-change: transform, opacity;
+    }
+
+    /* Scooped atmospheric pink wash spreading across the card */
+    .hero-center-emblem::before {
+      content: '';
+      position: absolute;
+      inset: -14% -10% -22% -10%;
+      background:
+        radial-gradient(ellipse 88% 62% at 50% 42%, rgba(236, 72, 153, 0.16) 0%, rgba(219, 39, 119, 0.08) 46%, rgba(248, 249, 251, 0) 78%),
+        linear-gradient(180deg, rgba(236, 72, 153, 0.04) 0%, rgba(219, 39, 119, 0.11) 68%, rgba(248, 249, 251, 0) 100%);
+      -webkit-mask-image: radial-gradient(ellipse 96% 88% at 50% 46%, #000 38%, rgba(0, 0, 0, 0.55) 72%, transparent 100%);
+      mask-image: radial-gradient(ellipse 96% 88% at 50% 46%, #000 38%, rgba(0, 0, 0, 0.55) 72%, transparent 100%);
+      filter: blur(18px);
+      pointer-events: none;
+    }
+
+    .hero-emblem-disc {
+      position: relative;
+      z-index: 1;
+      width: 220px;
+      height: 220px;
+      border-radius: 56px;
+      background: transparent;
+      color: var(--md-sys-color-emblem-pink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.72;
+      transform: scale(1.04);
+    }
+
+    .hero-top-row {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--md-sys-color-pill-bg);
+      border: 1px solid var(--md-sys-color-pill-border);
+      color: var(--md-sys-color-pill-text);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-bottom-row {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .hero-bottom-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Per-Card Bottom-Right Timer Progress Bar */
+    .card-timer-track {
+      width: 56px;
+      height: 4px;
+      border-radius: 999px;
+      background: #e3e6ec;
+      overflow: hidden;
+    }
+
+    .card-timer-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--md-sys-color-on-surface);
+      will-change: width;
+    }
+
+    .hero-text-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hero-title {
+      font-size: 22px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .hero-description {
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .chevron-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--md-sys-color-on-surface-variant);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      flex-shrink: 0;
+      transition: background-color 0.2s ease, transform 0.2s var(--m3-expressive-spatial);
+    }
+
+    .chevron-btn:hover {
+      background: var(--md-sys-color-icon-tile);
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .chevron-btn:active {
+      transform: scale(0.92);
+    }
+    /* Minimalist Bottom Pagination Bar */
+    .bottom-pagination {
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--md-sys-color-surface);
+      border: 1px solid var(--md-sys-color-outline);
+      touch-action: none;
+      cursor: ew-resize;
+      z-index: 10;
+      flex-shrink: 0;
+    }
+
+    .rail-dot {
+      width: 8px;
+      height: 5px;
+      border-radius: 999px;
+      background: #d5d9e0;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition: width 0.5s var(--m3-expressive-spatial), background-color 0.3s ease;
+    }
+
+    .rail-dot.active {
+      width: 26px;
+      background: var(--md-sys-color-on-surface);
+    }
+
+    /* Formal Swipe Guidance Pill */
+    .swipe-hint-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      padding: 4px 8px;
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: clamp(10px, 2.7vw, 13px);
+      font-weight: 400;
+      line-height: 1.4;
+      letter-spacing: 0.01em;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      pointer-events: none;
+      flex-shrink: 0;
+    }
+
+    /* Subtle Minimalist Toast */
+    .m3-snackbar {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--md-sys-color-on-surface);
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      z-index: 50;
+      transition: transform 0.35s var(--m3-expressive-spatial);
+      pointer-events: none;
+    }
+
+    .m3-snackbar.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Custom One-Shot Emblem Animations (Triggered once per slide activation via .is-active-slide) */
+    /* 1. Lock Timeout: Sweeping minute hand & ring draw once */
+    .anim-clock-minute {
+      transform-origin: 12px 12px;
+    }
+    .anim-clock-hour {
+      transform-origin: 12px 12px;
+    }
+    .anim-clock-ring {
+      stroke-dasharray: 57;
+      stroke-dashoffset: 57;
+    }
+    .m3-slide.is-active-slide .anim-clock-ring {
+      animation: clockRingOnce 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .m3-slide.is-active-slide .anim-clock-minute {
+      animation: clockSweepOnce 2.6s cubic-bezier(0.34, 1.36, 0.24, 1) forwards;
+    }
+    .m3-slide.is-active-slide .anim-clock-hour {
+      animation: clockHourOnce 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes clockSweepOnce {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes clockHourOnce {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(45deg); }
+    }
+    @keyframes clockRingOnce {
+      0% { stroke-dashoffset: 57; opacity: 0.3; }
+      100% { stroke-dashoffset: 0; opacity: 1; }
+    }
+
+    /* 2. Biometric Lock: Fingerprint ridges fade & draw in once (no scan beam) */
+    .anim-bio-ridge {
+      stroke-dasharray: 36;
+      stroke-dashoffset: 36;
+      opacity: 0;
+    }
+    .anim-bio-ridge-alt {
+      stroke-dasharray: 32;
+      stroke-dashoffset: 32;
+      opacity: 0;
+    }
+    .anim-bio-dot {
+      opacity: 0;
+    }
+    .m3-slide.is-active-slide .anim-bio-ridge {
+      animation: bioRidgeFadeIn 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.15s forwards;
+    }
+    .m3-slide.is-active-slide .anim-bio-ridge-alt {
+      animation: bioRidgeFadeIn 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.4s forwards;
+    }
+    .m3-slide.is-active-slide .anim-bio-dot {
+      animation: bioDotFadeIn 0.8s ease 0.55s forwards;
+    }
+    @keyframes bioRidgeFadeIn {
+      0% { stroke-dashoffset: 36; opacity: 0; }
+      100% { stroke-dashoffset: 0; opacity: 1; }
+    }
+    @keyframes bioDotFadeIn {
+      0% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+
+    /* 3. Screen Protection: Clean open eye first, blinks, then slash strikes at the end */
+    .anim-eye-group {
+      transform-origin: 12px 12px;
+    }
+    .anim-eye-pupil {
+      transform-origin: 12px 12px;
+    }
+    .anim-eye-slash {
+      stroke-dasharray: 28;
+      stroke-dashoffset: 28;
+      opacity: 0;
+    }
+    .m3-slide.is-active-slide .anim-eye-group {
+      animation: eyeBlinkOnce 2.8s cubic-bezier(0.34, 1.36, 0.24, 1) forwards;
+    }
+    .m3-slide.is-active-slide .anim-eye-pupil {
+      animation: eyePupilOnce 2.8s ease-in-out forwards;
+    }
+    .m3-slide.is-active-slide .anim-eye-slash {
+      animation: eyeSlashEndOnce 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes eyeBlinkOnce {
+      0%, 28% { transform: scaleY(1); }
+      36% { transform: scaleY(0.06); }
+      45% { transform: scaleY(1.05); }
+      52%, 100% { transform: scaleY(1); }
+    }
+    @keyframes eyePupilOnce {
+      0%, 46% { transform: translateX(0); }
+      58% { transform: translateX(-1.3px); }
+      68% { transform: translateX(1.3px); }
+      76%, 100% { transform: translateX(0); }
+    }
+    @keyframes eyeSlashEndOnce {
+      0%, 74% { stroke-dashoffset: 28; opacity: 0; }
+      76% { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 1; }
+    }
+
+    @media (max-width: 480px) {
+      .stage-wrapper {
+        max-height: 540px;
+        gap: 14px;
+      }
+      .m3-carousel, .m3-slide, .gesture-onboarding {
+        border-radius: 24px;
+      }
+      .hero-content {
+        padding: 22px 22px;
+      }
+      .hero-emblem-disc {
+        width: 175px;
+        height: 175px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Main Stage + Side Gesture Rail -->
+    <main class="stage-wrapper" id="stageWrapper">
+      <div class="carousel-row">
+        <div class="m3-carousel" id="m3Carousel" role="region" aria-label="Security Settings Carousel">
+          <!-- Slide 1: Lock Timeout -->
+          <article class="m3-slide" data-index="0">
+            <div class="compressed-label">
+              <div class="compressed-left">
+                <span class="compressed-mini-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>
+                  </svg>
+                </span>
+                <span class="compressed-label-title">Lock Timeout</span>
+              </div>
+              <div class="compressed-right">
+                <span class="compressed-pill">1 Minute</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a909a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="hero-content">
+              <div class="hero-center-emblem" aria-hidden="true">
+                <div class="hero-emblem-disc">
+                  <svg width="148" height="148" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                    <circle class="anim-clock-ring" cx="12" cy="12" r="9"/>
+                    <line class="anim-clock-minute" x1="12" y1="12" x2="12" y2="7"/>
+                    <line class="anim-clock-hour" x1="12" y1="12" x2="15.5" y2="14"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="hero-top-row">
+                <span class="status-pill">1 Minute</span>
+              </div>
+
+              <div class="hero-bottom-row">
+                <div class="hero-text-group">
+                  <h2 class="hero-title">Lock Timeout</h2>
+                  <p class="hero-description">Auto-lock delay after exit.</p>
+                </div>
+                <div class="hero-bottom-actions">
+                  <button class="chevron-btn" data-action="Lock Timeout: 1 Minute" aria-label="Configure Lock Timeout">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                  </button>
+                  <div class="card-timer-track" aria-hidden="true">
+                    <div class="card-timer-fill" id="cardTimer0"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Slide 2: Biometric Lock -->
+          <article class="m3-slide" data-index="1">
+            <div class="compressed-label">
+              <div class="compressed-left">
+                <span class="compressed-mini-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
+                  </svg>
+                </span>
+                <span class="compressed-label-title">Biometric Lock</span>
+              </div>
+              <div class="compressed-right">
+                <span class="compressed-pill">Enabled</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a909a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="hero-content">
+              <div class="hero-center-emblem" aria-hidden="true">
+                <div class="hero-emblem-disc">
+                  <svg width="148" height="148" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path class="anim-bio-ridge" d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
+                    <path class="anim-bio-ridge-alt" d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+                    <path class="anim-bio-ridge" d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
+                    <path class="anim-bio-ridge-alt" d="M2 12a10 10 0 0 1 18-6"/>
+                    <path class="anim-bio-dot" d="M2 16h.01"/>
+                    <path class="anim-bio-ridge" d="M21.8 16c.2-2 .131-5.354 0-6"/>
+                    <path class="anim-bio-ridge-alt" d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/>
+                    <path class="anim-bio-ridge" d="M8.65 22c.21-.66.45-1.32.57-2"/>
+                    <path class="anim-bio-ridge-alt" d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="hero-top-row">
+                <span class="status-pill">Enabled</span>
+              </div>
+
+              <div class="hero-bottom-row">
+                <div class="hero-text-group">
+                  <h2 class="hero-title">Biometric Lock</h2>
+                  <p class="hero-description">Fingerprint or face unlock.</p>
+                </div>
+                <div class="hero-bottom-actions">
+                  <button class="chevron-btn" data-action="Biometric Lock: Enabled" aria-label="Configure Biometric Lock">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                  </button>
+                  <div class="card-timer-track" aria-hidden="true">
+                    <div class="card-timer-fill" id="cardTimer1"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Slide 3: Screen Protection -->
+          <article class="m3-slide" data-index="2">
+            <div class="compressed-label">
+              <div class="compressed-left">
+                <span class="compressed-mini-icon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/>
+                  </svg>
+                </span>
+                <span class="compressed-label-title">Screen Protection</span>
+              </div>
+              <div class="compressed-right">
+                <span class="compressed-pill">Disabled</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a909a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="hero-content">
+              <div class="hero-center-emblem" aria-hidden="true">
+                <div class="hero-emblem-disc">
+                  <svg width="148" height="148" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                    <g class="anim-eye-group">
+                      <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/>
+                      <circle class="anim-eye-pupil" cx="12" cy="12" r="3"/>
+                    </g>
+                    <line class="anim-eye-slash" x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke-width="1.6"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="hero-top-row">
+                <span class="status-pill">Disabled</span>
+              </div>
+
+              <div class="hero-bottom-row">
+                <div class="hero-text-group">
+                  <h2 class="hero-title">Screen Protection</h2>
+                  <p class="hero-description">Block screenshots & previews.</p>
+                </div>
+                <div class="hero-bottom-actions">
+                  <button class="chevron-btn" data-action="Screen Protection: Disabled" aria-label="Configure Screen Protection">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                  </button>
+                  <div class="card-timer-track" aria-hidden="true">
+                    <div class="card-timer-fill" id="cardTimer2"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Interactive Bottom Pagination -->
+      <nav class="bottom-pagination" id="bottomPagination" aria-label="Slide navigation">
+        <button class="rail-dot active" data-target="0" aria-label="Go to slide 1"></button>
+        <button class="rail-dot" data-target="1" aria-label="Go to slide 2"></button>
+        <button class="rail-dot" data-target="2" aria-label="Go to slide 3"></button>
+      </nav>
+
+      <div class="swipe-hint-pill" role="note">Swipe vertically upward or downward to navigate between cards.</div>
+    </main>
+  </div>
+
+  <div class="m3-snackbar" id="snackbar"></div>
+
+  <script>
+    (() => {
+      const carousel = document.getElementById('m3Carousel');
+      const stageWrapper = document.getElementById('stageWrapper');
+      const slides = Array.from(document.querySelectorAll('.m3-slide'));
+      const railDots = Array.from(document.querySelectorAll('.rail-dot'));
+      const cardTimers = [
+        document.getElementById('cardTimer0'),
+        document.getElementById('cardTimer1'),
+        document.getElementById('cardTimer2')
+      ];
+      const snackbar = document.getElementById('snackbar');
+
+      const SLIDE_COUNT = slides.length;
+      const GAP = 10;
+      const HERO_RATIO = 0.80;
+      const AUTO_ADVANCE_MS = 3500;
+
+      let currentPos = 0;
+      let targetPos = 0;
+      let velocity = 0;
+
+      // Tuned M3 Expressive Spatial Spring for buttery-smooth yet snappy morphing
+      const STIFFNESS = 148;
+      const DAMPING = 22;
+
+      let isDragging = false;
+      let dragStartY = 0;
+      let dragStartX = 0;
+      let dragStartPos = 0;
+      let lastDragY = 0;
+      let lastDragTime = 0;
+      let dragVelocitySlides = 0;
+
+      let autoElapsed = 0;
+      let lastFrameTime = performance.now();
+      let wheelCooldown = 0;
+      let lastActiveSlideIdx = -1;
+
+      function triggerSlideEmblemAnimation(activeIdx) {
+        if (activeIdx === lastActiveSlideIdx) return;
+        lastActiveSlideIdx = activeIdx;
+
+        slides.forEach((slide, idx) => {
+          slide.classList.remove('is-active-slide');
+          if (idx === activeIdx) {
+            // Force reflow so the one-shot CSS animation restarts cleanly each time this slide is visited
+            void slide.offsetWidth;
+            slide.classList.add('is-active-slide');
+          }
+        });
+      }
+
+      function dismissOnboarding() {
+        // Onboarding overlay removed
+      }
+
+      function getSlotOffset(slideIndex, pos) {
+        const raw = ((slideIndex - pos) % SLIDE_COUNT + SLIDE_COUNT) % SLIDE_COUNT;
+        return raw >= SLIDE_COUNT - 0.5 ? raw - SLIDE_COUNT : raw;
+      }
+
+      function computeSlotGeometry(offset, containerH) {
+        const totalGaps = GAP * (SLIDE_COUNT - 1);
+        const usableH = Math.max(200, containerH - totalGaps);
+        const heroH = usableH * HERO_RATIO;
+        const smallH = (usableH * (1 - HERO_RATIO)) / (SLIDE_COUNT - 1);
+
+        if (offset <= 0) {
+          const rawT = Math.max(0, Math.min(1, -offset));
+          const t = rawT * rawT * (3 - 2 * rawT);
+          const h = heroH + (smallH - heroH) * t;
+          const y = -(smallH + GAP) * t;
+          const z = 10 - Math.round(t * 5);
+          return { y, h, heroH, smallH, z, alpha: 1 - t * 0.28, scale: 1 - t * 0.015 };
+        } else if (offset <= 1) {
+          const rawT = offset;
+          const t = rawT * rawT * (3 - 2 * rawT);
+          const h = heroH + (smallH - heroH) * t;
+          const y = (heroH + GAP) * t;
+          const z = offset < 0.5 ? 12 : 9;
+          return { y, h, heroH, smallH, z, alpha: 1, scale: 1 };
+        } else {
+          const rawT = Math.min(1, offset - 1);
+          const t = rawT * rawT * (3 - 2 * rawT);
+          const y1 = heroH + GAP;
+          const y2 = heroH + GAP + smallH + GAP;
+          const y = y1 + (y2 - y1) * t;
+          const wrapFade = offset > 1.65 ? Math.max(0, 1 - (offset - 1.65) / 0.35) : 1;
+          return { y, h: smallH, heroH, smallH, z: 6, alpha: wrapFade, scale: 1 };
+        }
+      }
+
+      function renderCarousel() {
+        const containerH = carousel.clientHeight;
+        if (!containerH) return;
+
+        const normalizedIndex = ((Math.round(targetPos) % SLIDE_COUNT) + SLIDE_COUNT) % SLIDE_COUNT;
+        triggerSlideEmblemAnimation(normalizedIndex);
+
+        railDots.forEach((dot, idx) => {
+          dot.classList.toggle('active', idx === normalizedIndex);
+        });
+
+        // Update per-card bottom-right timer bar
+        const fillPct = Math.min(100, Math.max(0, (autoElapsed / AUTO_ADVANCE_MS) * 100));
+        cardTimers.forEach((fill, idx) => {
+          if (!fill) return;
+          fill.style.width = idx === normalizedIndex ? `${fillPct.toFixed(1)}%` : '0%';
+        });
+
+        slides.forEach((slide, idx) => {
+          const offset = getSlotOffset(idx, currentPos);
+          const { y, h, heroH, smallH, z, alpha, scale } = computeSlotGeometry(offset, containerH);
+
+          slide.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+          slide.style.height = `${h.toFixed(2)}px`;
+          slide.style.zIndex = z;
+          slide.style.opacity = alpha.toFixed(3);
+
+          const expansionRatio = Math.max(0, Math.min(1, (h - smallH) / Math.max(1, heroH - smallH)));
+
+          const heroContent = slide.querySelector('.hero-content');
+          const centerEmblem = slide.querySelector('.hero-center-emblem');
+          const compressedLabel = slide.querySelector('.compressed-label');
+
+          const heroOpacity = Math.max(0, Math.min(1, (expansionRatio - 0.42) / 0.42));
+          const compressedOpacity = Math.max(0, Math.min(1, (0.45 - expansionRatio) / 0.35));
+
+          heroContent.style.opacity = heroOpacity.toFixed(3);
+          heroContent.style.transform = `translate3d(0, ${(1 - heroOpacity) * 10}px, 0)`;
+
+          // Subtle vertical parallax + gentle scale on centered blurred icon
+          const emblemScale = 0.86 + expansionRatio * 0.18;
+          centerEmblem.style.transform = `translate3d(0, ${(offset * 24).toFixed(2)}px, 0) scale(${emblemScale.toFixed(3)})`;
+
+          compressedLabel.style.opacity = compressedOpacity.toFixed(3);
+        });
+      }
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+
+        if (!isDragging) {
+          autoElapsed += dt * 1000;
+          if (autoElapsed >= AUTO_ADVANCE_MS) {
+            autoElapsed = 0;
+            targetPos = Math.round(targetPos) + 1;
+          }
+
+          const displacement = targetPos - currentPos;
+          const springForce = displacement * STIFFNESS;
+          const dampingForce = -velocity * DAMPING;
+          const acceleration = springForce + dampingForce;
+
+          velocity += acceleration * dt;
+          currentPos += velocity * dt;
+
+          if (Math.abs(displacement) < 0.0008 && Math.abs(velocity) < 0.0008) {
+            currentPos = targetPos;
+            velocity = 0;
+          }
+        }
+
+        renderCarousel();
+        requestAnimationFrame(tick);
+      }
+
+      function onPointerDown(e) {
+        if (e.target.closest('button') && !e.target.classList.contains('rail-dot')) return;
+
+        dismissOnboarding();
+        isDragging = true;
+        autoElapsed = 0;
+        velocity = 0;
+
+        dragStartY = e.clientY;
+        dragStartX = e.clientX;
+        dragStartPos = currentPos;
+        lastDragY = e.clientY;
+        lastDragTime = performance.now();
+        dragVelocitySlides = 0;
+
+        stageWrapper.setPointerCapture?.(e.pointerId);
+      }
+
+      function onPointerMove(e) {
+        if (!isDragging) return;
+
+        const now = performance.now();
+        const dy = e.clientY - dragStartY;
+        const dx = e.clientX - dragStartX;
+
+        const effectiveDelta = Math.abs(dy) >= Math.abs(dx) * 0.65 ? dy : dx * 0.85;
+        const dragScale = carousel.clientHeight * 0.58;
+        const nextPos = dragStartPos - effectiveDelta / dragScale;
+
+        const dt = Math.max(8, now - lastDragTime) / 1000;
+        const stepDelta = -(e.clientY - lastDragY) / dragScale;
+        dragVelocitySlides = stepDelta / dt;
+
+        currentPos = nextPos;
+        lastDragY = e.clientY;
+        lastDragTime = now;
+      }
+
+      function onPointerUp() {
+        if (!isDragging) return;
+        isDragging = false;
+        autoElapsed = 0;
+
+        const movedSlides = currentPos - dragStartPos;
+        velocity = dragVelocitySlides;
+
+        if (movedSlides > 0.16 || dragVelocitySlides > 0.65) {
+          targetPos = Math.floor(dragStartPos) + 1;
+        } else if (movedSlides < -0.16 || dragVelocitySlides < -0.65) {
+          targetPos = Math.ceil(dragStartPos) - 1;
+        } else {
+          targetPos = Math.round(dragStartPos);
+        }
+      }
+
+      stageWrapper.addEventListener('pointerdown', onPointerDown);
+      stageWrapper.addEventListener('pointermove', onPointerMove);
+      stageWrapper.addEventListener('pointerup', onPointerUp);
+      stageWrapper.addEventListener('pointercancel', onPointerUp);
+
+      slides.forEach((slide, idx) => {
+        slide.addEventListener('click', (e) => {
+          if (e.target.closest('.chevron-btn')) return;
+          dismissOnboarding();
+          const offset = getSlotOffset(idx, Math.round(targetPos));
+          if (Math.abs(offset) > 0.1) {
+            targetPos = Math.round(targetPos) + offset;
+            autoElapsed = 0;
+          }
+        });
+      });
+
+      railDots.forEach((dot) => {
+        dot.addEventListener('click', () => {
+          dismissOnboarding();
+          const targetIdx = Number(dot.dataset.target);
+          const currentIdx = ((Math.round(targetPos) % SLIDE_COUNT) + SLIDE_COUNT) % SLIDE_COUNT;
+          let diff = targetIdx - currentIdx;
+          if (diff < 0) diff += SLIDE_COUNT;
+          targetPos = Math.round(targetPos) + diff;
+          autoElapsed = 0;
+        });
+      });
+
+      stageWrapper.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        dismissOnboarding();
+        const now = performance.now();
+        if (now - wheelCooldown < 380) return;
+
+        if (Math.abs(e.deltaY) > 14) {
+          wheelCooldown = now;
+          targetPos = Math.round(targetPos) + (e.deltaY > 0 ? 1 : -1);
+          autoElapsed = 0;
+        }
+      }, { passive: false });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+          dismissOnboarding();
+          targetPos = Math.round(targetPos) + 1;
+          autoElapsed = 0;
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+          dismissOnboarding();
+          targetPos = Math.round(targetPos) - 1;
+          autoElapsed = 0;
+        }
+      });
+
+      let snackTimer = null;
+      document.querySelectorAll('.chevron-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const label = btn.dataset.action || 'Selected';
+          snackbar.textContent = label;
+          snackbar.classList.add('show');
+          clearTimeout(snackTimer);
+          snackTimer = setTimeout(() => {
+            snackbar.classList.remove('show');
+          }, 2000);
+        });
+      });
+
+      window.addEventListener('resize', renderCarousel);
+
+      renderCarousel();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

@@ -83,6 +83,9 @@ import com.clerk.api.Clerk
 
 val TealGreen = Color(0xFF43B7A7)
 
+/** Toggle to true once real user reviews are ready to display in onboarding. */
+internal const val SHOW_ONBOARDING_REVIEWS_SLIDE = false
+
 data class OnboardingPageData(
     val imageRes: Int,
     val title: AnnotatedString,
@@ -100,10 +103,15 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
     var isPlanFinished by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentPage) {
+        if (currentPage == 14 && !SHOW_ONBOARDING_REVIEWS_SLIDE) {
+            currentPage = 15
+            return@LaunchedEffect
+        }
         if (currentPage == 15) {
             isPlanFinished = false
         }
-        PiggyAnalytics.trackOnboardingStepViewed(currentPage, 18)
+        val effectiveTotalSteps = if (SHOW_ONBOARDING_REVIEWS_SLIDE) 18 else 17
+        PiggyAnalytics.trackOnboardingStepViewed(currentPage, effectiveTotalSteps)
     }
 
     var relatesToLoans by remember { mutableStateOf<Boolean?>(null) }
@@ -1516,7 +1524,9 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                     GallupInsightSlide(
                         onContinue = {
                             PiggyAnalytics.trackOnboardingStepCompleted(13, action = "continue")
-                            if (currentPage < pages.size - 1) currentPage++
+                            if (currentPage < pages.size - 1) {
+                                currentPage = if (SHOW_ONBOARDING_REVIEWS_SLIDE) currentPage + 1 else 15
+                            }
                         },
                         onBack = {
                             PiggyAnalytics.trackOnboardingStepBack(13, 12)
@@ -1524,7 +1534,7 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                         },
                         isSmallScreen = isSmallScreen
                     )
-                } else if (pageIndex == 14) {
+                } else if (pageIndex == 14 && SHOW_ONBOARDING_REVIEWS_SLIDE) {
                     // SOCIAL PROOF / REVIEWS DECK (After Gallup insight, before Tailoring Roadmap)
                     SolutionsReviewSlide(
                         onFinished = {
@@ -2016,8 +2026,13 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                 if (currentPage > 0) {
                     TextButton(
                         onClick = {
-                            PiggyAnalytics.trackOnboardingStepBack(currentPage, currentPage - 1)
-                            currentPage--
+                            val targetPage = if (currentPage == 15 && !SHOW_ONBOARDING_REVIEWS_SLIDE) {
+                                13
+                            } else {
+                                currentPage - 1
+                            }
+                            PiggyAnalytics.trackOnboardingStepBack(currentPage, targetPage)
+                            currentPage = targetPage
                         },
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -2033,9 +2048,16 @@ fun OnboardingScreen(onComplete: (Int, Int, String, Boolean?, Boolean?, Boolean?
                     }
                 }
 
+                val displayCurrentPage = if (!SHOW_ONBOARDING_REVIEWS_SLIDE && currentPage > 14) {
+                    currentPage - 1
+                } else {
+                    currentPage
+                }
+                val displayTotalPages = if (SHOW_ONBOARDING_REVIEWS_SLIDE) pages.size else pages.size - 1
+
                 ProgressNextButton(
-                    currentPage = currentPage,
-                    totalPages = pages.size,
+                    currentPage = displayCurrentPage,
+                    totalPages = displayTotalPages,
                     isSmallScreen = isSmallScreen,
                     isVeryCompact = isVeryCompact,
                     enabled = true,

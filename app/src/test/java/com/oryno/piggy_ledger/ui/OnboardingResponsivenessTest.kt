@@ -191,20 +191,24 @@ class OnboardingResponsivenessTest {
         composeRule.mainClock.advanceTimeBy(400L)
         composeRule.waitForIdle()
 
-        // Page 14 (Solutions Reviews Social Proof -> swipe 5 cards to complete water-drop finale)
-        composeRule.onNodeWithTag("onboarding_reviews_screen").assertIsDisplayed()
-        repeat(4) { idx ->
-            composeRule.onNodeWithTag("onboarding_review_card_$idx").performTouchInput {
-                swipeRight(startX = 40f, endX = 280f, durationMillis = 120L)
+        // Page 14 (Solutions Reviews Social Proof — hidden while SHOW_ONBOARDING_REVIEWS_SLIDE is false)
+        if (SHOW_ONBOARDING_REVIEWS_SLIDE) {
+            composeRule.onNodeWithTag("onboarding_reviews_screen").assertIsDisplayed()
+            repeat(4) { idx ->
+                composeRule.onNodeWithTag("onboarding_review_card_$idx").performTouchInput {
+                    swipeRight(startX = 40f, endX = 280f, durationMillis = 120L)
+                }
+                composeRule.mainClock.advanceTimeBy(400L)
+                composeRule.waitForIdle()
             }
-            composeRule.mainClock.advanceTimeBy(400L)
+            composeRule.onNodeWithTag("onboarding_review_card_4").performTouchInput {
+                swipeLeft(startX = 280f, endX = 40f, durationMillis = 120L)
+            }
+            composeRule.mainClock.advanceTimeBy(1600L)
             composeRule.waitForIdle()
+        } else {
+            composeRule.onNodeWithTag("onboarding_reviews_screen").assertDoesNotExist()
         }
-        composeRule.onNodeWithTag("onboarding_review_card_4").performTouchInput {
-            swipeLeft(startX = 280f, endX = 40f, durationMillis = 120L)
-        }
-        composeRule.mainClock.advanceTimeBy(1600L)
-        composeRule.waitForIdle()
 
         // Page 15 (Personalized Roadmap -> wait for completion -> Next)
         composeRule.mainClock.advanceTimeBy(8000L)

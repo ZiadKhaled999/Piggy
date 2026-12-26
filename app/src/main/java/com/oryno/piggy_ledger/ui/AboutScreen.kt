@@ -37,7 +37,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
@@ -51,6 +53,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -80,18 +83,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.play.core.appupdate.AppUpdateManagerFactory
-import com.google.android.play.core.install.model.UpdateAvailability
 import com.oryno.piggy_ledger.BuildConfig
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 private data class AboutWebTarget(
     val title: String,
@@ -116,7 +112,42 @@ fun AboutScreen(
     var showOpenSourceLicenses by remember { mutableStateOf(false) }
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var updateAvailableDetected by remember { mutableStateOf(false) }
-    var showUpToDateSheet by remember { mutableStateOf(false) }
+    var updateCheckResult by remember { mutableStateOf<PlayUpdateCheckResult?>(null) }
+
+    val runUpdateCheck: () -> Unit = {
+        if (!isCheckingUpdates) {
+            isCheckingUpdates = true
+            updateCheckResult = null
+            PiggyAnalytics.trackEvent("about_check_updates_clicked")
+            scope.launch {
+                val result = PlayStoreUpdateChecker.check(
+                    context = context,
+                    installedVersionName = BuildConfig.VERSION_NAME,
+                    installedVersionCode = BuildConfig.VERSION_CODE
+                )
+                isCheckingUpdates = false
+                updateAvailableDetected = result is PlayUpdateCheckResult.UpdateAvailable
+                updateCheckResult = result
+                val telemetry = when (result) {
+                    is PlayUpdateCheckResult.UpdateAvailable -> mapOf(
+                        "status" to "update_available",
+                        "source" to result.source,
+                        "store_version" to (result.storeVersionName ?: "unknown")
+                    )
+                    is PlayUpdateCheckResult.UpToDate -> mapOf(
+                        "status" to "up_to_date",
+                        "source" to result.source,
+                        "ahead_of_store" to result.isAheadOfPlayStore.toString()
+                    )
+                    is PlayUpdateCheckResult.UnableToCheck -> mapOf(
+                        "status" to "check_failed",
+                        "reason" to result.reason
+                    )
+                }
+                PiggyAnalytics.trackEvent("about_update_status", telemetry)
+            }
+        }
+    }
 
     val privacyTitle = stringResource(R.string.privacy_policy)
     val termsTitle = stringResource(R.string.terms_of_service)
@@ -264,33 +295,7 @@ fun AboutScreen(
 
                 // 4. "Check Updates" Pill CTA Button
                 Button(
-                    onClick = {
-                        if (isCheckingUpdates) return@Button
-                        isCheckingUpdates = true
-                        PiggyAnalytics.trackEvent("about_check_updates_clicked")
-                        checkPlayStoreUpdateStatus(
-                            context = context,
-                            scope = scope,
-                            onUpdateAvailable = {
-                                isCheckingUpdates = false
-                                updateAvailableDetected = true
-                                PiggyAnalytics.trackEvent(
-                                    "about_update_status",
-                                    mapOf("status" to "update_available")
-                                )
-                                openPlayStoreAppPage(context)
-                            },
-                            onUpToDate = {
-                                isCheckingUpdates = false
-                                updateAvailableDetected = false
-                                PiggyAnalytics.trackEvent(
-                                    "about_update_status",
-                                    mapOf("status" to "up_to_date")
-                                )
-                                showUpToDateSheet = true
-                            }
-                        )
-                    },
+                    onClick = runUpdateCheck,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PinkPrimary,
@@ -529,22 +534,23 @@ fun AboutScreen(
         }
     }
 
-    // Up-to-date Bottom Sheet (styled identically to PiggyProMembershipScreen's activePerkPreview sheet)
-    if (showUpToDateSheet) {
+    // Play Store Update Result Bottom Sheet (Up to Date / Update Available / Unable to Check)
+    val activeResult = updateCheckResult
+    if (activeResult != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val dismissSheet: () -> Unit = {
             scope.launch {
                 try {
                     sheetState.hide()
                 } catch (_: Exception) {}
-                showUpToDateSheet = false
+                updateCheckResult = null
             }
         }
 
         val responsive = rememberResponsiveSpec()
 
         ModalBottomSheet(
-            onDismissRequest = { showUpToDateSheet = false },
+            onDismissRequest = { updateCheckResult = null },
             sheetState = sheetState,
             containerColor = Color.Transparent,
             scrimColor = Color.Black.copy(alpha = 0.56f),
@@ -557,7 +563,13 @@ fun AboutScreen(
                     .wrapContentHeight()
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .background(Color.White)
-                    .testTag("about_up_to_date_bottom_sheet")
+                    .testTag(
+                        when (activeResult) {
+                            is PlayUpdateCheckResult.UpToDate -> "about_up_to_date_bottom_sheet"
+                            is PlayUpdateCheckResult.UpdateAvailable -> "about_update_available_bottom_sheet"
+                            is PlayUpdateCheckResult.UnableToCheck -> "about_update_failed_bottom_sheet"
+                        }
+                    )
             ) {
                 Column(
                     modifier = Modifier
@@ -597,62 +609,357 @@ fun AboutScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (responsive.isCompactHeight) 96.dp else 130.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_update_checkmark),
-                            contentDescription = stringResource(R.string.about_up_to_date_badge),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(if (responsive.isCompactHeight) 92.dp else 124.dp)
-                                .scale(1.1f)
-                        )
-                    }
+                    when (activeResult) {
+                        is PlayUpdateCheckResult.UpToDate -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(if (responsive.isCompactHeight) 96.dp else 130.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_update_checkmark),
+                                    contentDescription = stringResource(R.string.about_up_to_date_badge),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .size(if (responsive.isCompactHeight) 92.dp else 124.dp)
+                                        .scale(1.1f)
+                                )
+                            }
 
-                    Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 12.dp else 18.dp))
+                            Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 12.dp else 18.dp))
 
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFFFFF1F2)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Verified,
-                                contentDescription = null,
-                                tint = Color(0xFFF43F5E),
-                                modifier = Modifier.size(16.dp)
+                            UpdateStatusBadge(
+                                icon = Icons.Default.Verified,
+                                label = stringResource(R.string.about_up_to_date_badge),
+                                backgroundColor = Color(0xFFFFF1F2),
+                                iconColor = Color(0xFFF43F5E),
+                                textColor = Color(0xFFBE185D),
+                                responsive = responsive
                             )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
                             Text(
-                                text = stringResource(R.string.about_up_to_date_badge),
-                                color = Color(0xFFBE185D),
-                                fontSize = responsive.sp(12f, min = 11f, max = 12.5f),
-                                fontWeight = FontWeight.Bold
+                                text = stringResource(R.string.about_up_to_date_headline),
+                                color = Color(0xFF0F1115),
+                                fontSize = responsive.sp(22f, min = 15f, max = 22f),
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                lineHeight = responsive.sp(28f, min = 19f, max = 28f),
+                                modifier = Modifier.padding(horizontal = 8.dp)
                             )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            VersionComparisonCard(
+                                storeValue = activeResult.storeVersionName?.let { "v$it" }
+                                    ?: stringResource(R.string.about_store_version_matched),
+                                installedValue = "v${activeResult.installedVersionName}",
+                                storeAccentColor = Color(0xFF059669),
+                                responsive = responsive
+                            )
+
+                            if (activeResult.isAheadOfPlayStore) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = stringResource(R.string.about_ahead_of_play_store_note),
+                                    color = Color(0xFF64748B),
+                                    fontSize = responsive.sp(12.5f, min = 11f, max = 13f),
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 18.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
+                            }
+                        }
+
+                        is PlayUpdateCheckResult.UpdateAvailable -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (responsive.isCompactHeight) 74.dp else 88.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFFF1F2)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = stringResource(R.string.about_update_available_badge),
+                                    tint = PinkPrimary,
+                                    modifier = Modifier.size(if (responsive.isCompactHeight) 38.dp else 44.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            UpdateStatusBadge(
+                                icon = Icons.Default.SystemUpdate,
+                                label = stringResource(R.string.about_update_available_badge),
+                                backgroundColor = Color(0xFFFFF1F2),
+                                iconColor = PinkPrimary,
+                                textColor = Color(0xFFBE185D),
+                                responsive = responsive
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = stringResource(
+                                    if (activeResult.isInProgress) {
+                                        R.string.about_update_in_progress_headline
+                                    } else {
+                                        R.string.about_update_available_headline
+                                    }
+                                ),
+                                color = Color(0xFF0F1115),
+                                fontSize = responsive.sp(22f, min = 15f, max = 22f),
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                lineHeight = responsive.sp(28f, min = 19f, max = 28f),
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            val storeText = when {
+                                activeResult.storeVersionName != null -> "v${activeResult.storeVersionName}"
+                                activeResult.availableVersionCode != null -> stringResource(
+                                    R.string.about_store_version_newer_build,
+                                    activeResult.availableVersionCode
+                                )
+                                else -> stringResource(R.string.about_update_available)
+                            }
+                            VersionComparisonCard(
+                                storeValue = storeText,
+                                installedValue = "v${activeResult.installedVersionName}",
+                                storeAccentColor = Color(0xFFBE185D),
+                                responsive = responsive
+                            )
+
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            Button(
+                                onClick = {
+                                    dismissSheet()
+                                    openPlayStoreAppPage(context)
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PinkPrimary,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("about_update_now_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.about_update_now_button),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        is PlayUpdateCheckResult.UnableToCheck -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (responsive.isCompactHeight) 74.dp else 88.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF1F5F9)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudOff,
+                                    contentDescription = stringResource(R.string.about_update_check_failed_badge),
+                                    tint = Color(0xFF64748B),
+                                    modifier = Modifier.size(if (responsive.isCompactHeight) 36.dp else 42.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            UpdateStatusBadge(
+                                icon = Icons.Outlined.CloudOff,
+                                label = stringResource(R.string.about_update_check_failed_badge),
+                                backgroundColor = Color(0xFFF1F5F9),
+                                iconColor = Color(0xFF475569),
+                                textColor = Color(0xFF334155),
+                                responsive = responsive
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Text(
+                                text = stringResource(R.string.about_update_check_failed_headline),
+                                color = Color(0xFF0F1115),
+                                fontSize = responsive.sp(21f, min = 15f, max = 21f),
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                lineHeight = responsive.sp(27f, min = 19f, max = 27f),
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = stringResource(R.string.about_update_check_failed_desc),
+                                color = Color(0xFF64748B),
+                                fontSize = responsive.sp(13.5f, min = 12f, max = 14f),
+                                textAlign = TextAlign.Center,
+                                lineHeight = 20.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            )
+
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        dismissSheet()
+                                        openPlayStoreAppPage(context)
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp)
+                                        .testTag("about_open_play_store_button")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.about_open_play_store),
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Button(
+                                    onClick = runUpdateCheck,
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PinkPrimary,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp)
+                                        .testTag("about_retry_update_check_button")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.about_retry_button),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = stringResource(R.string.about_up_to_date_headline),
-                        color = Color(0xFF0F1115),
-                        fontSize = responsive.sp(22f, min = 15f, max = 22f),
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center,
-                        lineHeight = responsive.sp(28f, min = 19f, max = 28f),
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-
                     Spacer(modifier = Modifier.height(if (responsive.isCompactHeight) 10.dp else 16.dp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateStatusBadge(
+    icon: ImageVector,
+    label: String,
+    backgroundColor: Color,
+    iconColor: Color,
+    textColor: Color,
+    responsive: ResponsiveSpec
+) {
+    Surface(
+        shape = CircleShape,
+        color = backgroundColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                color = textColor,
+                fontSize = responsive.sp(12f, min = 11f, max = 12.5f),
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun VersionComparisonCard(
+    storeValue: String,
+    installedValue: String,
+    storeAccentColor: Color,
+    responsive: ResponsiveSpec
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFF8FAFC),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.about_store_version_label),
+                    color = Color(0xFF64748B),
+                    fontSize = responsive.sp(13f, min = 11.5f, max = 13.5f),
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = storeValue,
+                    color = storeAccentColor,
+                    fontSize = responsive.sp(13.5f, min = 12f, max = 14f),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 1.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.about_installed_version_label),
+                    color = Color(0xFF64748B),
+                    fontSize = responsive.sp(13f, min = 11.5f, max = 13.5f),
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = installedValue,
+                    color = Color(0xFF0F172A),
+                    fontSize = responsive.sp(13.5f, min = 12f, max = 14f),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -750,90 +1057,6 @@ private fun AboutMenuRow(
             modifier = Modifier.size(if (isTiny) 18.dp else 20.dp)
         )
     }
-}
-
-private fun checkPlayStoreUpdateStatus(
-    context: Context,
-    scope: kotlinx.coroutines.CoroutineScope,
-    onUpdateAvailable: () -> Unit,
-    onUpToDate: () -> Unit
-) {
-    try {
-        val manager = AppUpdateManagerFactory.create(context)
-        manager.appUpdateInfo
-            .addOnSuccessListener { info ->
-                if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
-                    onUpdateAvailable()
-                } else {
-                    onUpToDate()
-                }
-            }
-            .addOnFailureListener {
-                // Fallback when running sideloaded/debug builds without Play Store ownership:
-                // check Play Store listing version over HTTPS.
-                scope.launch {
-                    val isNewerOnPlay = checkPlayStoreWebVersionIsNewer(
-                        packageName = context.packageName,
-                        currentVersionName = BuildConfig.VERSION_NAME
-                    )
-                    if (isNewerOnPlay) {
-                        onUpdateAvailable()
-                    } else {
-                        onUpToDate()
-                    }
-                }
-            }
-    } catch (_: Exception) {
-        scope.launch {
-            val isNewerOnPlay = checkPlayStoreWebVersionIsNewer(
-                packageName = context.packageName,
-                currentVersionName = BuildConfig.VERSION_NAME
-            )
-            if (isNewerOnPlay) {
-                onUpdateAvailable()
-            } else {
-                onUpToDate()
-            }
-        }
-    }
-}
-
-private suspend fun checkPlayStoreWebVersionIsNewer(
-    packageName: String,
-    currentVersionName: String
-): Boolean = withContext(Dispatchers.IO) {
-    try {
-        val client = OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.SECONDS)
-            .build()
-        val req = Request.Builder()
-            .url("https://play.google.com/store/apps/details?id=$packageName&hl=en")
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
-            .build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@withContext false
-            val body = resp.body?.string() ?: return@withContext false
-            // Extract version string patterns matching X.Y.Z or X.Y.Z.W from Play Store metadata
-            val match = Regex("""\[\[\["(\d+\.\d+(?:\.\d+)+)"\]\]""").find(body)
-            val storeVersion = match?.groupValues?.getOrNull(1) ?: return@withContext false
-            compareSemanticVersions(storeVersion, currentVersionName) > 0
-        }
-    } catch (_: Exception) {
-        false
-    }
-}
-
-private fun compareSemanticVersions(remote: String, local: String): Int {
-    val rParts = remote.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
-    val lParts = local.split(".").mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
-    val count = maxOf(rParts.size, lParts.size)
-    for (i in 0 until count) {
-        val r = rParts.getOrElse(i) { 0 }
-        val l = lParts.getOrElse(i) { 0 }
-        if (r != l) return r.compareTo(l)
-    }
-    return 0
 }
 
 private fun openPlayStoreAppPage(context: Context) {

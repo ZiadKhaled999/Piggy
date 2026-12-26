@@ -4,6 +4,18 @@ Format: **`MAJOR.MINOR.PATCH.YYYY.MM.DD`** — strictly tagged with **`[New]`**,
 
 ---
 
+## 4.4.7.2026.12.26
+
+- **[Improved]** Temporarily hid the reviews step during onboarding so new users move smoothly from the insight step straight to their personalized roadmap, with progress rings and back navigation adjusted seamlessly.
+- **[Improved]** Redesigned the **Security** screen as a smooth vertical expressive carousel featuring atmospheric pink-mist cards, one-shot animated lock/fingerprint/eye emblems, auto-advance progress bars, interactive bottom pagination pills, swipe guidance, and tap-to-focus/configure gestures.
+- **[Improved]** Made the **Account Identifiers** search bar placeholder font scale dynamically to the available search bar width so text stays readable on one line across small phones, split-screen windows, and tablets.
+- **[Improved]** Changed the inner border on Transfer screen cards to white to match the card background for a cleaner look.
+- **[Improved]** Upgraded **Check Updates** in the About screen to compare directly against the live Google Play release, show both Google Play and installed versions, highlight when a newer build is live or already in progress, and report honestly when Google Play cannot be reached instead of claiming you are up to date.
+- **[Improved]** Updated app version from `4.4.6.2026.12.10` to `4.4.7.2026.12.26`.
+- **[Fixed]** Fixed dated version comparison between `MAJOR.MINOR.PATCH.YYYYMMDD` and `MAJOR.MINOR.PATCH.YYYY.MM.DD` formats so newer Play Store releases are never misread as older.
+
+---
+
 ## 4.4.6.2026.12.23
 
 - **[New]** Added a dedicated note editor sheet for goal deposits with a 1,000-character limit, live counter, Clear action, and a full-width Done button.

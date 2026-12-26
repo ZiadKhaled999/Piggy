@@ -173,72 +173,85 @@ class SecuritySubScreensTest {
     }
 
     @Test
-    fun securitySettings_cardsStayCompactAndTriggerNavigation_360dp() {
+    fun securitySettings_carouselDisplaysHeroAndNavigates_360dp() {
         val context = RuntimeEnvironment.getApplication()
         var timeoutClicks = 0
         var biometricClicks = 0
         var screenProtectionClicks = 0
 
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             PiggyLedgerTheme {
-                SecuritySettingsContent(
+                SecurityCarouselContent(
                     isBiometricEnabled = true,
                     isScreenshotProtected = false,
                     lockTimeoutSeconds = 0L,
                     onNavigateToTimeout = { timeoutClicks++ },
                     onNavigateToBiometric = { biometricClicks++ },
-                    onNavigateToScreenProtection = { screenProtectionClicks++ }
+                    onNavigateToScreenProtection = { screenProtectionClicks++ },
+                    autoAdvanceEnabled = false
                 )
             }
         }
-        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(120L)
 
-        composeRule.onNodeWithText(context.getString(R.string.lock_timeout)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.biometric_lock)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.screenshot_protection)).assertIsDisplayed()
+        composeRule.onNodeWithTag("security_lock_timeout_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("security_biometric_lock_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("security_screen_protection_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("security_carousel_pagination").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.security_carousel_swipe_hint)).assertIsDisplayed()
 
-        listOf(
-            "security_lock_timeout_card",
-            "security_biometric_lock_card",
-            "security_screen_protection_card"
-        ).forEach { tag ->
-            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-            val heightDp = with(composeRule.density) { bounds.height.toDp() }
-            assertTrue("Expected $tag height <= 135dp on 360dp screen, was $heightDp", heightDp <= 135.dp)
+        // Active hero card (index 0) should be taller than compressed cards (indices 1 & 2)
+        val heroH = with(composeRule.density) {
+            composeRule.onNodeWithTag("security_lock_timeout_card").fetchSemanticsNode().boundsInRoot.height.toDp()
         }
+        val compressedH = with(composeRule.density) {
+            composeRule.onNodeWithTag("security_biometric_lock_card").fetchSemanticsNode().boundsInRoot.height.toDp()
+        }
+        assertTrue("Expected hero card ($heroH) > compressed card ($compressedH)", heroH > compressedH)
 
+        // Clicking active hero card navigates directly
         composeRule.onNodeWithTag("security_lock_timeout_card").performClick()
-        composeRule.onNodeWithTag("security_biometric_lock_card").performClick()
-        composeRule.onNodeWithTag("security_screen_protection_card").performClick()
-
         assertEquals(1, timeoutClicks)
+
+        // Clicking pagination dots springs the target slide into the hero slot and clicking opens it
+        composeRule.onNodeWithTag("security_carousel_dot_1").performClick()
+        composeRule.mainClock.advanceTimeBy(900L)
+        composeRule.onNodeWithTag("security_biometric_lock_card").performClick()
         assertEquals(1, biometricClicks)
+
+        composeRule.onNodeWithTag("security_carousel_dot_2").performClick()
+        composeRule.mainClock.advanceTimeBy(900L)
+        composeRule.onNodeWithTag("security_screen_protection_card").performClick()
         assertEquals(1, screenProtectionClicks)
     }
 
     @Test
     @Config(qualifiers = "w320dp-h580dp")
-    fun securitySettings_cardsStayCompactOnNarrow320dpScreen() {
+    fun securitySettings_carouselFitsNarrow320dpScreen() {
         val context = RuntimeEnvironment.getApplication()
 
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             PiggyLedgerTheme {
-                SecuritySettingsContent(
+                SecurityCarouselContent(
                     isBiometricEnabled = false,
                     isScreenshotProtected = true,
                     lockTimeoutSeconds = 900L,
                     onNavigateToTimeout = {},
                     onNavigateToBiometric = {},
-                    onNavigateToScreenProtection = {}
+                    onNavigateToScreenProtection = {},
+                    autoAdvanceEnabled = false
                 )
             }
         }
-        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(120L)
 
-        composeRule.onNodeWithTag("security_lock_timeout_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("security_biometric_lock_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("security_screen_protection_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.screenshot_protection_desc)).assertIsDisplayed()
+        composeRule.onNodeWithTag("security_lock_timeout_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("security_biometric_lock_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("security_screen_protection_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("security_carousel_pagination").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.security_carousel_swipe_hint)).assertIsDisplayed()
 
         listOf(
             "security_lock_timeout_card",
@@ -247,7 +260,7 @@ class SecuritySubScreensTest {
         ).forEach { tag ->
             val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
             val heightDp = with(composeRule.density) { bounds.height.toDp() }
-            assertTrue("Expected $tag height <= 145dp on 320dp screen, was $heightDp", heightDp <= 145.dp)
+            assertTrue("Expected $tag height > 24dp on 320dp screen, was $heightDp", heightDp > 24.dp)
         }
     }
 }

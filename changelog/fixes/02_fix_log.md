@@ -245,3 +245,37 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
 - [x] **Dedicated Public Changelog (`CHANGELOG.md`)**: Created root `CHANGELOG.md` exclusively for `piggyapp.top/changelog` using dated `MAJOR.MINOR.PATCH.YYYY.MM.DD` headings (base version `4.4.6` from `app/build.gradle.kts`, baseline `4.4.1.2026.12.10`) with no `Unreleased` labels, keeping `changelog/` for per-fix logs.
 - [x] **Real Date Alignment (`CHANGELOG.md`)**: Populated every real dated section from `changelog/` (`2026-12-10`, `2026-12-11`, `2026-12-12`, `2026-12-16`, `2026-12-17`, `2026-12-18`, `2026-12-22`, and `2026-12-23`) instead of grouping items onto only two dates.
 
+## Applied (Transfer Card White Inner Borders — 2026-12-26)
+
+- [x] **White Card Borders (`TransferMoneyScreen.kt`)**: Changed `TransferBorderSubtle` from `Color(0xFFE5E7EB).copy(alpha = 0.75f)` to `TransferSurfaceWhite` so the **From**, **To**, **Exchange Rate**, and **Receipt Summary** cards match the white card core while preserving `TransferRedCardBorder` on overdraft.
+- [x] **Changelog**: Added `4.4.6.2026.12.26` to root `CHANGELOG.md` and created `changelog/2026-12-26_transfer_card_white_borders.md`.
+
+## Applied (App Version Bump — 2026-12-26)
+
+- [x] **Version Bump (`app/build.gradle.kts`)**: Incremented `versionCode` from `833` to `834` and updated `versionName` from `"4.4.6.20261210"` to `"4.4.7.20261226"`.
+- [x] **Changelog**: Updated `CHANGELOG.md` heading to `4.4.7.2026.12.26` and added `changelog/2026-12-26_version_bump.md`.
+
+## Applied (About Screen Play Store Update Checker Overhaul — 2026-12-26)
+
+- [x] **Checker (`ui/PlayStoreUpdateChecker.kt`)**: Runs Play Core `appUpdateInfo` and Google Play `ds:5` listing fetch in parallel with bounded timeouts, shared `OkHttpClient`, accurate `MAJOR.MINOR.PATCH.YYYYMMDD` vs `MAJOR.MINOR.PATCH.YYYY.MM.DD` comparison, stale-cache override, `DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS` handling, and explicit `UnableToCheck` instead of false "up to date".
+- [x] **UI & Localization (`ui/AboutScreen.kt`, `values/strings.xml`, `values-ar/strings.xml`, `values-ar-rEG/strings.xml`)**: Added `UpdateStatusBadge` and `VersionComparisonCard` displaying **Google Play** vs **Installed** versions across `UpToDate`, `UpdateAvailable`, and `UnableToCheck` states with **Update on Google Play**, **Retry**, and **Open Play Store** actions.
+- [x] **Tests (`PlayStoreUpdateCheckerTest.kt`)**: Added 5 unit tests covering version parsing/comparison, `ds:5` vs unrelated OS array extraction, JSON-LD fallback, and decision resolution edge cases.
+- [x] **Changelog**: Updated `CHANGELOG.md` (`4.4.7.2026.12.26`) and created `changelog/2026-12-26_play_store_update_checker.md`.
+
+## Applied (Security Carousel Redesign & Responsive Search Placeholder — 2026-12-26)
+
+- [x] **Responsive Search Placeholder (`Responsive.kt`, `SettingsScreen.kt`)**: Added `calculateSearchPlaceholderFontSize` and wrapped Account Identifiers `OutlinedTextField` in `BoxWithConstraints` so the placeholder stays readable on one line across any width.
+- [x] **Security Vertical Carousel (`SecurityCarouselScreen.kt`, `SettingsScreen.kt`, strings)**: Cloned `Scooped_Vivid_Pink_Card_Mist_0f6753d7.html` 100% with exact color tokens, scooped pink mist wash, demand-driven spring physics (`LaunchedEffect(springRunToken, isDragging)` + GPU `Animatable` timer bar to avoid idle frame churn), `HERO_RATIO = 0.80f`, one-shot Clock/Fingerprint/Eye Canvas SVG animations, per-card timer progress bar, pagination pill, and localized `security_carousel_swipe_hint`.
+- [x] **Tests**: Updated `SecuritySubScreensTest.kt` and added `searchPlaceholder_scalesAcrossNarrowStandardAndTabletWidths` in `ResponsiveTitleSizeTest.kt`.
+- [x] **Verified**: `compile_applet` succeeded (`Build succeeded`); `SecuritySubScreensTest` and `ResponsiveTitleSizeTest` passed (`BUILD SUCCESSFUL`).
+- [x] **Changelog**: Updated `CHANGELOG.md` (`4.4.7.2026.12.26`) and created `changelog/2026-12-26_security_carousel_and_search_placeholder.md`.
+
+## Applied (Hide Onboarding Reviews Slide — 2026-12-26)
+
+- [x] **Feature Flag (`OnboardingScreen.kt`)**: Added `internal const val SHOW_ONBOARDING_REVIEWS_SLIDE = false` to completely hide `SolutionsReviewSlide` (page `14`) while preserving all slide code, assets, and strings intact for later re-use with real reviews.
+- [x] **Seamless Navigation & Progress (`OnboardingScreen.kt`)**: Skipped page `14` forward (`13 -> 15`) and backward (`15 -> 13`), added a defensive redirect in `LaunchedEffect(currentPage)`, adjusted `ProgressNextButton` visible steps to `17` (no skipped ring segment), and updated analytics `totalSteps`.
+- [x] **Tests (`OnboardingResponsivenessTest.kt`)**: Gated page 14 swipe assertions on `SHOW_ONBOARDING_REVIEWS_SLIDE` (asserting `onboarding_reviews_screen` does not exist when hidden) while keeping standalone `SolutionsReviewSlide` tests intact.
+- [x] **Verified**: `compile_applet` succeeded (`Build succeeded`); `OnboardingResponsivenessTest` passed (`BUILD SUCCESSFUL`).
+- [x] **Changelog**: Updated `CHANGELOG.md` (`4.4.7.2026.12.26`) and created `changelog/2026-12-26_hide_onboarding_reviews.md`.
+
+

@@ -128,3 +128,25 @@ fun responsiveTitleSize(
     )
 }
 
+/**
+ * Pure container-width- and length-aware font size calculation for search bar placeholders.
+ * Reserves leading-icon and field horizontal padding (~72dp), then sizes the placeholder so
+ * it stays readable on a single line across narrow phones, split-screen windows, and tablets.
+ */
+fun calculateSearchPlaceholderFontSize(
+    availableWidthDp: Float,
+    text: String,
+    baseSp: Float = 13.5f,
+    minSp: Float = 9.5f,
+    maxSp: Float = 14.5f
+): TextUnit {
+    val usableWidthDp = (availableWidthDp - 72f).coerceAtLeast(100f)
+    val widthScale = (availableWidthDp / 360f).coerceIn(0.74f, 1.08f)
+    val scaledBase = (baseSp * widthScale).coerceIn(minSp, maxSp)
+    if (text.isEmpty()) return scaledBase.sp
+
+    // Approximate average character width factor (slightly wider safety margin for Latin/Arabic glyphs).
+    val avgCharWidthFactor = if (text.any { it in '\u0600'..'\u06FF' }) 0.56f else 0.53f
+    val maxFitSp = usableWidthDp / (text.length * avgCharWidthFactor)
+    return minOf(scaledBase, maxFitSp).coerceIn(minSp, maxSp).sp
+}

@@ -1007,13 +1007,16 @@ fun PiggyLedgerProView(
                                 info.entitlements["Piggy Ledger Pro"]?.isActive == true ||
                                 info.entitlements["pro"]?.isActive == true ||
                                 info.entitlements["premium"]?.isActive == true
-                            isPro = active || isPremiumState
-                            if (active && !isPremiumState) {
-                                viewModel.setPremiumStatus(true)
+                            val verificationPassed = info.entitlements.verification != com.revenuecat.purchases.VerificationResult.FAILED
+                            val integrityOk = !com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()
+                            val trustedPro = active && verificationPassed && integrityOk
+                            isPro = trustedPro
+                            if (trustedPro != isPremiumState) {
+                                viewModel.setPremiumStatus(trustedPro)
                             }
                         }
                         override fun onError(error: com.revenuecat.purchases.PurchasesError) {
-                            isPro = isPremiumState
+                            isPro = isPremiumState && !com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()
                         }
                     }
                 )

@@ -593,8 +593,12 @@ class PiggyLedgerViewModel(
                                 customerInfo: com.revenuecat.purchases.CustomerInfo,
                                 created: Boolean
                             ) {
-                                val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true ||
-                                    customerInfo.entitlements.all.values.any { it.isActive }
+                                val verificationPassed = customerInfo.entitlements.verification != com.revenuecat.purchases.VerificationResult.FAILED
+                                val integrityOk = !com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()
+                                val isProActive = verificationPassed && integrityOk && (
+                                    customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true ||
+                                        customerInfo.entitlements.all.values.any { it.isActive }
+                                )
                                 viewModelScope.launch {
                                     if (!UserPreferences.isWriteBlockedForSession(sessionEpoch)) {
                                         userPreferences.savePremiumStatus(isProActive)
@@ -623,7 +627,12 @@ class PiggyLedgerViewModel(
                 com.revenuecat.purchases.Purchases.sharedInstance.getCustomerInfo(
                     object : com.revenuecat.purchases.interfaces.ReceiveCustomerInfoCallback {
                         override fun onReceived(customerInfo: com.revenuecat.purchases.CustomerInfo) {
-                            val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true || customerInfo.entitlements.all.values.any { it.isActive }
+                            val verificationPassed = customerInfo.entitlements.verification != com.revenuecat.purchases.VerificationResult.FAILED
+                            val integrityOk = !com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()
+                            val isProActive = verificationPassed && integrityOk && (
+                                customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true ||
+                                    customerInfo.entitlements.all.values.any { it.isActive }
+                            )
                             viewModelScope.launch {
                                 if (!UserPreferences.isWriteBlockedForSession(sessionEpoch)) {
                                     userPreferences.savePremiumStatus(isProActive)
@@ -677,7 +686,12 @@ class PiggyLedgerViewModel(
                                     created: Boolean
                                 ) {
                                     if (!UserPreferences.isWriteBlockedForSession(sessionEpoch)) {
-                                        val isProActive = customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true || customerInfo.entitlements.all.values.any { it.isActive }
+                                        val verificationPassed = customerInfo.entitlements.verification != com.revenuecat.purchases.VerificationResult.FAILED
+                                        val integrityOk = !com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()
+                                        val isProActive = verificationPassed && integrityOk && (
+                                            customerInfo.entitlements["Piggy Ledger Pro"]?.isActive == true ||
+                                                customerInfo.entitlements.all.values.any { it.isActive }
+                                        )
                                         setPremiumStatus(isProActive, expectedSessionEpoch = sessionEpoch)
                                     }
                                 }
@@ -1773,14 +1787,17 @@ class PiggyLedgerViewModel(
         viewModelScope.launch { ids.forEach { repository.deletePendingTransaction(it) } }
     }
 
-    fun canAddAccount(currentCount: Int): Boolean = isPremium.value || currentCount < 2
-    fun canAddBudget(): Boolean = isPremium.value
-    fun canAddGoal(currentCount: Int): Boolean = isPremium.value || currentCount < 2
-    fun canAddLoan(currentCount: Int): Boolean = isPremium.value || currentCount < 15
-    fun canAccessFullAnalytics(): Boolean = isPremium.value
-    fun canExportData(): Boolean = isPremium.value
-    fun canUseCustomCategories(): Boolean = isPremium.value
-    fun canSendAiMessage(): Boolean = isPremium.value || (aiMessagesCount.value < 3)
+    private fun hasTrustedProAccess(): Boolean =
+        isPremium.value && !com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()
+
+    fun canAddAccount(currentCount: Int): Boolean = hasTrustedProAccess() || currentCount < 2
+    fun canAddBudget(): Boolean = hasTrustedProAccess()
+    fun canAddGoal(currentCount: Int): Boolean = hasTrustedProAccess() || currentCount < 2
+    fun canAddLoan(currentCount: Int): Boolean = hasTrustedProAccess() || currentCount < 15
+    fun canAccessFullAnalytics(): Boolean = hasTrustedProAccess()
+    fun canExportData(): Boolean = hasTrustedProAccess()
+    fun canUseCustomCategories(): Boolean = hasTrustedProAccess()
+    fun canSendAiMessage(): Boolean = hasTrustedProAccess() || (aiMessagesCount.value < 3)
 
     private val _paywallTrigger = MutableStateFlow<PaywallTrigger?>(null)
     val paywallTrigger: StateFlow<PaywallTrigger?> = _paywallTrigger.asStateFlow()

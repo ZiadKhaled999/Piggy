@@ -321,6 +321,8 @@ class PaywallBillingController(
     }
 
     private fun hasActiveProEntitlement(info: CustomerInfo): Boolean {
+        if (info.entitlements.verification == com.revenuecat.purchases.VerificationResult.FAILED) return false
+        if (com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()) return false
         return info.entitlements.all.values.any { it.isActive } ||
             info.entitlements["Piggy Ledger Pro"]?.isActive == true ||
             info.entitlements["pro"]?.isActive == true ||

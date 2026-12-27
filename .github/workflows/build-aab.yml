@@ -51,6 +51,9 @@ jobs:
           if [ -n "${{ secrets.GOOGLE_WEB_CLIENT_ID }}" ]; then
             echo "GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }}" >> .env
           fi
+          if [ -n "${{ secrets.PLAY_SIGNING_CERT_SHA256 }}" ]; then
+            echo "PLAY_SIGNING_CERT_SHA256=${{ secrets.PLAY_SIGNING_CERT_SHA256 }}" >> .env
+          fi
          
       - name: Decode Keystore
         run: |

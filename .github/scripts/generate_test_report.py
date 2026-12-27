@@ -338,6 +338,7 @@ def build_markdown(
     lines.append("")
     lines.append("- **Markdown report artifact:** `piggy-ledger-report-md` (`report.md`)")
     lines.append("- **JVM unit & fuzz reports:** `jvm-reports` (JUnit XML + optional Kover XML)")
+    lines.append("- **Anti-tamper & hardening audit:** `anti-tamper-reports` (`reports/anti-tamper.xml`)")
     lines.append("- **Maestro E2E reports:** `maestro-reports` (`reports/maestro.xml`)")
     lines.append("- **Firebase Test Lab Robo:** `firebase-robo-reports` (runs on `workflow_dispatch` when `GCP_SA_KEY` is configured)")
     lines.append("- **Notifications:** Relies on GitHub's native workflow notifications and `$GITHUB_STEP_SUMMARY` (no SMTP/SendGrid).")

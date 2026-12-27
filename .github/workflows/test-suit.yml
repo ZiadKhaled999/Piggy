@@ -120,6 +120,20 @@ jobs:
         run: |
           ./gradlew :app:assembleDebug :app:assembleAndroidTest -Djava.awt.headless=true
 
+      - name: Run Anti-Tamper & APK Hardening Audit
+        if: always()
+        run: |
+          mkdir -p reports
+          python3 .github/scripts/check_apk_hardening.py --repo . --output reports/anti-tamper.xml
+
+      - name: Upload Anti-Tamper Hardening Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anti-tamper-reports
+          if-no-files-found: warn
+          path: reports/anti-tamper.xml
+
       - name: Enable KVM Permissions
         run: |
           if [ -e /dev/kvm ]; then

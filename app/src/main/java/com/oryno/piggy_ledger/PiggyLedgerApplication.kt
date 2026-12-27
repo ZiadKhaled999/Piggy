@@ -118,7 +118,9 @@ class PiggyLedgerApplication : Application() {
                 com.revenuecat.purchases.Purchases.logLevel =
                     if (BuildConfig.DEBUG) com.revenuecat.purchases.LogLevel.DEBUG else com.revenuecat.purchases.LogLevel.INFO
                 com.revenuecat.purchases.Purchases.configure(
-                    com.revenuecat.purchases.PurchasesConfiguration.Builder(this, revenuecatKey).build()
+                    com.revenuecat.purchases.PurchasesConfiguration.Builder(this, revenuecatKey)
+                        .entitlementVerificationMode(com.revenuecat.purchases.EntitlementVerificationMode.INFORMATIONAL)
+                        .build()
                 )
             } else {
                 Log.w("PiggyLedgerApp", "RevenueCat disabled: no real API key")
@@ -148,6 +150,29 @@ class PiggyLedgerApplication : Application() {
         // Defer non-UI startup work off the main thread so cold launch renders the first frame faster.
         val appContext = this
         CoroutineScope(Dispatchers.IO).launch {
+            // Non-blocking release APK signature check (no-op in debug or when PLAY_SIGNING_CERT_SHA256 is unset)
+            try {
+                val expectedDigests = com.oryno.piggy_ledger.security.AppIntegrityChecker.parseConfiguredCertDigests(
+                    BuildConfig.PLAY_SIGNING_CERT_SHA256
+                )
+                val report = com.oryno.piggy_ledger.security.AppIntegrityChecker.checkInstalledPackage(
+                    context = appContext,
+                    expectedCertDigests = expectedDigests,
+                    requirePlayStoreInstaller = false
+                )
+                if (!BuildConfig.DEBUG && report.hasTamperSignal) {
+                    com.oryno.piggy_ledger.analytics.PiggyAnalytics.trackEvent(
+                        "app_integrity_tamper_detected",
+                        mapOf(
+                            "issues" to report.issues.joinToString(",") { it.name },
+                            "installer" to (report.installerPackage ?: "unknown")
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w("PiggyLedgerApp", "App integrity check skipped: ${e.message}")
+            }
+
             // Initialize Notification Channels & Schedule Background Reminders
             try {
                 com.oryno.piggy_ledger.ui.NotificationHelper(appContext)

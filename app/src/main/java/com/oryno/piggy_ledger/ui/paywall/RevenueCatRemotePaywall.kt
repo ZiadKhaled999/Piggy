@@ -616,6 +616,8 @@ private suspend fun awaitSyncAttributesAndOfferings(): OfferingsFetchResult =
     }
 
 fun CustomerInfo.hasActiveProEntitlement(): Boolean {
+    if (entitlements.verification == com.revenuecat.purchases.VerificationResult.FAILED) return false
+    if (com.oryno.piggy_ledger.security.AppIntegrityChecker.isCurrentInstallTampered()) return false
     return entitlements.all.values.any { it.isActive } ||
         entitlements["Piggy Ledger Pro"]?.isActive == true ||
         entitlements["pro"]?.isActive == true ||

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>New Transaction - Fintech Light UI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans for crisp financial numbers -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        surface: '#FFFFFF',
+                        subtle: '#F4F5F7',
+                        ink: '#0A0B0D',
+                        muted: '#5B616E',
+                        expense: {
+                            DEFAULT: '#E11D48',
+                            soft: '#FFF1F2',
+                            border: '#FECDD3'
+                        },
+                        income: {
+                            DEFAULT: '#059669',
+                            soft: '#ECFDF5',
+                            border: '#A7F3D0'
+                        }
+                    },
+                    animation: {
+                        'blink': 'blink 1.1s step-end infinite',
+                        'digit-pop': 'digitPop 0.18s cubic-bezier(0.22, 1, 0.36, 1)',
+                    },
+                    keyframes: {
+                        blink: {
+                            '0%, 100%': { opacity: '1' },
+                            '50%': { opacity: '0' },
+                        },
+                        digitPop: {
+                            '0%': { opacity: '0', transform: 'translateY(10px) scale(0.85)' },
+                            '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom tap highlight removal & smooth numpad press */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        .numpad-key {
+            transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s ease;
+        }
+        .numpad-key:active {
+            transform: scale(0.92);
+            background-color: #F4F5F7;
+        }
+        .digit-char {
+            display: inline-block;
+        }
+        .digit-enter {
+            animation: digitPop 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        /* Hide scrollbars while keeping layout fluid */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center sm:p-4 font-sans antialiased text-ink">
+
+    <!-- Mobile App Container (Full viewport on mobile, sleek phone frame on desktop) -->
+    <main class="w-full sm:max-w-[412px] h-screen sm:h-[844px] bg-surface sm:rounded-[40px] sm:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.1)] sm:border sm:border-gray-200/80 flex flex-col justify-between overflow-hidden relative">
+
+        <!-- 1. TOP BAR: Back Action + Centered Pink Pagination Dots -->
+        <header class="px-5 pt-5 pb-2 grid grid-cols-3 items-center">
+            <!-- Minimalist Back Button -->
+            <div class="flex justify-start">
+                <button onclick="showToast('Navigating back...')" aria-label="Go back" class="w-10 h-10 rounded-full flex items-center justify-center text-ink hover:bg-subtle active:scale-95 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Pagination Dots (Original Pink Active Dot) -->
+            <div class="flex items-center justify-center gap-2" role="progressbar" aria-label="Step 1 of 5">
+                <span id="dot-active" class="w-2.5 h-2.5 rounded-full bg-expense transition-all duration-300"></span>
+                <span class="w-2 h-2 rounded-full bg-gray-200"></span>
+                <span class="w-2 h-2 rounded-full bg-gray-200"></span>
+                <span class="w-2 h-2 rounded-full bg-gray-200"></span>
+                <span class="w-2 h-2 rounded-full bg-gray-200"></span>
+            </div>
+
+            <!-- Empty spacer to keep pagination dots perfectly centered -->
+            <div></div>
+        </header>
+
+        <!-- 2. COMPACT SEGMENTED PILL TOGGLE (Semantic active colors for Expense & Income) -->
+        <section class="px-5 mt-2 flex justify-center">
+            <div class="inline-flex p-1 rounded-full bg-subtle border border-gray-200/60 relative" role="tablist">
+                <!-- Sliding Pill Background -->
+                <div id="toggle-pill" class="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-expense shadow-sm transition-all duration-250 ease-out"></div>
+                
+                <button id="btn-expense" onclick="setType('expense')" role="tab" aria-selected="true"
+                    class="relative z-10 flex items-center justify-center gap-1.5 w-32 py-2 text-sm font-semibold rounded-full text-white transition-colors duration-200">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 13.5L12 21m0 0l-7.5-7.5M12 21V3" />
+                    </svg>
+                    <span>Expense</span>
+                </button>
+
+                <button id="btn-income" onclick="setType('income')" role="tab" aria-selected="false"
+                    class="relative z-10 flex items-center justify-center gap-1.5 w-32 py-2 text-sm font-semibold rounded-full text-muted hover:text-ink transition-colors duration-200">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" />
+                    </svg>
+                    <span>Income</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 3. HERO AMOUNT DISPLAY (Clean typographic focal point with animated digits) -->
+        <section class="flex-1 flex flex-col items-center justify-center px-6 my-2 w-full overflow-hidden">
+            <!-- Main Typography Focal Point -->
+            <div id="amount-container" class="flex items-baseline justify-center w-full max-w-full transition-transform duration-150">
+                <div id="amount-text" class="font-display font-extrabold text-[64px] leading-none tracking-tight text-ink flex items-baseline whitespace-nowrap">
+                    <span class="digit-char">0</span>
+                </div>
+                <!-- Animated Caret Cursor -->
+                <span id="caret" class="w-[2.5px] h-12 bg-expense ml-1 mr-2.5 self-center rounded-full animate-blink transition-colors duration-200 shrink-0"></span>
+                <!-- Muted Large Currency Code -->
+                <span id="currency-label" class="font-display font-bold text-4xl text-gray-300 tracking-tight select-none shrink-0 transition-all duration-150">
+                    EGP
+                </span>
+            </div>
+
+            <!-- Compact Format & Exact Digits Toggle + Ascending/Descending Rounding Controls -->
+            <div id="compact-controls" class="hidden mt-3 flex items-center justify-center gap-1.5 flex-wrap">
+                <button id="btn-exact-toggle" onclick="toggleExactDisplay()" class="px-3 py-1 rounded-full bg-subtle hover:bg-gray-200/80 active:scale-95 text-xs font-medium text-muted hover:text-ink transition flex items-center gap-1.5">
+                    <span id="exact-value-preview" class="font-semibold text-ink">1,000 EGP</span>
+                    <span id="toggle-mode-badge" class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white text-muted border border-gray-200/80">Exact</span>
+                </button>
+                <button id="btn-rounding-mode" onclick="cycleRoundingMode()" title="Switch financial rounding direction" class="px-2.5 py-1 rounded-full bg-subtle hover:bg-gray-200/80 active:scale-95 text-[11px] font-semibold text-muted hover:text-ink transition flex items-center gap-1">
+                    <span id="rounding-icon">↑</span>
+                    <span id="rounding-label">Asc</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. QUICK AMOUNT CHIPS -->
+        <section class="px-5 mb-3">
+            <div class="grid grid-cols-4 gap-2">
+                <button onclick="addQuickAmount(50)" class="py-2 rounded-full bg-subtle hover:bg-gray-200/70 active:scale-95 text-xs font-semibold text-ink transition">
+                    +50
+                </button>
+                <button onclick="addQuickAmount(100)" class="py-2 rounded-full bg-subtle hover:bg-gray-200/70 active:scale-95 text-xs font-semibold text-ink transition">
+                    +100
+                </button>
+                <button onclick="addQuickAmount(200)" class="py-2 rounded-full bg-subtle hover:bg-gray-200/70 active:scale-95 text-xs font-semibold text-ink transition">
+                    +200
+                </button>
+                <button onclick="addQuickAmount(500)" class="py-2 rounded-full bg-subtle hover:bg-gray-200/70 active:scale-95 text-xs font-semibold text-ink transition">
+                    +500
+                </button>
+            </div>
+        </section>
+
+        <!-- 5. BORDERLESS CLEAN NUMPAD (Inspired by Coinbase / Wise ultra-clean typographic keypad) -->
+        <section class="px-4 pb-2">
+            <div class="grid grid-cols-3 gap-y-1 text-center">
+                <button onclick="appendDigit('1')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">1</button>
+                <button onclick="appendDigit('2')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">2</button>
+                <button onclick="appendDigit('3')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">3</button>
+                
+                <button onclick="appendDigit('4')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">4</button>
+                <button onclick="appendDigit('5')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">5</button>
+                <button onclick="appendDigit('6')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">6</button>
+                
+                <button onclick="appendDigit('7')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">7</button>
+                <button onclick="appendDigit('8')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">8</button>
+                <button onclick="appendDigit('9')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">9</button>
+                
+                <button onclick="appendDecimal()" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">.</button>
+                <button onclick="appendDigit('0')" class="numpad-key h-14 rounded-2xl font-display text-2xl font-semibold text-ink flex items-center justify-center">0</button>
+                <button onclick="backspace()" oncontextmenu="clearAmount(); return false;" aria-label="Backspace" class="numpad-key h-14 rounded-2xl text-ink flex items-center justify-center">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9.75L14.25 12m0 0l2.25 2.25M14.25 12l2.25-2.25M14.25 12L12 14.25m-2.58 4.92l-6.375-6.375a1.125 1.125 0 010-1.59L9.42 4.83c.211-.211.498-.33.796-.33H19.5a2.25 2.25 0 012.25 2.25v10.5a2.25 2.25 0 01-2.25 2.25h-9.284c-.298 0-.585-.119-.796-.33z" />
+                    </svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- 6. PRIMARY CTA BUTTON (High-contrast pill CTA inspired by Uber / Coinbase) -->
+        <footer class="px-5 pt-2 pb-7">
+            <button id="cta-button" onclick="proceedNext()" disabled
+                class="w-full py-4 rounded-full font-semibold text-base flex items-center justify-center gap-2 transition-all duration-200 bg-subtle text-gray-400 cursor-not-allowed">
+                <span>Next: Select Category</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                </svg>
+            </button>
+        </footer>
+
+        <!-- Non-intrusive Toast Notification -->
+        <div id="toast" class="pointer-events-none opacity-0 translate-y-2 transition-all duration-200 absolute bottom-24 left-1/2 -translate-x-1/2 bg-ink text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap z-50">
+            Proceeding to Category Selection
+        </div>
+
+    </main>
+
+    <script>
+        // Application State
+        let currentType = 'expense'; // 'expense' | 'income'
+        let rawAmount = '0';
+        let previousFormatted = '0';
+        let justUsedQuickAdd = false;
+        let showExactDigits = false; // Toggle between K/M compact view & full normal digits
+        let roundingDirection = 'asc'; // 'asc' (Math.ceil / round up) | 'desc' (Math.floor / round down)
+
+        // DOM References
+        const amountContainerEl = document.getElementById('amount-container');
+        const amountTextEl = document.getElementById('amount-text');
+        const currencyLabelEl = document.getElementById('currency-label');
+        const caretEl = document.getElementById('caret');
+        const ctaButtonEl = document.getElementById('cta-button');
+        const togglePillEl = document.getElementById('toggle-pill');
+        const btnExpenseEl = document.getElementById('btn-expense');
+        const btnIncomeEl = document.getElementById('btn-income');
+        const toastEl = document.getElementById('toast');
+        const compactControlsEl = document.getElementById('compact-controls');
+        const exactValuePreviewEl = document.getElementById('exact-value-preview');
+        const toggleModeBadgeEl = document.getElementById('toggle-mode-badge');
+        const roundingIconEl = document.getElementById('rounding-icon');
+        const roundingLabelEl = document.getElementById('rounding-label');
+        const btnRoundingModeEl = document.getElementById('btn-rounding-mode');
+
+        /**
+         * Switches between Expense and Income modes with semantic color updates
+         */
+        function setType(type) {
+            currentType = type;
+            const isExpense = type === 'expense';
+            togglePillEl.style.transform = isExpense ? 'translateX(0%)' : 'translateX(100%)';
+            togglePillEl.classList.toggle('bg-expense', isExpense);
+            togglePillEl.classList.toggle('bg-income', !isExpense);
+
+            btnExpenseEl.classList.toggle('text-white', isExpense);
+            btnExpenseEl.classList.toggle('text-muted', !isExpense);
+            btnExpenseEl.setAttribute('aria-selected', isExpense);
+
+            btnIncomeEl.classList.toggle('text-white', !isExpense);
+            btnIncomeEl.classList.toggle('text-muted', isExpense);
+            btnIncomeEl.setAttribute('aria-selected', !isExpense);
+
+            caretEl.classList.toggle('bg-expense', isExpense);
+            caretEl.classList.toggle('bg-income', !isExpense);
+        }
+
+        /**
+         * Toggles between abbreviated (K / M / B) view and full exact digits
+         */
+        function toggleExactDisplay() {
+            showExactDigits = !showExactDigits;
+            updateUI(false);
+        }
+
+        /**
+         * Cycles between Ascending (Round Up / Ceiling) and Descending (Round Down / Floor) financial rounding
+         */
+        function cycleRoundingMode() {
+            roundingDirection = roundingDirection === 'asc' ? 'desc' : 'asc';
+            const modeText = roundingDirection === 'asc' ? 'Ascending Rounding (Round Up ↑)' : 'Descending Rounding (Round Down ↓)';
+            showToast(modeText);
+            updateUI(false);
+        }
+
+        /**
+         * Appends a digit to the amount string, or adds to the total if immediately following a quick-add chip
+         */
+        function appendDigit(digit) {
+            if (justUsedQuickAdd) {
+                const currentNumeric = parseFloat(rawAmount) || 0;
+                const addedDigit = parseInt(digit, 10);
+                const nextNumeric = currentNumeric + addedDigit;
+                if (nextNumeric <= 999999999) {
+                    rawAmount = Number.isInteger(nextNumeric)
+                        ? nextNumeric.toString()
+                        : nextNumeric.toFixed(2);
+                }
+                justUsedQuickAdd = false;
+                updateUI(true, true);
+                return;
+            }
+
+            if (rawAmount === '0') {
+                rawAmount = digit;
+            } else {
+                if (rawAmount.includes('.')) {
+                    const parts = rawAmount.split('.');
+                    if (parts[1].length >= 2) return;
+                }
+                if (!rawAmount.includes('.') && rawAmount.length >= 9) return;
+                rawAmount += digit;
+            }
+            updateUI(true);
+        }
+
+        /**
+         * Appends a decimal point if not already present
+         */
+        function appendDecimal() {
+            justUsedQuickAdd = false;
+            if (!rawAmount.includes('.')) {
+                rawAmount += '.';
+                updateUI(true);
+            }
+        }
+
+        /**
+         * Adds a quick chip value to the current numeric amount
+         */
+        function addQuickAmount(value) {
+            const currentNumeric = parseFloat(rawAmount) || 0;
+            const nextNumeric = currentNumeric + value;
+            if (nextNumeric > 999999999) return;
+            
+            rawAmount = Number.isInteger(nextNumeric) 
+                ? nextNumeric.toString() 
+                : nextNumeric.toFixed(2);
+            justUsedQuickAdd = true;
+            updateUI(true, true);
+        }
+
+        /**
+         * Deletes the last character
+         */
+        function backspace() {
+            justUsedQuickAdd = false;
+            if (rawAmount.length <= 1) {
+                rawAmount = '0';
+            } else {
+                rawAmount = rawAmount.slice(0, -1);
+            }
+            updateUI(false);
+        }
+
+        /**
+         * Resets amount to 0
+         */
+        function clearAmount() {
+            justUsedQuickAdd = false;
+            rawAmount = '0';
+            showExactDigits = false;
+            updateUI(false);
+        }
+
+        /**
+         * Formats exact number with commas while preserving trailing decimal points during typing
+         */
+        function formatExactAmount(val) {
+            const parts = val.split('.');
+            const integerFormatted = parseInt(parts[0], 10).toLocaleString('en-US');
+            if (parts.length > 1) {
+                return `${integerFormatted}.${parts[1]}`;
+            }
+            return integerFormatted;
+        }
+
+        /**
+         * Applies directional financial rounding (Ascending = Ceil, Descending = Floor)
+         * at 1 decimal place for K (Thousands), M (Millions), and B (Billions)
+         */
+        function formatCompactAmount(num, direction) {
+            const tiers = [
+                { threshold: 1e9, suffix: 'B' },
+                { threshold: 1e6, suffix: 'M' },
+                { threshold: 1e3, suffix: 'K' }
+            ];
+
+            for (const tier of tiers) {
+                if (num >= tier.threshold) {
+                    const scaled = num / tier.threshold;
+                    const factor = 10; // 1 decimal precision (e.g., 1.2K, 1.3K)
+                    // Avoid floating-point inaccuracy (e.g., 1.2 * 10 = 12.000000000000002)
+                    const scaledTen = Number((scaled * factor).toFixed(6));
+                    const roundedTen = direction === 'asc'
+                        ? Math.ceil(scaledTen)
+                        : Math.floor(scaledTen);
+                    const finalVal = roundedTen / factor;
+
+                    // Handle rollover edge case (e.g. 999,990 asc -> 1000.0K -> 1M)
+                    if (tier.suffix === 'K' && finalVal >= 1000) {
+                        return `${(finalVal / 1000).toFixed(finalVal % 1000 === 0 ? 0 : 1)}M`;
+                    }
+                    if (tier.suffix === 'M' && finalVal >= 1000) {
+                        return `${(finalVal / 1000).toFixed(finalVal % 1000 === 0 ? 0 : 1)}B`;
+                    }
+
+                    const displayNum = Number.isInteger(finalVal) ? finalVal.toString() : finalVal.toFixed(1);
+                    return `${displayNum}${tier.suffix}`;
+                }
+            }
+            return formatExactAmount(rawAmount);
+        }
+
+        /**
+         * Dynamically measures container width and scales font size smoothly so digits never overflow any screen width
+         */
+        function fitAmountToContainer() {
+            const maxFontSize = 64;
+            const minFontSize = 24;
+            let currentSize = maxFontSize;
+
+            amountTextEl.style.fontSize = `${currentSize}px`;
+            currencyLabelEl.style.fontSize = `${Math.round(currentSize * 0.56)}px`;
+            caretEl.style.height = `${Math.round(currentSize * 0.75)}px`;
+
+            const availableWidth = amountContainerEl.clientWidth - 8;
+            while (amountContainerEl.scrollWidth > availableWidth && currentSize > minFontSize) {
+                currentSize -= 2;
+                amountTextEl.style.fontSize = `${currentSize}px`;
+                currencyLabelEl.style.fontSize = `${Math.max(18, Math.round(currentSize * 0.56))}px`;
+                caretEl.style.height = `${Math.max(20, Math.round(currentSize * 0.75))}px`;
+            }
+        }
+
+        /**
+         * Renders per-character digit pop animations, K/M formatting, responsive width fitting, and CTA button state
+         */
+        function updateUI(animateNewDigit = false, isQuickAdd = false) {
+            const numericVal = parseFloat(rawAmount) || 0;
+            const exactFormatted = formatExactAmount(rawAmount);
+            const isThousandsOrMore = numericVal >= 1000;
+
+            // Show or hide the compact/exact & rounding controls when >= 1,000
+            if (isThousandsOrMore) {
+                compactControlsEl.classList.remove('hidden');
+                if (showExactDigits) {
+                    const compactPreview = formatCompactAmount(numericVal, roundingDirection);
+                    exactValuePreviewEl.textContent = `${compactPreview} EGP`;
+                    toggleModeBadgeEl.textContent = 'Compact';
+                    btnRoundingModeEl.classList.add('hidden');
+                } else {
+                    exactValuePreviewEl.textContent = `${exactFormatted} EGP`;
+                    toggleModeBadgeEl.textContent = 'Exact';
+                    btnRoundingModeEl.classList.remove('hidden');
+                    roundingIconEl.textContent = roundingDirection === 'asc' ? '↑' : '↓';
+                    roundingLabelEl.textContent = roundingDirection === 'asc' ? 'Asc' : 'Desc';
+                }
+            } else {
+                compactControlsEl.classList.add('hidden');
+            }
+
+            const displayString = (isThousandsOrMore && !showExactDigits)
+                ? formatCompactAmount(numericVal, roundingDirection)
+                : exactFormatted;
+            
+            // Render individual character spans so newly added digits pop smoothly
+            amountTextEl.innerHTML = '';
+            const chars = displayString.split('');
+            chars.forEach((char, idx) => {
+                const span = document.createElement('span');
+                span.textContent = char;
+                span.className = 'digit-char';
+                
+                // Animate newly typed trailing character or all digits on quick-add
+                if (animateNewDigit && (isQuickAdd || idx === chars.length - 1)) {
+                    span.classList.add('digit-enter');
+                    if (isQuickAdd) {
+                        span.style.animationDelay = `${idx * 18}ms`;
+                    }
+                }
+                amountTextEl.appendChild(span);
+            });
+
+            // Subtle spring bump on quick-add
+            if (isQuickAdd) {
+                amountContainerEl.style.transform = 'scale(1.04)';
+                setTimeout(() => {
+                    amountContainerEl.style.transform = 'scale(1)';
+                }, 130);
+            }
+
+            previousFormatted = displayString;
+
+            // Measure actual rendered width against container width so it adapts to any mobile/desktop viewport
+            fitAmountToContainer();
+
+            if (numericVal > 0) {
+                ctaButtonEl.disabled = false;
+                ctaButtonEl.className = 'w-full py-4 rounded-full font-semibold text-base flex items-center justify-center gap-2 transition-all duration-200 bg-ink text-white shadow-md hover:bg-gray-800 active:scale-[0.98] cursor-pointer';
+            } else {
+                ctaButtonEl.disabled = true;
+                ctaButtonEl.className = 'w-full py-4 rounded-full font-semibold text-base flex items-center justify-center gap-2 transition-all duration-200 bg-subtle text-gray-400 cursor-not-allowed';
+            }
+        }
+
+        // Recalculate digit fit on window/screen resize
+        window.addEventListener('resize', fitAmountToContainer);
+
+        /**
+         * Handles CTA tap
+         */
+        function proceedNext() {
+            const numericVal = parseFloat(rawAmount);
+            if (numericVal <= 0) return;
+            const typeLabel = currentType === 'expense' ? 'Expense' : 'Income';
+            showToast(`${typeLabel}: ${formatExactAmount(rawAmount)} EGP → Next Step`);
+        }
+
+        /**
+         * Displays subtle feedback toast
+         */
+        let toastTimeout;
+        function showToast(message) {
+            toastEl.textContent = message;
+            toastEl.classList.remove('opacity-0', 'translate-y-2');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastEl.classList.add('opacity-0', 'translate-y-2');
+            }, 2200);
+        }
+
+        // Keyboard support for desktop testing
+        window.addEventListener('keydown', (e) => {
+            if (e.key >= '0' && e.key <= '9') appendDigit(e.key);
+            else if (e.key === '.') appendDecimal();
+            else if (e.key === 'Backspace') backspace();
+            else if (e.key === 'Enter') proceedNext();
+        });
+    </script>
+</body>
+</html>

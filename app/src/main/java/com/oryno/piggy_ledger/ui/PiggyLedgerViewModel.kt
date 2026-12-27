@@ -816,7 +816,9 @@ class PiggyLedgerViewModel(
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("PiggyLedgerViewModel", "Perform sync and logout failed", e)
-                _logoutState.value = LogoutState.Error(e.localizedMessage ?: "Logout failed")
+                _logoutState.value = LogoutState.Error(
+                    UserFriendlyErrorMapper.toMessage(context, e, e.message, R.string.error_logout_failed)
+                )
             } finally {
                 logoutInFlight.set(false)
             }
@@ -1080,65 +1082,81 @@ class PiggyLedgerViewModel(
     fun addAccount(
         account: com.oryno.piggy_ledger.data.Account,
         linkedNotificationPackage: String? = null,
-        customKeywords: List<String> = emptyList()
+        customKeywords: List<String> = emptyList(),
+        onResult: ((Result<String>) -> Unit)? = null
     ) {
         viewModelScope.launch {
-            PiggyAnalytics.trackEvent(
-                "account_created",
-                mapOf(
-                    "account_type" to account.type.name,
-                    "provider" to (account.provider ?: ""),
-                    "currency" to account.currency,
-                    "has_initial_balance" to (account.current_balance != 0.0),
-                    "has_linked_notification_app" to !linkedNotificationPackage.isNullOrBlank(),
-                    "custom_keywords_count" to customKeywords.size
-                )
-            )
-            if (!linkedNotificationPackage.isNullOrBlank()) {
-                val hasAccess = isListenerAccessGranted(context)
-                notificationParserPrefs.setAccountNotificationPackage(
-                    accountId = account.id,
-                    packageName = linkedNotificationPackage,
-                    autoEnableIfAccessGranted = hasAccess
-                )
-            }
-            if (customKeywords.isNotEmpty()) {
-                val keywordKey = account.provider?.takeIf { it.isNotBlank() } ?: account.name
-                mergeCustomIdentifierKeywords(keywordKey, customKeywords)
-            }
+            try {
+                val finalLogoUrl = if (
+                    account.type == com.oryno.piggy_ledger.data.AccountType.BANK ||
+                    account.type == com.oryno.piggy_ledger.data.AccountType.CARD ||
+                    account.type == com.oryno.piggy_ledger.data.AccountType.WALLET
+                ) {
+                    val providerOrName = account.provider?.takeIf { it.isNotBlank() } ?: account.name
+                    account.logo_url?.takeIf { it.isNotBlank() }
+                        ?: getOnlineProviderLogoUrl(providerOrName)
+                } else {
+                    account.logo_url
+                }
 
-            if (account.type == com.oryno.piggy_ledger.data.AccountType.BANK ||
-                account.type == com.oryno.piggy_ledger.data.AccountType.CARD ||
-                account.type == com.oryno.piggy_ledger.data.AccountType.WALLET) {
+                val accountToInsert = account.copy(logo_url = finalLogoUrl)
+                repository.insertAccount(accountToInsert)
+                val rowId = accountToInsert.id
 
-                val providerOrName = account.provider?.takeIf { it.isNotBlank() } ?: account.name
-                val domain = getDomainForBank(providerOrName)
-                val logoUrl = "https://www.google.com/s2/favicons?sz=128&domain=$domain"
-                val initialAccount = account.copy(logo_url = logoUrl)
-                repository.insertAccount(initialAccount)
-                val rowId = initialAccount.id
+                if (!linkedNotificationPackage.isNullOrBlank()) {
+                    val hasAccess = isListenerAccessGranted(context)
+                    notificationParserPrefs.setAccountNotificationPackage(
+                        accountId = rowId,
+                        packageName = linkedNotificationPackage,
+                        autoEnableIfAccessGranted = hasAccess
+                    )
+                }
+                if (customKeywords.isNotEmpty()) {
+                    mergeCustomIdentifierKeywords(rowId, customKeywords)
+                }
+
+                PiggyAnalytics.trackEvent(
+                    "account_created",
+                    mapOf(
+                        "account_type" to accountToInsert.type.name,
+                        "provider" to (accountToInsert.provider ?: ""),
+                        "currency" to accountToInsert.currency,
+                        "has_initial_balance" to (accountToInsert.current_balance != 0.0),
+                        "has_linked_notification_app" to !linkedNotificationPackage.isNullOrBlank(),
+                        "custom_keywords_count" to customKeywords.size
+                    )
+                )
 
                 recordStreakAction()
                 com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
                 com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+                com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
 
-                // Fetch and save logo once online in background
-                viewModelScope.launch {
-                    val localPath = downloadAndSaveLogo(context, domain)
-                    if (localPath != null) {
-                        val acc = repository.getAccountById(rowId)
-                        if (acc != null) {
-                            repository.updateAccount(acc.copy(local_logo_path = localPath))
+                // Only download a fallback favicon when no Logo.dev / custom logo URL is already set.
+                if (finalLogoUrl.isNullOrBlank() &&
+                    (accountToInsert.type == com.oryno.piggy_ledger.data.AccountType.BANK ||
+                        accountToInsert.type == com.oryno.piggy_ledger.data.AccountType.CARD ||
+                        accountToInsert.type == com.oryno.piggy_ledger.data.AccountType.WALLET)
+                ) {
+                    val providerOrName = accountToInsert.provider?.takeIf { it.isNotBlank() } ?: accountToInsert.name
+                    val domain = getDomainForBank(providerOrName)
+                    viewModelScope.launch {
+                        val localPath = downloadAndSaveLogo(context, domain)
+                        if (localPath != null) {
+                            val acc = repository.getAccountById(rowId)
+                            if (acc != null) {
+                                repository.updateAccount(acc.copy(local_logo_path = localPath))
+                            }
                         }
                     }
                 }
-            } else {
-                repository.insertAccount(account)
-                recordStreakAction()
-                com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
-                com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
-            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+
+                onResult?.invoke(Result.success(rowId))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("PiggyLedgerViewModel", "Failed to add account", e)
+                onResult?.invoke(Result.failure(e))
             }
         }
     }

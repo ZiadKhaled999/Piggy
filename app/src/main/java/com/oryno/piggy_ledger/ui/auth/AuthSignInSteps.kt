@@ -134,17 +134,30 @@ internal fun SignInEmailStep(
                             onNavigateToOtp()
                         }.onFailure { sendErr ->
                             state.isLoading = false
-                            PiggyAnalytics.trackAuthError("signin", "email", "send_otp_failed")
-                            state.errorMessage = context.getString(
-                                R.string.auth_error_send_otp_failed,
-                                getClerkAuthErrorMessage(context, sendErr)
-                            )
+                            val errMsg = getClerkAuthErrorMessage(context, sendErr)
+                            val isConnErr = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.classify(
+                                throwable = (sendErr as? com.clerk.api.network.serialization.ClerkResult.Failure<*>)?.throwable,
+                                rawMessage = errMsg
+                            ) != com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.ErrorKind.UNKNOWN
+                            PiggyAnalytics.trackAuthError("signin", "email", if (isConnErr) "network_error" else "send_otp_failed")
+                            state.errorMessage = if (isConnErr) {
+                                errMsg
+                            } else {
+                                context.getString(R.string.auth_error_send_otp_failed, errMsg)
+                            }
                         }
                     }
                 }.onFailure { signInErr ->
                     state.isLoading = false
                     val errMessage = getClerkAuthErrorMessage(context, signInErr)
-                    if (errMessage.contains("identifier is invalid", ignoreCase = true) ||
+                    val isNetworkFailure = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.classify(
+                        throwable = (signInErr as? com.clerk.api.network.serialization.ClerkResult.Failure<*>)?.throwable,
+                        rawMessage = errMessage
+                    ) != com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.ErrorKind.UNKNOWN
+                    if (isNetworkFailure) {
+                        PiggyAnalytics.trackAuthError("signin", "email", "network_error")
+                        state.errorMessage = errMessage
+                    } else if (errMessage.contains("identifier is invalid", ignoreCase = true) ||
                         errMessage.contains("not found", ignoreCase = true)
                     ) {
                         PiggyAnalytics.trackAuthError("signin", "email", "account_not_found")
@@ -157,7 +170,7 @@ internal fun SignInEmailStep(
             } catch (e: Exception) {
                 state.isLoading = false
                 PiggyAnalytics.trackError("auth_signin_email", e, errorCategory = "unexpected_error")
-                state.errorMessage = context.getString(R.string.auth_error_signin_failed, e.message ?: "")
+                state.errorMessage = getClerkAuthErrorMessage(context, e)
             }
         }
     }
@@ -302,11 +315,13 @@ internal fun AuthOtpVerificationStep(
                         }
                     }?.onFailure { err ->
                         state.isLoading = false
-                        PiggyAnalytics.trackAuthError("signup", "otp", "invalid_or_expired_otp")
-                        state.errorMessage = context.getString(
-                            R.string.auth_otp_error_invalid,
-                            getClerkAuthErrorMessage(context, err)
-                        )
+                        val errMsg = getClerkAuthErrorMessage(context, err)
+                        val isConnErr = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.classify(
+                            throwable = (err as? com.clerk.api.network.serialization.ClerkResult.Failure<*>)?.throwable,
+                            rawMessage = errMsg
+                        ) != com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.ErrorKind.UNKNOWN
+                        PiggyAnalytics.trackAuthError("signup", "otp", if (isConnErr) "network_error" else "invalid_or_expired_otp")
+                        state.errorMessage = if (isConnErr) errMsg else context.getString(R.string.auth_otp_error_invalid, errMsg)
                     }
             } else if (state.activeSignIn != null) {
                 state.activeSignIn?.verifyCode(state.suOtp)
@@ -331,11 +346,13 @@ internal fun AuthOtpVerificationStep(
                         }
                     }?.onFailure { err ->
                         state.isLoading = false
-                        PiggyAnalytics.trackAuthError("signin", "otp", "invalid_or_expired_otp")
-                        state.errorMessage = context.getString(
-                            R.string.auth_otp_error_invalid,
-                            getClerkAuthErrorMessage(context, err)
-                        )
+                        val errMsg = getClerkAuthErrorMessage(context, err)
+                        val isConnErr = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.classify(
+                            throwable = (err as? com.clerk.api.network.serialization.ClerkResult.Failure<*>)?.throwable,
+                            rawMessage = errMsg
+                        ) != com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.ErrorKind.UNKNOWN
+                        PiggyAnalytics.trackAuthError("signin", "otp", if (isConnErr) "network_error" else "invalid_or_expired_otp")
+                        state.errorMessage = if (isConnErr) errMsg else context.getString(R.string.auth_otp_error_invalid, errMsg)
                     }
             } else {
                 state.isLoading = false

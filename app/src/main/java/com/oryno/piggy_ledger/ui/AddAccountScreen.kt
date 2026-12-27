@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,9 +53,41 @@ import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
 import com.oryno.piggy_ledger.analytics.piggyReplayMask
+import com.oryno.piggy_ledger.service.BankProviderRegistry
+import com.oryno.piggy_ledger.service.SmsParser
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+internal fun sanitizeAccountDecimalInput(input: String, allowNegative: Boolean = false): String {
+    val normalized = SmsParser.convertArabicDigitsAndSymbols(input)
+    val sb = StringBuilder()
+    var hasDot = false
+    for (ch in normalized) {
+        when {
+            ch.isDigit() -> sb.append(ch)
+            ch == '.' && !hasDot -> {
+                sb.append(ch)
+                hasDot = true
+            }
+            ch == '-' && allowNegative && sb.isEmpty() -> sb.append(ch)
+            ch == ',' || ch == ' ' || ch == '\u066C' || ch == '\u060C' || ch == '\u00A0' -> Unit // ignore grouping separators while typing
+        }
+    }
+    return sb.toString()
+}
+
+internal fun parseAccountDecimalInput(raw: String): Double? {
+    val cleaned = SmsParser.convertArabicDigitsAndSymbols(raw)
+        .trim()
+        .replace(",", "")
+        .replace("\u066C", "")
+        .replace("\u060C", "")
+        .replace("\u00A0", "")
+        .replace(" ", "")
+    if (cleaned.isEmpty() || cleaned == "-" || cleaned == "." || cleaned == "-.") return null
+    return cleaned.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
 
 data class ProviderOption(
     val name: String,
@@ -71,75 +104,103 @@ fun AddAccountScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    var currentStep by remember { mutableIntStateOf(0) } // 0: Type, 1: Provider, 2: Name/Style, 3: Balance, 4: Automation/Review
+    val defaultCurrency by viewModel.appCurrency.collectAsState()
+    var currentStep by rememberSaveable { mutableIntStateOf(0) } // 0: Type, 1: Provider, 2: Channel, 3: Name/Style, 4: Balance, 5: Automation/Review
 
-    var name by remember { mutableStateOf("") }
-    var accountLabel by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(AccountType.BANK) }
-    var currency by remember { mutableStateOf("EGP") }
-    var startingBalance by remember { mutableStateOf("") }
-    var excludeFromAll by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var accountLabel by rememberSaveable { mutableStateOf("") }
+    var type by rememberSaveable { mutableStateOf(AccountType.BANK) }
+    var currency by rememberSaveable { mutableStateOf(defaultCurrency.ifBlank { "EGP" }) }
+    var startingBalance by rememberSaveable { mutableStateOf("") }
+    var excludeFromAll by rememberSaveable { mutableStateOf(false) }
 
     // Card specific
-    var creditLimit by remember { mutableStateOf("") }
-    var availableCredit by remember { mutableStateOf("") }
-    var paymentDueDay by remember { mutableStateOf("") }
-    var cardNumbers by remember { mutableStateOf("") }
+    var creditLimit by rememberSaveable { mutableStateOf("") }
+    var availableCredit by rememberSaveable { mutableStateOf("") }
+    var paymentDueDay by rememberSaveable { mutableStateOf("") }
+    var cardNumbers by rememberSaveable { mutableStateOf("") }
 
     // Bank specific
-    var bankAccountNo by remember { mutableStateOf("") }
+    var bankAccountNo by rememberSaveable { mutableStateOf("") }
 
     // Provider / Logo
-    var provider by remember { mutableStateOf("") }
-    var logoUrl by remember { mutableStateOf<String?>(null) }
+    var provider by rememberSaveable { mutableStateOf("") }
+    var logoUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Fees
-    var instaPayFee by remember { mutableStateOf(true) }
+    var instaPayFee by rememberSaveable { mutableStateOf(true) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     // Color & Icon Picker State
-    var selectedColorHex by remember { mutableStateOf("#1E3A8A") }
-    var selectedIconName by remember { mutableStateOf("AccountBalance") }
-    var userCustomizedColor by remember { mutableStateOf(false) }
+    var selectedColorHex by rememberSaveable { mutableStateOf("#1E3A8A") }
+    var selectedIconName by rememberSaveable { mutableStateOf("AccountBalance") }
+    var userCustomizedColor by rememberSaveable { mutableStateOf(false) }
 
     // Alert Tracking Channel
-    var trackingChannel by remember { mutableStateOf(AccountTrackingChannel.SMS) }
+    var trackingChannel by rememberSaveable { mutableStateOf(AccountTrackingChannel.SMS) }
     var showNotificationAccessPrompt by remember { mutableStateOf(false) }
 
     // Automation: Linked App Notifications & Custom Keywords
-    var linkedNotificationPackage by remember { mutableStateOf<String?>(null) }
-    var linkedNotificationAppLabel by remember { mutableStateOf<String?>(null) }
-    var userManuallyPickedApp by remember { mutableStateOf(false) }
-    var isAutoSuggestedApp by remember { mutableStateOf(false) }
-    var customKeywordsInput by remember { mutableStateOf("") }
+    var linkedNotificationPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var linkedNotificationAppLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    var userManuallyPickedApp by rememberSaveable { mutableStateOf(false) }
+    var isAutoSuggestedApp by rememberSaveable { mutableStateOf(false) }
+    var customKeywordsInput by rememberSaveable { mutableStateOf("") }
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var showAppPickerSheet by remember { mutableStateOf(false) }
 
-    val accounts by viewModel.allAccounts.collectAsState()
+    val accounts by viewModel.linkableAccounts.collectAsState()
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        // SMS permission updated
+    ) { grants ->
+        val granted = grants.values.any { it }
+        if (!granted) {
+            ToastUtil.show(
+                context,
+                context.getString(R.string.sms_permission_denied_notice),
+                Toast.LENGTH_SHORT
+            )
+        }
     }
 
-    LaunchedEffect(type, provider, name, currentStep) {
+    // Load installed apps once (avoids scanning PackageManager on every keystroke)
+    LaunchedEffect(Unit) {
+        installedApps = withContext(Dispatchers.IO) {
+            loadInstalledApps(context, null)
+        }
+    }
+
+    // Re-score already loaded apps in memory when type or provider changes
+    LaunchedEffect(type, provider, installedApps, userManuallyPickedApp) {
         if (type == AccountType.CASH) {
             linkedNotificationPackage = null
             linkedNotificationAppLabel = null
             isAutoSuggestedApp = false
-        } else if (currentStep == 5 || currentStep == 2 || provider.isNotBlank()) {
-            val loaded = withContext(Dispatchers.IO) {
-                loadInstalledApps(context, provider.ifBlank { name })
+        } else if (installedApps.isNotEmpty()) {
+            val query = provider.ifBlank { "" }
+            val rescored = if (query.isBlank()) {
+                installedApps
+            } else {
+                installedApps.map { app ->
+                    val score = BankProviderRegistry.scorePackageMatchForProvider(query, app.packageName, app.label)
+                    app.copy(matchScore = score, isFinancial = app.isFinancial || score >= 40)
+                }.sortedWith(
+                    compareByDescending<InstalledAppInfo> { it.matchScore }
+                        .thenByDescending { it.isFinancial }
+                        .thenBy { it.label.lowercase() }
+                )
             }
-            installedApps = loaded
+            if (rescored != installedApps) {
+                installedApps = rescored
+            }
             if (!userManuallyPickedApp) {
-                val bestMatch = loaded.firstOrNull { it.matchScore >= 75 }
+                val bestMatch = if (query.isNotBlank()) rescored.firstOrNull { it.matchScore >= 75 } else null
                 linkedNotificationPackage = bestMatch?.packageName
                 linkedNotificationAppLabel = bestMatch?.label
                 isAutoSuggestedApp = bestMatch != null
             } else if (linkedNotificationPackage != null) {
-                linkedNotificationAppLabel = loaded.firstOrNull { it.packageName == linkedNotificationPackage }?.label
+                linkedNotificationAppLabel = rescored.firstOrNull { it.packageName == linkedNotificationPackage }?.label
                     ?: linkedNotificationAppLabel
             }
         }
@@ -268,6 +329,7 @@ fun AddAccountScreen(
                     0 -> Slide0AccountType(
                         selectedType = type,
                         onTypeSelected = { selected ->
+                            val previousType = type
                             type = selected
                             provider = ""
                             logoUrl = null
@@ -275,10 +337,27 @@ fun AddAccountScreen(
                             linkedNotificationPackage = null
                             linkedNotificationAppLabel = null
                             isAutoSuggestedApp = false
+
+                            // Clear stale fields from the previous account type
+                            if (previousType != selected) {
+                                creditLimit = ""
+                                availableCredit = ""
+                                paymentDueDay = ""
+                                cardNumbers = ""
+                                bankAccountNo = ""
+                                if (previousType == AccountType.CASH && name == "Cash Wallet") {
+                                    name = ""
+                                }
+                            }
+
                             if (selected == AccountType.CASH) {
                                 trackingChannel = AccountTrackingChannel.NONE
+                                instaPayFee = false
                             } else {
                                 trackingChannel = AccountTrackingChannel.SMS
+                                if (previousType == AccountType.CASH) {
+                                    instaPayFee = true
+                                }
                             }
                             if (!userCustomizedColor) {
                                 selectedColorHex = when (selected) {
@@ -301,6 +380,19 @@ fun AddAccountScreen(
                             }
                         },
                         onNext = {
+                            if (!viewModel.canAddAccount(accounts.size)) {
+                                PiggyAnalytics.trackPaywallEvent(
+                                    "limit_paywall_triggered",
+                                    "add_account",
+                                    mapOf("account_count" to accounts.size)
+                                )
+                                viewModel.openPaywall(
+                                    startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.UNLIMITED_ACCOUNTS,
+                                    reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.LIMIT_REACHED,
+                                    limitContext = context.getString(R.string.pw_limit_accounts, accounts.size)
+                                )
+                                return@Slide0AccountType
+                            }
                             PiggyAnalytics.trackEvent(
                                 "account_type_selected",
                                 mapOf("type" to type.name.lowercase())
@@ -357,7 +449,6 @@ fun AddAccountScreen(
                             )
                             trackingChannel = selected
                             if (selected == AccountTrackingChannel.SMS) {
-                                userManuallyPickedApp = true
                                 linkedNotificationPackage = null
                                 linkedNotificationAppLabel = null
                                 isAutoSuggestedApp = false
@@ -467,24 +558,43 @@ fun AddAccountScreen(
                             )
 
                             if (name.isNotBlank() && viewModel.canAddAccount(accounts.size)) {
-                                val parsedCreditLimit = creditLimit.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-                                if (type == AccountType.CARD && creditLimit.isNotBlank() && parsedCreditLimit == null) {
-                                    ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
+                                val parsedCreditLimit = creditLimit.trim().takeIf { it.isNotEmpty() }
+                                    ?.let { parseAccountDecimalInput(it) }
+                                    ?.takeIf { it > 0.0 }
+                                if (type == AccountType.CARD && parsedCreditLimit == null) {
+                                    ToastUtil.show(context, context.getString(R.string.error_enter_valid_credit_limit), Toast.LENGTH_SHORT)
                                     return@Slide4AutomationAndReview
                                 }
                                 val limit = parsedCreditLimit ?: 0.0
 
-                                val parsedAvailable = availableCredit.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { it.isFinite() }
+                                val parsedAvailable = availableCredit.trim().takeIf { it.isNotEmpty() }
+                                    ?.let { parseAccountDecimalInput(it) }
                                 if (type == AccountType.CARD && availableCredit.isNotBlank() && parsedAvailable == null) {
                                     ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
                                     return@Slide4AutomationAndReview
                                 }
                                 val available = parsedAvailable ?: limit
+                                if (type == AccountType.CARD && parsedAvailable != null && parsedAvailable > limit) {
+                                    ToastUtil.show(context, context.getString(R.string.warning_available_exceeds_limit), Toast.LENGTH_SHORT)
+                                }
 
-                                val parsedStarting = startingBalance.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { it.isFinite() }
+                                val parsedStarting = startingBalance.trim().takeIf { it.isNotEmpty() }
+                                    ?.let { parseAccountDecimalInput(it) }
                                 if (type != AccountType.CARD && startingBalance.isNotBlank() && parsedStarting == null) {
                                     ToastUtil.show(context, context.getString(R.string.error_enter_valid_target_amount), Toast.LENGTH_SHORT)
                                     return@Slide4AutomationAndReview
+                                }
+
+                                val rawDueDay = paymentDueDay.trim()
+                                val validatedDueDay = if (type == AccountType.CARD && rawDueDay.isNotEmpty()) {
+                                    val dayInt = rawDueDay.toIntOrNull()
+                                    if (dayInt == null || dayInt !in 1..31) {
+                                        ToastUtil.show(context, context.getString(R.string.error_invalid_due_day), Toast.LENGTH_SHORT)
+                                        return@Slide4AutomationAndReview
+                                    }
+                                    dayInt
+                                } else {
+                                    null
                                 }
 
                                 val initialBalance = if (type == AccountType.CARD) {
@@ -492,8 +602,11 @@ fun AddAccountScreen(
                                 } else {
                                     parsedStarting ?: 0.0
                                 }
-                                val clampedDueDay = paymentDueDay.trim().toIntOrNull()?.coerceIn(1, 31)
-                                val effectiveInstaPayFee = if (currency.equals("EGP", ignoreCase = true)) instaPayFee else false
+                                val effectiveInstaPayFee = if (type != AccountType.CASH && currency.equals("EGP", ignoreCase = true)) {
+                                    instaPayFee
+                                } else {
+                                    false
+                                }
 
                                 val finalLogoUrl = logoUrl ?: getOnlineProviderLogoUrl(provider)
                                 val parsedKeywords = customKeywordsInput
@@ -519,8 +632,8 @@ fun AddAccountScreen(
                                         starting_balance = initialBalance,
                                         exclude_from_all = excludeFromAll,
                                         credit_limit = parsedCreditLimit,
-                                        available_credit = parsedAvailable ?: parsedCreditLimit,
-                                        payment_due_day = clampedDueDay,
+                                        available_credit = if (type == AccountType.CARD) available else null,
+                                        payment_due_day = validatedDueDay,
                                         card_numbers = cardNumbers.takeIf { it.isNotBlank() },
                                         bank_account_no = bankAccountNo.takeIf { it.isNotBlank() },
                                         provider = provider.takeIf { it.isNotBlank() },
@@ -528,22 +641,25 @@ fun AddAccountScreen(
                                         label = accountLabel.takeIf { it.isNotBlank() }
                                     ),
                                     linkedNotificationPackage = finalLinkedPackage,
-                                    customKeywords = parsedKeywords
+                                    customKeywords = parsedKeywords,
+                                    onResult = { result ->
+                                        result.onSuccess {
+                                            com.oryno.piggy_ledger.ui.ToastUtil.show(
+                                                context,
+                                                context.getString(R.string.toast_account_added),
+                                                Toast.LENGTH_SHORT
+                                            )
+                                            onBack()
+                                        }.onFailure {
+                                            isSubmitting = false
+                                            com.oryno.piggy_ledger.ui.ToastUtil.show(
+                                                context,
+                                                context.getString(R.string.error_could_not_save_account),
+                                                Toast.LENGTH_SHORT
+                                            )
+                                        }
+                                    }
                                 )
-                                PiggyAnalytics.trackEvent(
-                                    "account_created",
-                                    mapOf(
-                                        "account_type" to type.name.lowercase(),
-                                        "currency" to currency,
-                                        "tracking_channel" to trackingChannel.name.lowercase()
-                                    )
-                                )
-                                com.oryno.piggy_ledger.ui.ToastUtil.show(
-                                    context,
-                                    context.getString(R.string.toast_account_added),
-                                    Toast.LENGTH_SHORT
-                                )
-                                onBack()
                             } else if (name.isNotBlank()) {
                                 PiggyAnalytics.trackPaywallEvent(
                                     "limit_paywall_triggered",
@@ -827,12 +943,12 @@ fun Slide1ProviderSelection(
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
+                                contentDescription = stringResource(R.string.close),
                                 tint = Color(0xFF94A3B8),
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -863,8 +979,7 @@ fun Slide1ProviderSelection(
                     FilterChip(
                         selected = isSel,
                         onClick = { selectedRegion = region },
-                        label = { Text(region, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
-                        modifier = Modifier.height(32.dp)
+                        label = { Text(region, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) }
                     )
                 }
                 items(categoryOptions.filter { it != "All" }) { cat ->
@@ -872,8 +987,7 @@ fun Slide1ProviderSelection(
                     FilterChip(
                         selected = isSel,
                         onClick = { selectedCategory = if (isSel) "All" else cat },
-                        label = { Text(cat, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
-                        modifier = Modifier.height(32.dp)
+                        label = { Text(cat, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) }
                     )
                 }
             }
@@ -1265,6 +1379,7 @@ fun Slide2NameAndCustomization(
                         val isSelected = selectedColorHex.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(if (isCompactWidth) 34.dp else 38.dp)
                                 .clip(CircleShape)
                                 .background(color)
@@ -1466,12 +1581,10 @@ fun Slide3CurrencyAndBalance(
                 OutlinedTextField(
                     value = startingBalance,
                     onValueChange = { input ->
-                        if (input.isEmpty() || input.all { it.isDigit() || it == '.' }) {
-                            onStartingBalanceChange(input)
-                        }
+                        onStartingBalanceChange(sanitizeAccountDecimalInput(input, allowNegative = true))
                     },
                     placeholder = { Text(stringResource(R.string.zero_amount_placeholder)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .fillMaxWidth()
                         .piggyReplayMask()
@@ -1505,10 +1618,10 @@ fun Slide3CurrencyAndBalance(
                     OutlinedTextField(
                         value = creditLimit,
                         onValueChange = { input ->
-                            if (input.isEmpty() || input.all { it.isDigit() || it == '.' }) onCreditLimitChange(input)
+                            onCreditLimitChange(sanitizeAccountDecimalInput(input, allowNegative = false))
                         },
                         placeholder = { Text(stringResource(R.string.credit_limit_hint)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
                             .fillMaxWidth()
                             .piggyReplayMask()
@@ -1536,10 +1649,10 @@ fun Slide3CurrencyAndBalance(
                     OutlinedTextField(
                         value = availableCredit,
                         onValueChange = { input ->
-                            if (input.isEmpty() || input.all { it.isDigit() || it == '.' }) onAvailableCreditChange(input)
+                            onAvailableCreditChange(sanitizeAccountDecimalInput(input, allowNegative = false))
                         },
                         placeholder = { Text(creditLimit.ifBlank { "Same as credit limit" }) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier
                             .fillMaxWidth()
                             .piggyReplayMask()
@@ -1804,11 +1917,11 @@ fun Slide4AutomationAndReview(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 val displayBalance = if (accountType == AccountType.CARD) {
-                    val limit = creditLimit.toDoubleOrNull() ?: 0.0
-                    val avail = availableCredit.toDoubleOrNull() ?: limit
+                    val limit = parseAccountDecimalInput(creditLimit) ?: 0.0
+                    val avail = parseAccountDecimalInput(availableCredit) ?: limit
                     avail - limit
                 } else {
-                    startingBalance.toDoubleOrNull() ?: 0.0
+                    parseAccountDecimalInput(startingBalance) ?: 0.0
                 }
 
                 Text(
@@ -1981,7 +2094,11 @@ fun Slide4AutomationAndReview(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = stringResource(R.string.channel_notification_linked_app),
+                                            text = if (isAutoSuggestedApp) {
+                                                "${stringResource(R.string.channel_notification_linked_app)} • ${stringResource(R.string.auto_suggested_label)}"
+                                            } else {
+                                                stringResource(R.string.channel_notification_linked_app)
+                                            },
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = TextLight
@@ -1995,12 +2112,26 @@ fun Slide4AutomationAndReview(
                                     }
                                     TextButton(
                                         onClick = onOpenAppPicker,
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                         colors = ButtonDefaults.textButtonColors(contentColor = PinkPrimary)
                                     ) {
                                         Text(
                                             text = stringResource(R.string.channel_notification_change_app),
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = onClearLinkedApp,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("review_clear_linked_app_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.remove_linked_app),
+                                            tint = TextLight,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -2017,7 +2148,7 @@ fun Slide4AutomationAndReview(
                     HorizontalDivider(color = Color(0xFFF1F5F9))
                 }
 
-                if (currency.equals("EGP", ignoreCase = true)) {
+                if (accountType != AccountType.CASH && currency.equals("EGP", ignoreCase = true)) {
                     // InstaPay Fee Toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),

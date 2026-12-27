@@ -1,0 +1,47 @@
+appId: com.oryno.piggy_ledger
+name: Toggle Locale (ar-EG / en) and Theme Check
+tags:
+  - smoke
+  - locale
+  - i18n
+---
+# NOTE: Piggy Ledger's Theme.kt currently defines only LightColorScheme
+# (no in-app dark/light mode toggle exists in SettingsScreen.kt yet).
+# This flow verifies live locale toggling between Egyptian Arabic (ar-EG) and
+# English (en) via the real LanguageSelectionScreen / Settings flow.
+
+- launchApp:
+    clearState: true
+
+# Fresh start opens LanguageSelectionScreen with verified testTags
+- extendedWaitUntil:
+    visible:
+      id: "language_selection_screen"
+    timeout: 15000
+
+# Select Egyptian Arabic (ar-EG)
+- tapOn:
+    id: "language_option_ar_eg"
+- assertVisible:
+    id: "language_option_ar_eg"
+- assertVisible: "تقدر تغير اللغة بعدين من الإعدادات."
+
+# Switch back to English (en)
+- tapOn:
+    id: "language_option_en"
+- assertVisible: "You can change this later in settings."
+
+# Switch to Egyptian Arabic once more and verify Continue button stays usable
+- tapOn:
+    id: "language_option_ar_eg"
+- assertVisible:
+    id: "language_continue_button"
+
+# Switch back to English before exiting so subsequent flows run in en
+- tapOn:
+    id: "language_option_en"
+- tapOn:
+    id: "language_continue_button"
+
+# Verify app stays healthy in light theme (LightColorScheme) without crashing
+- assertNotVisible: "Piggy Ledger keeps stopping"

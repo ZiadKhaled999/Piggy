@@ -352,11 +352,17 @@ internal fun SignUpPasswordStep(
                             }
                             .onFailure { err ->
                                 state.isLoading = false
-                                PiggyAnalytics.trackAuthError("signup", "password", "send_otp_failed")
-                                state.errorMessage = context.getString(
-                                    R.string.auth_error_send_otp_failed,
-                                    getClerkAuthErrorMessage(context, err)
-                                )
+                                val errMsg = getClerkAuthErrorMessage(context, err)
+                                val isConnErr = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.classify(
+                                    throwable = (err as? com.clerk.api.network.serialization.ClerkResult.Failure<*>)?.throwable,
+                                    rawMessage = errMsg
+                                ) != com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.ErrorKind.UNKNOWN
+                                PiggyAnalytics.trackAuthError("signup", "password", if (isConnErr) "network_error" else "send_otp_failed")
+                                state.errorMessage = if (isConnErr) {
+                                    errMsg
+                                } else {
+                                    context.getString(R.string.auth_error_send_otp_failed, errMsg)
+                                }
                             }
                     }
                 }.onFailure { err ->
@@ -367,7 +373,7 @@ internal fun SignUpPasswordStep(
             } catch (e: Exception) {
                 state.isLoading = false
                 PiggyAnalytics.trackError("auth_signup_password", e, errorCategory = "unexpected_error")
-                state.errorMessage = context.getString(R.string.auth_error_signup_failed, e.message ?: "")
+                state.errorMessage = getClerkAuthErrorMessage(context, e)
             }
         }
     }

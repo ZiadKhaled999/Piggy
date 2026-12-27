@@ -1,0 +1,52 @@
+appId: com.oryno.piggy_ledger
+name: Add Expense Transaction Entry
+tags:
+  - smoke
+  - transactions
+---
+# Opens the real 4-step AddTransactionScreen via the verified shortcut extra
+# (`shortcut_action = add_transaction`, see res/xml/shortcuts.xml & MainActivity.kt).
+- launchApp:
+    clearState: false
+    arguments:
+      shortcut_action: "add_transaction"
+
+- extendedWaitUntil:
+    visible: "Expense"
+    timeout: 15000
+
+- tapOn: "Expense"
+
+# Enter amount via the real POS quick-add chip (+100) and keypad digits
+- tapOn: "+100"
+- assertVisible: "100"
+
+# Step 1 -> Step 2: Category selection
+- tapOn: "Next: Select Category"
+- extendedWaitUntil:
+    visible: "Food"
+    timeout: 10000
+- tapOn: "Food"
+
+# Step 2 -> Step 3: Account selection
+- tapOn: "Next: Select Account"
+- extendedWaitUntil:
+    visible: "Next: Add Description"
+    timeout: 10000
+- tapOn: "Next: Add Description"
+
+# Step 3 -> Step 4: Date, Fees & Confirmation
+- extendedWaitUntil:
+    visible: "Next: Date & Fees"
+    timeout: 10000
+- tapOn: "Next: Date & Fees"
+
+- extendedWaitUntil:
+    visible: "Confirm & Add Transaction"
+    timeout: 10000
+- tapOn: "Confirm & Add Transaction"
+
+# Confirm modal closes cleanly back to app content
+- extendedWaitUntil:
+    notVisible: "Confirm & Add Transaction"
+    timeout: 10000

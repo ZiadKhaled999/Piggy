@@ -187,7 +187,7 @@ fun AuthScreen(
                         state = authState,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onNavigateToOtp = {
                             navController.navigate(SignInOtpStepRoute) {
@@ -213,7 +213,7 @@ fun AuthScreen(
                         isSignUpMode = false,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onSignUpVerified = {}
                     )
@@ -227,7 +227,7 @@ fun AuthScreen(
                         state = authState,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onContinueToEmail = {
                             navController.navigate(SignUpEmailStepRoute) {
@@ -251,7 +251,7 @@ fun AuthScreen(
                         state = authState,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onContinueToPassword = {
                             navController.navigate(SignUpPasswordStepRoute) {
@@ -266,7 +266,7 @@ fun AuthScreen(
                         state = authState,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onNavigateToOtp = {
                             navController.navigate(SignUpOtpStepRoute) {
@@ -290,7 +290,7 @@ fun AuthScreen(
                         isSignUpMode = true,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onSignUpVerified = {
                             navController.navigate(SignUpAvatarStepRoute) {
@@ -306,7 +306,7 @@ fun AuthScreen(
                         state = authState,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onContinueToPhone = {
                             authState.errorMessage = null
@@ -322,7 +322,7 @@ fun AuthScreen(
                         state = authState,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onContinueToBirthDate = {
                             authState.errorMessage = null
@@ -338,7 +338,7 @@ fun AuthScreen(
                         state = authState,
                         onBack = {
                             authState.errorMessage = null
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         onSubmitProfile = { saveBirthDate ->
                             scope.launch {

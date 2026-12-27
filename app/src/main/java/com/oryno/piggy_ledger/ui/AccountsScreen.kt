@@ -1112,6 +1112,7 @@ fun AccountsScreen(
 
     // BOTTOM SHEET - ACCOUNT SWITCHER
     if (showAccountSwitcher) {
+        var expandedAccountIds by remember { mutableStateOf(setOf<String>()) }
         ModalBottomSheet(
             onDismissRequest = { showAccountSwitcher = false },
             containerColor = Color.White
@@ -1178,15 +1179,36 @@ fun AccountsScreen(
                     // Individual accounts
                     items(accounts) { account ->
                         val isSelected = selectedAccountId == account.id
+                        val displayName = if (!account.label.isNullOrBlank()) {
+                            "${account.name} (${account.label})"
+                        } else {
+                            account.name
+                        }
+                        val isLongTitle = displayName.length > 20
+                        val isExpanded = expandedAccountIds.contains(account.id)
+                        val visibleName = if (isLongTitle && !isExpanded) {
+                            "${displayName.take(20)}..."
+                        } else {
+                            displayName
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    viewModel.selectAccount(account.id)
-                                    showAccountSwitcher = false
+                                    if (isSelected && isLongTitle) {
+                                        expandedAccountIds = if (isExpanded) {
+                                            expandedAccountIds - account.id
+                                        } else {
+                                            expandedAccountIds + account.id
+                                        }
+                                    } else {
+                                        viewModel.selectAccount(account.id)
+                                        showAccountSwitcher = false
+                                    }
                                 }
                                 .background(if (isSelected) PinkPrimary.copy(alpha = 0.05f) else Color.Transparent)
-                                .padding(horizontal = 24.dp, vertical = 14.dp),
+                                .padding(horizontal = 24.dp, vertical = 14.dp)
+                                .testTag("switch_account_item_${account.id}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             BrandLogo(
@@ -1200,17 +1222,14 @@ fun AccountsScreen(
                             Spacer(modifier = Modifier.width(16.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
-                                val displayName = if (!account.label.isNullOrBlank()) {
-                                    "${account.name} (${account.label})"
-                                } else {
-                                    account.name
-                                }
                                 Text(
-                                    text = displayName,
+                                    text = visibleName,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
                                     color = NavyDark,
-                                    modifier = Modifier.piggyReplayMask()
+                                    modifier = Modifier
+                                        .piggyReplayMask()
+                                        .testTag("switch_account_title_${account.id}")
                                 )
                                 val localizedType = when (account.type) {
                                     com.oryno.piggy_ledger.data.AccountType.BANK -> stringResource(R.string.bank)

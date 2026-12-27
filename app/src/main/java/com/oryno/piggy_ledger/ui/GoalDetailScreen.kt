@@ -121,7 +121,58 @@ fun GoalDetailScreen(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberLazyListState()
     
-    if (goal == null) return
+    if (goal == null) {
+        androidx.activity.compose.BackHandler(onBack = onBack)
+        Scaffold(
+            containerColor = Color(0xFFF8FAFC),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.goal_details_title),
+                            fontWeight = FontWeight.Bold,
+                            color = NavyDark
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back_icon),
+                                tint = NavyDark
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF8FAFC))
+                )
+            }
+        ) { missingPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(missingPadding)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.goal_not_found_message),
+                    fontSize = 15.sp,
+                    color = TextLight,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = onBack,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text(stringResource(R.string.go_back), color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        return
+    }
 
     val savedAmount = transactions.sumOf { it.amount }
     val progress = if (goal.targetAmount > 0) (savedAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f

@@ -95,17 +95,12 @@ private val excludedSystemPrefixes = listOf(
 
 fun loadInstalledApps(context: Context, providerOrName: String? = null): List<InstalledAppInfo> {
     val pm = context.packageManager
-    val packages = try {
-        pm.getInstalledPackages(0)
-    } catch (_: Exception) {
-        return emptyList()
-    }
+    val appEntries = linkedMapOf<String, InstalledAppInfo>()
 
-    return packages.mapNotNull { pkg ->
-        val ai = pkg.applicationInfo ?: return@mapNotNull null
-        val pkgName = pkg.packageName ?: return@mapNotNull null
-        if (pkgName == context.packageName) return@mapNotNull null
-        if (excludedSystemPrefixes.any { pkgName.startsWith(it) }) return@mapNotNull null
+    fun recordApp(pkgName: String, ai: ApplicationInfo, isLaunchable: Boolean) {
+        if (pkgName.isBlank() || pkgName == context.packageName) return
+        if (!isLaunchable && excludedSystemPrefixes.any { pkgName.startsWith(it) }) return
+        if (appEntries.containsKey(pkgName)) return
 
         val label = try {
             pm.getApplicationLabel(ai).toString().trim().ifBlank { pkgName }
@@ -117,18 +112,41 @@ fun loadInstalledApps(context: Context, providerOrName: String? = null): List<In
         val isUpdatedSystemApp = (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
         val isLikelyFin = BankProviderRegistry.isLikelyFinancialApp(pkgName, label)
 
-        if (!isUserApp && !isUpdatedSystemApp && !isLikelyFin) {
-            return@mapNotNull null
+        if (!isLaunchable && !isUserApp && !isUpdatedSystemApp && !isLikelyFin) {
+            return
         }
 
         val score = BankProviderRegistry.scorePackageMatchForProvider(providerOrName, pkgName, label)
-        InstalledAppInfo(
+        appEntries[pkgName] = InstalledAppInfo(
             packageName = pkgName,
             label = label,
             isFinancial = isLikelyFin || score >= 40,
             matchScore = score
         )
-    }.sortedWith(
+    }
+
+    // 1. All launchable apps (user + system apps exposed via MAIN/LAUNCHER <queries>)
+    try {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val activities = pm.queryIntentActivities(launcherIntent, 0)
+        for (resolveInfo in activities) {
+            val ai = resolveInfo.activityInfo?.applicationInfo ?: continue
+            val pkgName = resolveInfo.activityInfo?.packageName ?: ai.packageName ?: continue
+            recordApp(pkgName, ai, isLaunchable = true)
+        }
+    } catch (_: Exception) {}
+
+    // 2. Supplement with any installed user / updated / likely-financial packages without launcher activities
+    try {
+        val packages = pm.getInstalledPackages(0)
+        for (pkg in packages) {
+            val ai = pkg.applicationInfo ?: continue
+            val pkgName = pkg.packageName ?: continue
+            recordApp(pkgName, ai, isLaunchable = false)
+        }
+    } catch (_: Exception) {}
+
+    return appEntries.values.sortedWith(
         compareByDescending<InstalledAppInfo> { it.matchScore }
             .thenByDescending { it.isFinancial }
             .thenBy { it.label.lowercase() }
@@ -329,20 +347,10 @@ fun AppPickerBottomSheet(
     onDismiss: () -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var showAllApps by remember { mutableStateOf(false) }
 
-    val hasSuggestedApps = remember(apps) { apps.any { it.isFinancial || it.matchScore > 0 } }
-    val baseList = remember(apps, showAllApps, hasSuggestedApps, searchQuery) {
-        if (showAllApps || !hasSuggestedApps || searchQuery.isNotBlank()) {
-            apps
-        } else {
-            apps.filter { it.isFinancial || it.matchScore > 0 || it.packageName == selectedPackage }
-        }
-    }
-
-    val filteredApps = remember(baseList, searchQuery) {
-        if (searchQuery.isBlank()) baseList
-        else baseList.filter {
+    val filteredApps = remember(apps, searchQuery) {
+        if (searchQuery.isBlank()) apps
+        else apps.filter {
             it.label.contains(searchQuery, ignoreCase = true) ||
                 it.packageName.contains(searchQuery, ignoreCase = true)
         }
@@ -410,20 +418,13 @@ fun AppPickerBottomSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !showAllApps,
-                    onClick = { showAllApps = false },
-                    label = { Text(stringResource(R.string.filter_suggested_apps)) },
-                    modifier = Modifier.testTag("app_picker_filter_suggested")
-                )
-                FilterChip(
-                    selected = showAllApps,
-                    onClick = { showAllApps = true },
-                    label = { Text(stringResource(R.string.filter_all_apps)) },
-                    modifier = Modifier.testTag("app_picker_filter_all")
-                )
-            }
+            Text(
+                text = "${filteredApps.size} ${if (filteredApps.size == 1) "app" else "apps"}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextLight,
+                modifier = Modifier.padding(start = 2.dp)
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 

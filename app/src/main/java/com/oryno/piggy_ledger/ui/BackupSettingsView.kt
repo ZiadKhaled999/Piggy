@@ -95,7 +95,14 @@ fun BackupSettingsView(
                         }
                         ToastUtil.show(context, context.getString(R.string.export_success, "JSON"), android.widget.Toast.LENGTH_SHORT)
                     } catch (e: Exception) {
-                        ToastUtil.show(context, context.getString(R.string.export_failed, e.message ?: "Unknown error"), android.widget.Toast.LENGTH_LONG)
+                        ToastUtil.show(
+                            context,
+                            context.getString(
+                                R.string.export_failed,
+                                UserFriendlyErrorMapper.toMessage(context, e, e.message, R.string.error_storage_access)
+                            ),
+                            android.widget.Toast.LENGTH_LONG
+                        )
                     }
                 }
             }
@@ -116,7 +123,14 @@ fun BackupSettingsView(
                         }
                         ToastUtil.show(context, context.getString(R.string.export_success, "CSV"), android.widget.Toast.LENGTH_SHORT)
                     } catch (e: Exception) {
-                        ToastUtil.show(context, context.getString(R.string.export_failed, e.message ?: "Unknown error"), android.widget.Toast.LENGTH_LONG)
+                        ToastUtil.show(
+                            context,
+                            context.getString(
+                                R.string.export_failed,
+                                UserFriendlyErrorMapper.toMessage(context, e, e.message, R.string.error_storage_access)
+                            ),
+                            android.widget.Toast.LENGTH_LONG
+                        )
                     }
                 }
             }
@@ -137,7 +151,14 @@ fun BackupSettingsView(
                         }
                         ToastUtil.show(context, context.getString(R.string.export_success, "EXCEL"), android.widget.Toast.LENGTH_SHORT)
                     } catch (e: Exception) {
-                        ToastUtil.show(context, context.getString(R.string.export_failed, e.message ?: "Unknown error"), android.widget.Toast.LENGTH_LONG)
+                        ToastUtil.show(
+                            context,
+                            context.getString(
+                                R.string.export_failed,
+                                UserFriendlyErrorMapper.toMessage(context, e, e.message, R.string.error_storage_access)
+                            ),
+                            android.widget.Toast.LENGTH_LONG
+                        )
                     }
                 }
             }
@@ -162,7 +183,7 @@ fun BackupSettingsView(
                     delay(1200)
 
                     if (content.isBlank()) {
-                        ToastUtil.show(context, "Selected file is empty.", android.widget.Toast.LENGTH_LONG)
+                        ToastUtil.show(context, context.getString(R.string.error_import_empty), android.widget.Toast.LENGTH_LONG)
                         importState = ImportState.Idle
                         return@launch
                     }
@@ -184,14 +205,21 @@ fun BackupSettingsView(
                         backupData.streakDates.isEmpty() &&
                         backupData.warnings.isEmpty()
                     ) {
-                        ToastUtil.show(context, "No valid ledger entries found in the file.", android.widget.Toast.LENGTH_LONG)
+                        ToastUtil.show(context, context.getString(R.string.error_import_no_entries), android.widget.Toast.LENGTH_LONG)
                         importState = ImportState.Idle
                     } else {
                         importState = ImportState.Preview(backupData)
                     }
                 } catch (e: Exception) {
                     android.util.Log.e("BackupSettingsView", "Import file parse failed", e)
-                    ToastUtil.show(context, context.getString(R.string.import_failed_msg, e.localizedMessage ?: "Unknown error"), android.widget.Toast.LENGTH_LONG)
+                    ToastUtil.show(
+                        context,
+                        context.getString(
+                            R.string.import_failed_msg,
+                            UserFriendlyErrorMapper.toMessage(context, e, e.message, R.string.error_corrupt_file)
+                        ),
+                        android.widget.Toast.LENGTH_LONG
+                    )
                     importState = ImportState.Idle
                 }
             }

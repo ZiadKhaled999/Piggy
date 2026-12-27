@@ -367,7 +367,11 @@ class TransferViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            errorMessage = ex.message ?: "Transfer failed. Please check account balances."
+                            errorMessage = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeMessageOrDefault(
+                                throwable = ex,
+                                rawMessage = ex.message,
+                                defaultMessage = "Transfer couldn't be completed. Please check your account balances and try again."
+                            )
                         )
                     }
                 }
@@ -375,7 +379,11 @@ class TransferViewModel(
                 _uiState.update {
                     it.copy(
                         isSubmitting = false,
-                        errorMessage = ex.message ?: "Transfer failed. Please check account balances."
+                        errorMessage = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeMessageOrDefault(
+                            throwable = ex,
+                            rawMessage = ex.message,
+                            defaultMessage = "Transfer couldn't be completed. Please check your account balances and try again."
+                        )
                     )
                 }
             }

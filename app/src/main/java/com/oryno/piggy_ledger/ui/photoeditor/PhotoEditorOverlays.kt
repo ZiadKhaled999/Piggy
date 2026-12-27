@@ -87,8 +87,8 @@ fun CropOverlayCanvas(
     val scrimPath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
     val cornerFadePath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
     val bracketPath = remember { Path() }
-    val scrimColor = remember { Color(0xFFFFF5F8).copy(alpha = 0.72f) }
-    val cornerFadeColor = remember { Color(0xFFFFF5F8).copy(alpha = 0.42f) }
+    val scrimColor = remember { Color(0xFF0F172A).copy(alpha = 0.28f) }
+    val cornerFadeColor = remember { Color(0xFF0F172A).copy(alpha = 0.26f) }
     val circleDashColor = remember { PinkPrimary.copy(alpha = 0.85f) }
     val gridShadowColor = remember { NavyDark.copy(alpha = 0.14f) }
     val frameShadowColor = remember { NavyDark.copy(alpha = 0.16f) }
@@ -306,7 +306,7 @@ fun PerspectiveOverlayCanvas(
     val quadPath = remember { Path() }
     val scrimPath = remember { Path().apply { fillType = PathFillType.EvenOdd } }
     val loupeOval = remember { Path() }
-    val scrimColor = remember { Color(0xFFFFF5F8).copy(alpha = 0.65f) }
+    val scrimColor = remember { Color(0xFF0F172A).copy(alpha = 0.28f) }
     val meshColor = remember { Color.White.copy(alpha = 0.45f) }
     val quadShadowColor = remember { NavyDark.copy(alpha = 0.22f) }
     val handleShadowColor = remember { NavyDark.copy(alpha = 0.28f) }

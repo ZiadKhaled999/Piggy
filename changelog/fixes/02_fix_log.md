@@ -286,3 +286,24 @@ if backend adds the route) but no longer load-bearing. No Room schema change →
 
 
 
+
+## Applied (8-Item UI Polish, Image Editor Fixes, Friendly Errors & Home Goals — 2026-12-27)
+- [x] **Subscription Search (`SubscriptionsScreen.kt`)**: Removed static close `X` (kept active clear `X` + `BackHandler`), added intelligent Logo.dev **Add it Now** empty-state CTA wired into `AddSubscriptionSlideScreen`.
+- [x] **Spending Velocity (`SpendingVelocityScreen.kt`)**: Continuous width-based font scaling across pills (`FlowRow`), scrubber tooltip (`48.dp` close target), clamped chart labels, and responsive share modal.
+- [x] **Image Editor (`ImageCropEditor.kt`, `PhotoEditorControls.kt`, `PhotoEditorOverlays.kt`)**: Collapsed top bar into a single seamless row (Close, Aspect Ratio, Undo, Redo only), replaced milky haze scrims with crisp dimming, upgraded `FilterQuality.High`, defaulted `showCircleGuide` and crop overlay off until Crop is tapped.
+- [x] **Loans Delete Sheet (`LoanDetailBottomSheet.kt`)**: Replaced inline delete strip with Goals-style `ModalBottomSheet` featuring copyable name and type-to-confirm validation.
+- [x] **Switch Account Sheet (`AccountsScreen.kt`)**: Truncated titles > 20 chars with `...` and toggled full title inline when clicking an already-selected long account.
+- [x] **Add Transaction Headers (`AddTransactionScreen.kt`)**: Compacted shared top header/dots and replaced 2-line stacked heading blocks with single-line captions on Select Category and Target Account.
+- [x] **Friendly Errors (`UserFriendlyErrorMapper.kt` + 11 call sites)**: Centralized localized network/DNS/timeout/SSL/server/storage/parse error mapping so raw hostnames like `clerk.piggyapp.top` never leak to users.
+- [x] **Home Saving Goals (`DashboardScreen.kt`)**: Filtered `GoalsHorizontalList` to uncompleted goals only.
+- [x] **Verified**: `compile_applet` succeeded; `PhotoEditorTest`, `SpendingVelocityTest`, and `UserFriendlyErrorMapperTest` passed (`BUILD SUCCESSFUL`).
+- [x] **Changelog**: Updated `CHANGELOG.md` (`4.4.7.2026.12.27`) and created `changelog/2026-12-27_ui_polish_image_editor_errors_and_goals.md`.
+
+## Applied (Add Account Audit, White Blank Screen Fixes, App Picker, Notification Parser & Minimalist Channel Options — 2026-12-27)
+- [x] **App Picker (`AndroidManifest.xml`, `InstalledAppPicker.kt`)**: Added Play-compliant `MAIN`/`LAUNCHER` `<queries>` intent (no `QUERY_ALL_PACKAGES`), merged `queryIntentActivities` + `getInstalledPackages` to display all launchable phone apps, and removed the `Suggested` / `All Apps` filter chip row from `AppPickerBottomSheet`.
+- [x] **Notification Parser & Keyword Parity (`BankNotificationListenerService.kt`, `BankProviderRegistry.kt`)**: Added `EXTRA_TEXT_LINES` and `tickerText` extraction plus `CancellationException`-safe logging; excluded `isSystemAccount` from `resolveAccount()`; added `collectCustomKeywordsForAccount()` resolving `account.id`, `provider`, `name`, `label`, and canonical provider display keys (from **Account Identifiers**) for both SMS and Notification parsers.
+- [x] **Minimalist Channel Options (`SlideMessageChannel.kt`)**: Redesigned SMS vs App Notifications cards with animated borders/rings, expandable linked-app row, live Notification Access banner, and `48.dp` touch targets.
+- [x] **Add Account Flow (`AddAccountScreen.kt`, `PiggyLedgerViewModel.kt`, `ProviderCatalog.kt`, `LogoHelper.kt`, `DashboardScreen.kt`, `EditAccountScreen.kt`)**: Applied `AA-01`..`AA-10` fixes (linkable account limit checks, Room-first insert + `onResult`, preserved Logo.dev URLs + fixed domain regex/encoding, wallet domains, Arabic-Indic/comma/overdraft decimal helpers, required credit limit & strict due-day validation, clearing stale type fields, single-pass app scan, `rememberSaveable`, `account.id`-scoped keywords, clear-app & auto-suggested badge, deduplicated analytics & providers, `48.dp` touch targets).
+- [x] **White Blank Screen Fixes (`PiggyLedgerApp.kt`, `AuthScreen.kt`, `GoalDetailScreen.kt`, `AssetDetailScreen.kt`, `EditAccountScreen.kt`, `SettingsScreen.kt`)**: Applied `WS-01`..`WS-08` fixes (`safePopBackStack`, `safePopOrGoHome`, `navigateToTopLevelTab`, guarded auth reset & Pro Velocity route, missing-item fallbacks, exhaustive `SettingsMode` `when`, `linkableAccounts` for Add Transaction, removed bottom-bar `.blur(20.dp)`).
+- [x] **Changelog**: Updated `CHANGELOG.md` and created `changelog/2026-12-27_add_account_blank_screen_and_notification_parser.md`.
+

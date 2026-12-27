@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -202,8 +203,10 @@ class PhotoEditorTest {
         composeRule.onNodeWithTag("photo_editor_aspect_button")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("photo_editor_top_mirror").assertIsDisplayed()
-        composeRule.onNodeWithTag("photo_editor_top_rotate").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("photo_editor_top_straighten").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("photo_editor_top_mirror").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("photo_editor_top_rotate").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("photo_editor_top_perspective").fetchSemanticsNodes().isEmpty())
 
         composeRule.onNodeWithTag("photo_tool_crop").assertIsDisplayed()
         composeRule.onNodeWithTag("photo_tool_straighten").assertIsDisplayed()
@@ -211,12 +214,13 @@ class PhotoEditorTest {
         composeRule.onNodeWithTag("photo_tool_perspective").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("photo_tool_mirror").performScrollTo().assertIsDisplayed()
 
-        // Open Aspect Ratio BottomSheet menu
+        // Tap Crop explicitly to activate crop frame, then open Aspect Ratio BottomSheet menu
+        composeRule.onNodeWithTag("photo_tool_crop").performScrollTo().performClick()
         composeRule.onNodeWithTag("photo_editor_aspect_button").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("photo_editor_aspect_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("aspect_sheet_circle_guide_switch").assertIsDisplayed()
+        composeRule.onNodeWithTag("aspect_sheet_circle_guide_switch").assertIsDisplayed().assertIsOff()
         composeRule.onNodeWithTag("aspect_preset_freeform").assertIsDisplayed()
         composeRule.onNodeWithTag("aspect_preset_square").assertIsDisplayed()
 
@@ -246,9 +250,9 @@ class PhotoEditorTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("photo_editor_done_button").assertIsEnabled()
 
-        // Mirror & Rotate push Undo entries
-        composeRule.onNodeWithTag("photo_editor_top_mirror").performClick()
-        composeRule.onNodeWithTag("photo_editor_top_rotate").performClick()
+        // Bottom-dock Mirror & Rotate push Undo entries
+        composeRule.onNodeWithTag("photo_tool_mirror").performScrollTo().performClick()
+        composeRule.onNodeWithTag("photo_tool_rotate").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("photo_editor_hold_original").assertIsDisplayed()

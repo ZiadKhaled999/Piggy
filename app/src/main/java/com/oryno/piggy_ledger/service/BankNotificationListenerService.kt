@@ -4,7 +4,9 @@ import android.app.Notification
 import android.content.pm.PackageManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import com.oryno.piggy_ledger.data.NotificationParserPrefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,8 +37,19 @@ class BankNotificationListenerService : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().trim()
         val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty().trim()
+        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.mapNotNull { it?.toString()?.trim()?.takeIf { line -> line.isNotEmpty() } }
+            .orEmpty()
+        val ticker = n.tickerText?.toString().orEmpty().trim()
 
-        val fullText = buildNotificationText(title = title, text = text, bigText = bigText, subText = subText)
+        val fullText = buildNotificationText(
+            title = title,
+            text = text,
+            bigText = bigText,
+            subText = subText,
+            textLines = textLines,
+            ticker = ticker
+        )
         if (fullText.isBlank()) return
         if (isOneTimeCode(fullText)) return
 
@@ -45,30 +58,36 @@ class BankNotificationListenerService : NotificationListenerService() {
         val key = sbn.key
 
         scope.launch {
-            val prefs = NotificationParserPrefs(applicationContext)
-            if (!prefs.enabled.first()) return@launch
+            try {
+                val prefs = NotificationParserPrefs(applicationContext)
+                if (!prefs.enabled.first()) return@launch
 
-            val watched = prefs.watchedPackages.first()
-            if (pkg !in watched) return@launch
+                val watched = prefs.watchedPackages.first()
+                if (pkg !in watched) return@launch
 
-            val contentHash = fullText.hashCode().toString()
-            val derivedId = "$key|$contentHash|$postTime"
+                val contentHash = fullText.hashCode().toString()
+                val derivedId = "$key|$contentHash|$postTime"
 
-            synchronized(seenKeys) {
-                if (seenKeys.containsKey(derivedId)) return@launch
-                seenKeys[derivedId] = contentHash
+                synchronized(seenKeys) {
+                    if (seenKeys.containsKey(derivedId)) return@launch
+                    seenKeys[derivedId] = contentHash
+                }
+
+                val appLabel = resolveAppLabel(pkg)
+
+                TransactionIngestor.ingest(
+                    context = applicationContext,
+                    senderLabel = appLabel,
+                    rawBody = fullText,
+                    source = TransactionIngestor.SOURCE_NOTIFICATION,
+                    sourceKey = derivedId,
+                    notificationPackage = pkg
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("BankNotifListener", "Failed to process notification from $pkg", e)
             }
-
-            val appLabel = resolveAppLabel(pkg)
-
-            TransactionIngestor.ingest(
-                context = applicationContext,
-                senderLabel = appLabel,
-                rawBody = fullText,
-                source = TransactionIngestor.SOURCE_NOTIFICATION,
-                sourceKey = derivedId,
-                notificationPackage = pkg
-            )
         }
     }
 
@@ -102,7 +121,9 @@ class BankNotificationListenerService : NotificationListenerService() {
             title: String,
             text: String,
             bigText: String,
-            subText: String = ""
+            subText: String = "",
+            textLines: List<String> = emptyList(),
+            ticker: String = ""
         ): String {
             val primaryBody = when {
                 bigText.isNotBlank() && text.isNotBlank() && bigText.contains(text, ignoreCase = true) -> bigText
@@ -110,6 +131,8 @@ class BankNotificationListenerService : NotificationListenerService() {
                 bigText.isNotBlank() && text.isBlank() -> bigText
                 text.isNotBlank() && bigText.isBlank() -> text
                 bigText.isNotBlank() && text.isNotBlank() -> "$text | $bigText"
+                textLines.isNotEmpty() -> textLines.joinToString(" | ")
+                ticker.isNotBlank() -> ticker
                 else -> ""
             }
 
@@ -120,9 +143,13 @@ class BankNotificationListenerService : NotificationListenerService() {
             if (primaryBody.isNotBlank()) {
                 parts.add(primaryBody)
             }
+            for (line in textLines) {
+                if (line.isNotBlank() && parts.none { it.contains(line, ignoreCase = true) }) {
+                    parts.add(line)
+                }
+            }
             if (subText.isNotBlank() &&
-                !primaryBody.contains(subText, ignoreCase = true) &&
-                !title.contains(subText, ignoreCase = true)
+                parts.none { it.contains(subText, ignoreCase = true) }
             ) {
                 parts.add(subText)
             }

@@ -4,6 +4,27 @@ Format: **`MAJOR.MINOR.PATCH.YYYY.MM.DD`** — strictly tagged with **`[New]`**,
 
 ---
 
+## 4.4.7.2026.12.27
+
+- **[New]** Added an intelligent **Add it Now** empty-state CTA in Subscription Search showing the searched platform's logo (via Logo.dev with monogram fallback) and a `+` button that opens the add flow prefilled.
+- **[Improved]** Removed the duplicate static close `X` button in the Subscription Search bar, keeping only the active clear `X` while typing (with system Back exiting search).
+- **[Improved]** Made all fonts, daily burn and projection pills, scrubber tooltip rows, floating chart labels, and share sheet controls on the **Spending Velocity** (orange chart) screen scale smoothly across narrow and wide screens without clipping or collisions.
+- **[Improved]** Streamlined the **Image Editor** top bar into a single seamless row matching the body background with only Close, Aspect Ratio, Undo, and Redo — removing duplicated Straighten, Mirror, Rotate, and Perspective icons.
+- **[Fixed]** Removed the milky default haze/blur overlay in the **Image Editor** (main, Straighten, Rotate, and Perspective), upgraded bitmap rendering to `FilterQuality.High`, and kept the circular crop guide off until you explicitly tap **Crop**.
+- **[Improved]** Replaced the inline loan/payoff delete strip with a minimalist **Delete Record** bottom sheet matching Goals — featuring a copyable name and type-to-confirm validation before enabling deletion.
+- **[Improved]** Truncated long account titles in the **Switch Account** bottom sheet past 20 characters with `...`; tapping a selected long account toggles its full title inline.
+- **[Improved]** Compacted the top progress header and removed extra stacked subtitle spacing on both the **Select Category** and **Target Account** steps in Add Transaction so more list items fit on screen.
+- **[Fixed]** Replaced raw DNS, network, timeout, SSL, server, storage, and parsing error dumps across sign-in, sign-up, profile, backup, billing, transfers, wealth, subscriptions, logout, and sync with clear, localized user-friendly messages.
+- **[Fixed]** Filtered out completed goals from the Home screen **Saving Goals** section so only active, uncompleted goals appear.
+- **[Fixed]** Resolved all audited **Add New Account** issues: accurate free-tier account limits (excluding seeded system accounts), Room-first save order with result callback and error handling, preserved Logo.dev URLs (plus safer URL encoding and wallet domains), decimal/Arabic-Indic/overdraft parsing with required credit limit and strict `1..31` due-day validation, clearing stale fields on type switch, single-pass app loading (no per-keystroke rescanning), `rememberSaveable` wizard state, account-scoped custom keywords, wired clear-app action and auto-suggested badge, deduplicated Alex Bank/FAB providers, and `48.dp` touch targets.
+- **[Fixed]** Eliminated intermittent **white blank screens** by guarding all back-stack pops (`safePopBackStack()` / `safePopOrGoHome()`), fixing Dashboard tab navigation (removing `inclusive = true`), pre-gating Pro Velocity Chart navigation, adding reactive missing-item fallbacks on Goal, Asset, and Edit Account screens, making Settings mode routing exhaustive, passing only linkable accounts into Add Transaction, and removing the risky bottom-bar `blur(20.dp)` effect.
+- **[Improved]** Updated the **Choose Service App** picker to remove the **Suggested** tab and show all launchable phone apps via Play-compliant `MAIN`/`LAUNCHER` package visibility.
+- **[Improved]** Redesigned the **SMS vs App Notifications** tracking options step with a minimalist, animated card layout, live notification-access status banner, and `48.dp` touch targets.
+- **[Fixed]** Improved **Notification Parser** text extraction (`EXTRA_TEXT_LINES` and `tickerText` fallbacks plus error logging), excluded system accounts from auto-matching, and matched **Account Identifiers** custom keywords canonically across both SMS and Notification parsers.
+- **[New]** Added the full GitHub Actions CI test suite (`.github/workflows/test-suit.yml`) with native GitHub notifications and artifacts (`jvm-reports`, `maestro-reports`, `firebase-robo-reports`, and `piggy-ledger-report-md`), a reusable Markdown report generator, three Maestro E2E flows (savings goal, expense entry, and `ar-EG`/`en` locale toggle), and deterministic 500K-case JVM property/fuzz tests covering Egyptian bank/wallet SMS parsing, FX rounding, gold/silver/certificate valuation, loan ledger/amortization invariants, and Arabic-safe decimal parsing.
+
+---
+
 ## 4.4.7.2026.12.26
 
 - **[Fixed]** Fixed GitHub Actions builds so each completed build now publishes a versioned GitHub Release with the `.aab` file attached (while still keeping the workflow artifact).

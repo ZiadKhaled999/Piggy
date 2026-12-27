@@ -92,7 +92,11 @@ fun EditAccountScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val account = remember { viewModel.allAccounts.value.find { it.id == accountId } }
+    val allAccounts by viewModel.allAccounts.collectAsState()
+    val account = remember(allAccounts, accountId) {
+        allAccounts.find { it.id == accountId && !it.is_deleted }
+    }
+    var hasInitializedFields by remember(accountId) { mutableStateOf(false) }
     
     var name by remember { mutableStateOf("") }
     var accountLabel by remember { mutableStateOf("") }
@@ -227,24 +231,26 @@ fun EditAccountScreen(
         "#1E293B" to "Slate"
     )
 
-    LaunchedEffect(account) {
-        account?.let {
-            name = it.name
-            type = it.type
-            currency = it.currency
-            startingBalance = it.starting_balance.toString()
-            currentBalance = it.current_balance.toString()
-            excludeFromAll = it.exclude_from_all
-            creditLimit = it.credit_limit?.toString() ?: ""
-            availableCredit = it.available_credit?.toString() ?: ""
-            paymentDueDay = it.payment_due_day?.toString() ?: ""
-            cardNumbers = it.card_numbers ?: ""
-            bankAccountNo = it.bank_account_no ?: ""
-            provider = it.provider ?: ""
-            instaPayFee = it.insta_pay_fee
-            selectedColorHex = it.icon_color
-            selectedIconName = it.icon_name
-            accountLabel = it.label ?: ""
+    LaunchedEffect(account?.id) {
+        val current = account ?: return@LaunchedEffect
+        if (!hasInitializedFields) {
+            name = current.name
+            type = current.type
+            currency = current.currency
+            startingBalance = current.starting_balance.toString()
+            currentBalance = current.current_balance.toString()
+            excludeFromAll = current.exclude_from_all
+            creditLimit = current.credit_limit?.toString() ?: ""
+            availableCredit = current.available_credit?.toString() ?: ""
+            paymentDueDay = current.payment_due_day?.toString() ?: ""
+            cardNumbers = current.card_numbers ?: ""
+            bankAccountNo = current.bank_account_no ?: ""
+            provider = current.provider ?: ""
+            instaPayFee = current.insta_pay_fee
+            selectedColorHex = current.icon_color
+            selectedIconName = current.icon_name
+            accountLabel = current.label ?: ""
+            hasInitializedFields = true
         }
     }
 
@@ -258,10 +264,12 @@ fun EditAccountScreen(
         }
     }
 
-    LaunchedEffect(customIdentifiers, account) {
+    LaunchedEffect(customIdentifiers, account?.id) {
         if (!isKeywordsInitialized && account != null) {
             val key = account.provider?.takeIf { it.isNotBlank() } ?: account.name
-            val existing = customIdentifiers[key] ?: customIdentifiers[account.name]
+            val existing = customIdentifiers[account.id]
+                ?: customIdentifiers[key]
+                ?: customIdentifiers[account.name]
             if (!existing.isNullOrEmpty()) {
                 customKeywordsInput = existing.joinToString(", ")
                 isKeywordsInitialized = true
@@ -269,13 +277,17 @@ fun EditAccountScreen(
         }
     }
 
-    LaunchedEffect(provider, name, linkedNotificationPackage) {
-        val loaded = withContext(Dispatchers.IO) {
-            loadInstalledApps(context, provider.ifBlank { name })
+    LaunchedEffect(Unit) {
+        installedApps = withContext(Dispatchers.IO) {
+            loadInstalledApps(context, null)
         }
-        installedApps = loaded
-        linkedNotificationAppLabel = linkedNotificationPackage?.let { pkg ->
-            loaded.firstOrNull { it.packageName == pkg }?.label ?: pkg
+    }
+
+    LaunchedEffect(provider, linkedNotificationPackage, installedApps) {
+        if (installedApps.isNotEmpty()) {
+            linkedNotificationAppLabel = linkedNotificationPackage?.let { pkg ->
+                installedApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+            }
         }
     }
 
@@ -292,6 +304,55 @@ fun EditAccountScreen(
     fun openSheet(type: BottomSheetType) {
         bottomSheetType = type
         showBottomSheet = true
+    }
+
+    if (account == null) {
+        Scaffold(
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.edit_account),
+                            fontWeight = FontWeight.Black,
+                            fontSize = 18.sp,
+                            color = NavyDark
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.close), tint = NavyDark)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                )
+            },
+            containerColor = Color(0xFFF8FAFC)
+        ) { missingPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(missingPadding)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.account_not_found_message),
+                    fontSize = 15.sp,
+                    color = TextLight,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = onBack,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text(stringResource(R.string.go_back), color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        return
     }
 
     Scaffold(
@@ -399,13 +460,12 @@ fun EditAccountScreen(
                                     accountId = accountId,
                                     packageName = if (type != AccountType.CASH) linkedNotificationPackage else null
                                 )
-                                val keywordKey = trimmedProvider.takeIf { it.isNotBlank() } ?: trimmedName
                                 val parsedKeywords = customKeywordsInput
                                     .split(',', ';', '\n')
                                     .map { it.trim() }
                                     .filter { it.isNotEmpty() }
-                                if (type != AccountType.CASH && keywordKey.isNotBlank()) {
-                                    viewModel.setCustomIdentifierKeywords(keywordKey, parsedKeywords)
+                                if (type != AccountType.CASH) {
+                                    viewModel.setCustomIdentifierKeywords(accountId, parsedKeywords)
                                 }
                                 com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.toast_account_updated), Toast.LENGTH_SHORT)
                                 onBack()

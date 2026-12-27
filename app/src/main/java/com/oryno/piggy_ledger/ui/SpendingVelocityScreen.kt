@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -188,6 +191,7 @@ fun SpendingVelocityScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpendingVelocityContent(
     data: SpendingVelocityMatrixData,
@@ -238,13 +242,9 @@ fun SpendingVelocityContent(
     ) {
         val isCompactW = maxWidth < 360.dp
         val isCompactH = maxHeight < 660.dp
-        val widthScale = when {
-            maxWidth < 330.dp -> 0.76f
-            maxWidth < 360.dp -> 0.85f
-            maxWidth < 395.dp -> 0.93f
-            else -> 1f
-        }
+        val widthScale = (maxWidth.value / 390f).coerceIn(0.68f, 1.18f)
         val lengthScale = when {
+            headlineStr.length >= 11 -> 0.62f
             headlineStr.length >= 9 -> 0.72f
             headlineStr.length >= 7 -> 0.84f
             else -> 1f
@@ -354,21 +354,24 @@ fun SpendingVelocityContent(
 
             // Daily Burn & Projection Metrics Pill
             if (data.isCurrentOngoingPeriod && data.dailyBurnRate > 0.0) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF222226),
-                        modifier = Modifier.padding(horizontal = 3.dp)
+                        color = Color(0xFF222226)
                     ) {
                         Text(
                             text = "${stringResource(R.string.velocity_daily_burn)}: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.dailyBurnRate)}/d",
                             color = Color(0xFFD4D4D8),
-                            fontSize = 11.5.sp,
+                            fontSize = (11.5f * widthScale).coerceIn(9.5f, 13.5f).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .piggyReplayMask()
@@ -376,14 +379,15 @@ fun SpendingVelocityContent(
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF222226),
-                        modifier = Modifier.padding(horizontal = 3.dp)
+                        color = Color(0xFF222226)
                     ) {
                         Text(
                             text = "${stringResource(R.string.velocity_projected_total)}: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.projectedTotal)}",
                             color = Color(0xFFFFA26B),
-                            fontSize = 11.5.sp,
+                            fontSize = (11.5f * widthScale).coerceIn(9.5f, 13.5f).sp,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .piggyReplayMask()
@@ -401,6 +405,9 @@ fun SpendingVelocityContent(
                 val bCum = data.activeCumulativeSeries.getOrNull(bIdx) ?: 0.0
                 val bBench = data.benchmarkCumulativeSeries.getOrNull(bIdx) ?: 0.0
                 val isPastActive = bIdx > data.activeCutoffIndex
+                val cardTitleSp = (12.5f * widthScale).coerceIn(10f, 14.5f).sp
+                val cardBodySp = (12f * widthScale).coerceIn(9.5f, 14f).sp
+                val cardDeltaSp = (11f * widthScale).coerceIn(9f, 13f).sp
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
@@ -409,6 +416,7 @@ fun SpendingVelocityContent(
                     border = BorderStroke(1.dp, Color(0xFF3B3B42)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 600.dp)
                         .padding(horizontal = 16.dp)
                         .testTag("velocity_scrubber_card")
                 ) {
@@ -421,61 +429,77 @@ fun SpendingVelocityContent(
                             Text(
                                 text = "${stringResource(R.string.velocity_scrubber_bucket)} $bLabel ($bDate)",
                                 color = Color(0xFFFAFAFA),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = cardTitleSp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
                             Surface(
                                 onClick = { selectedBucket = null },
                                 shape = CircleShape,
                                 color = Color.Transparent,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(28.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = stringResource(R.string.close),
                                         tint = Color(0xFF9CA3AF),
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isPastActive) "Spend: —" else "Spend: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bSpend)}",
                                     color = Color(0xFFD4D4D8),
-                                    fontSize = 12.sp,
+                                    fontSize = cardBodySp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.piggyReplayMask(!isPastActive)
                                 )
                                 Text(
                                     text = if (isPastActive) "Cumulative: —" else "Total: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bCum)}",
                                     color = Color(0xFFFFA26B),
-                                    fontSize = 12.sp,
+                                    fontSize = cardBodySp,
                                     fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.piggyReplayMask(!isPastActive)
                                 )
                             }
                             if (data.benchmarkMode != VelocityBenchmarkMode.NONE && data.benchmarkFullTotal > 0.0) {
                                 val delta = bCum - bBench
                                 val isAhead = delta <= 0.0
-                                Column(horizontalAlignment = Alignment.End) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Text(
                                         text = "Benchmark: $currencySymbol${String.format(Locale.getDefault(), "%,.0f", bBench)}",
                                         color = Color(0xFFA1A1AA),
-                                        fontSize = 12.sp,
+                                        fontSize = cardBodySp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.piggyReplayMask()
                                     )
                                     if (!isPastActive) {
                                         Text(
                                             text = if (isAhead) "${stringResource(R.string.velocity_pace_ahead)} ($currencySymbol${String.format(Locale.getDefault(), "%,.0f", abs(delta))})" else "${stringResource(R.string.velocity_pace_behind)} (+$currencySymbol${String.format(Locale.getDefault(), "%,.0f", abs(delta))})",
                                             color = if (isAhead) Color(0xFF34D399) else Color(0xFFFF6626),
-                                            fontSize = 11.sp,
+                                            fontSize = cardDeltaSp,
                                             fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.piggyReplayMask()
                                         )
                                     }
@@ -753,21 +777,29 @@ private fun PixelMatrixCumulativeChart(
                 Offset(cellX + cellSize / 2f, cellTop + cellSize / 2f)
             } else null
 
+            val maxLabelWidthPx = actualGridW.roundToInt().coerceAtLeast(1)
             val benchStyle = TextStyle(
                 color = Color(0xFF7A7A82),
-                fontSize = (12.5f * fontScale).sp,
+                fontSize = (12.5f * fontScale).coerceIn(9.5f, 15f).sp,
                 fontWeight = FontWeight.Medium
             )
             var benchLabelBounds: androidx.compose.ui.geometry.Rect? = null
             if (hasBenchmark) {
                 val benchTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.benchmarkFullTotal)}"
                 val benchText = "${data.benchmarkLabelPrefix}: $benchTotalStr"
-                val measuredBench = textMeasurer.measure(text = benchText, style = benchStyle)
+                val measuredBench = textMeasurer.measure(
+                    text = benchText,
+                    style = benchStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxLabelWidthPx)
+                )
                 val maxBenchCol = benchRowsList.indices.maxByOrNull { benchRowsList[it] } ?: (cols - 1)
                 val benchTopY = with(density) {
                     (originBottom - benchRowsList[maxBenchCol] * (cellSize + gap) - measuredBench.size.height - 6.dp.toPx()).coerceAtLeast(0f)
                 }
-                val benchX = (originLeft + actualGridW - measuredBench.size.width).coerceAtLeast(0f)
+                val benchX = (originLeft + actualGridW - measuredBench.size.width)
+                    .coerceIn(originLeft, (originLeft + actualGridW - measuredBench.size.width).coerceAtLeast(originLeft))
                 benchLabelBounds = androidx.compose.ui.geometry.Rect(
                     left = benchX,
                     top = benchTopY,
@@ -779,20 +811,28 @@ private fun PixelMatrixCumulativeChart(
                     style = benchStyle,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .offset { IntOffset(benchX.roundToInt(), benchTopY.roundToInt()) }
+                        .widthIn(max = with(density) { actualGridW.toDp() })
                         .piggyReplayMask()
                 )
             }
 
             val activeStyle = TextStyle(
                 color = Color(0xFFD4D4D8),
-                fontSize = (13f * fontScale).sp,
+                fontSize = (13f * fontScale).coerceIn(10f, 15.5f).sp,
                 fontWeight = FontWeight.SemiBold
             )
             val activeTotalStr = if (isPrivacyMode) "••••" else "$currencySymbol${String.format(Locale.getDefault(), "%,.0f", data.activeTotalSoFar)}"
             val activeText = "${data.activeLabelPrefix}: $activeTotalStr"
-            val measuredActive = textMeasurer.measure(text = activeText, style = activeStyle)
+            val measuredActive = textMeasurer.measure(
+                text = activeText,
+                style = activeStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxLabelWidthPx)
+            )
             val rawPeakX = peakCenter?.x ?: (originLeft + cutoff * (cellSize + gap) + cellSize / 2f)
             var activeX = (rawPeakX - measuredActive.size.width / 2f)
                 .coerceIn(originLeft, (originLeft + actualGridW - measuredActive.size.width).coerceAtLeast(originLeft))
@@ -818,8 +858,10 @@ private fun PixelMatrixCumulativeChart(
                 style = activeStyle,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .offset { IntOffset(activeX.roundToInt(), activeY.roundToInt()) }
+                    .widthIn(max = with(density) { actualGridW.toDp() })
                     .piggyReplayMask()
             )
         }
@@ -891,139 +933,169 @@ fun SpendingVelocityShareModal(
                 }
 
                 // Bottom White Share Sheet Card matching Streak sharing modal
-                Surface(
+                BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                    color = Color.White
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    Column(
+                    val sheetScale = (maxWidth.value / 390f).coerceIn(0.75f, 1.12f)
+                    val actionCircleSize = (64f * sheetScale).coerceIn(48f, 68f).dp
+                    val actionIconSize = (28f * sheetScale).coerceIn(22f, 30f).dp
+                    val actionLabelSp = (13f * sheetScale).coerceIn(10.5f, 14f).sp
+
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 20.dp)
+                            .widthIn(max = 560.dp),
+                        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                        color = Color.White
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val shareModalTitle = stringResource(R.string.velocity_share_modal_title)
-                            Text(
-                                text = shareModalTitle,
-                                fontSize = responsiveTitleSize(20f, shareModalTitle),
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            )
-                            IconButton(
-                                onClick = onDismiss,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(36.dp)
-                                    .background(Color(0xFFF1F5F9), CircleShape)
-                                    .testTag("velocity_share_close_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.close),
-                                    tint = Color(0xFF334155),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceAround,
-                            verticalAlignment = Alignment.CenterVertically
+                                .navigationBarsPadding()
+                                .padding(horizontal = 24.dp, vertical = 20.dp)
                         ) {
-                            // Messages
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val shareModalTitle = stringResource(R.string.velocity_share_modal_title)
+                                Text(
+                                    text = shareModalTitle,
+                                    fontSize = responsiveTitleSize(20f, shareModalTitle),
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF22C55E))
-                                        .clickable(onClick = onShareMessages)
-                                        .testTag("velocity_share_messages_btn"),
-                                    contentAlignment = Alignment.Center
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                )
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(36.dp)
+                                        .background(Color(0xFFF1F5F9), CircleShape)
+                                        .testTag("velocity_share_close_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Comment,
-                                        contentDescription = stringResource(R.string.streak_share_messages),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(28.dp)
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.close),
+                                        tint = Color(0xFF334155),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = stringResource(R.string.streak_share_messages),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF475569)
-                                )
                             }
 
-                            // Save Image
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFF1F5F9))
-                                        .clickable(onClick = onSaveImage)
-                                        .testTag("velocity_share_save_btn"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDownward,
-                                        contentDescription = stringResource(R.string.streak_share_save_image),
-                                        tint = Color(0xFF0F172A),
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = stringResource(R.string.streak_share_save_image),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF475569)
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(24.dp))
 
-                            // More
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFF1F5F9))
-                                        .clickable(onClick = onShareMore)
-                                        .testTag("velocity_share_more_btn"),
-                                    contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceAround,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                // Messages
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreHoriz,
-                                        contentDescription = stringResource(R.string.streak_share_more),
-                                        tint = Color(0xFF0F172A),
-                                        modifier = Modifier.size(28.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(actionCircleSize)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF22C55E))
+                                            .clickable(onClick = onShareMessages)
+                                            .testTag("velocity_share_messages_btn"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Comment,
+                                            contentDescription = stringResource(R.string.streak_share_messages),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.streak_share_messages),
+                                        fontSize = actionLabelSp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF475569),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = stringResource(R.string.streak_share_more),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF475569)
-                                )
+
+                                // Save Image
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(actionCircleSize)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFF1F5F9))
+                                            .clickable(onClick = onSaveImage)
+                                            .testTag("velocity_share_save_btn"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDownward,
+                                            contentDescription = stringResource(R.string.streak_share_save_image),
+                                            tint = Color(0xFF0F172A),
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.streak_share_save_image),
+                                        fontSize = actionLabelSp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF475569),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+
+                                // More
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(actionCircleSize)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFF1F5F9))
+                                            .clickable(onClick = onShareMore)
+                                            .testTag("velocity_share_more_btn"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.MoreHoriz,
+                                            contentDescription = stringResource(R.string.streak_share_more),
+                                            tint = Color(0xFF0F172A),
+                                            modifier = Modifier.size(actionIconSize)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.streak_share_more),
+                                        fontSize = actionLabelSp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF475569),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
                     }

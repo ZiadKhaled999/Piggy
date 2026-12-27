@@ -148,6 +148,7 @@ fun SubscriptionsScreen(
     var activeMainTab by remember { mutableStateOf(MainSubNavTab.UPCOMING) }
     var isAddScreenOpen by remember { mutableStateOf(false) }
     var selectedCatalogItem by remember { mutableStateOf<CatalogItem?>(null) }
+    var addFlowInitialStep by remember { mutableIntStateOf(1) }
     var editingSub by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var subToPayNow by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var subForOptions by remember { mutableStateOf<SubscriptionEntity?>(null) }
@@ -214,10 +215,12 @@ fun SubscriptionsScreen(
             existingSub = editingSub,
             accounts = uiState.accounts,
             catalogServices = viewModel.catalogServices,
+            initialStep = addFlowInitialStep,
             onBackToDashboard = {
                 isAddScreenOpen = false
                 selectedCatalogItem = null
                 editingSub = null
+                addFlowInitialStep = 1
             },
             onSaveSubscription = { name, domain, amount, currency, cycle, accountId, category, hasTrial, trialDays, startDateMs, endDateMs, reminderEnabled, renewalLeadDaysList, trialReminderEnabled, trialLeadDaysList ->
                 if (editingSub != null) {
@@ -430,10 +433,27 @@ fun SubscriptionsScreen(
                             searchQuery = ""
                         },
                         uiState = uiState,
+                        catalogServices = viewModel.catalogServices,
                         spec = spec,
                         isPrivacyMode = isPrivacyMode,
                         onSubscriptionClick = { sub -> selectedDetailSubId = sub.id },
-                        onOptionsClick = { sub -> subForOptions = sub }
+                        onOptionsClick = { sub -> subForOptions = sub },
+                        onAddSearchedSubscription = { matchedCatalog, rawQuery ->
+                            val cleanName = matchedCatalog?.name ?: rawQuery.trim()
+                            val cleanDomain = matchedCatalog?.domain?.takeIf { it.isNotBlank() }
+                                ?: cleanName.lowercase(Locale.getDefault()).replace(" ", "")
+                            editingSub = null
+                            selectedCatalogItem = matchedCatalog ?: CatalogItem(
+                                name = cleanName,
+                                domain = cleanDomain,
+                                defaultAmountEgp = 100.0,
+                                defaultAmountUsd = 10.0,
+                                defaultCategory = "subscriptions"
+                            )
+                            addFlowInitialStep = if (matchedCatalog != null) 3 else 2
+                            isSearchActive = false
+                            isAddScreenOpen = true
+                        }
                     )
                 } else if (activeMainTab == MainSubNavTab.UPCOMING) {
                     // VIEW 1: UPCOMING SUBSCRIPTIONS DASHBOARD
@@ -524,11 +544,14 @@ private fun SubscriptionsSearchView(
     onSearchQueryChange: (String) -> Unit,
     onCloseSearch: () -> Unit,
     uiState: com.oryno.piggy_ledger.ui.subscription.SubscriptionUiState,
+    catalogServices: List<CatalogItem> = emptyList(),
     spec: SubResponsiveSpec,
     isPrivacyMode: Boolean = false,
     onSubscriptionClick: (SubscriptionEntity) -> Unit,
-    onOptionsClick: (SubscriptionEntity) -> Unit
+    onOptionsClick: (SubscriptionEntity) -> Unit,
+    onAddSearchedSubscription: (CatalogItem?, String) -> Unit = { _, _ -> }
 ) {
+    BackHandler { onCloseSearch() }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
     val allCategories = remember(uiState.allSubscriptions) {
@@ -618,32 +641,23 @@ private fun SubscriptionsSearchView(
                 if (searchQuery.isNotEmpty()) {
                     IconButton(
                         onClick = { onSearchQueryChange("") },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier
+                            .testTag("sub_search_clear_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Clear",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                Surface(
-                    onClick = onCloseSearch,
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.25f),
-                    modifier = Modifier.size(spec.dp(36f, min = 30f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.search_close),
-                            tint = Color.White,
-                            modifier = Modifier.size(spec.dp(20f, min = 16f))
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier.size(spec.dp(30f, min = 26f))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.search_close),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(spec.dp(17f, min = 15f))
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -710,6 +724,31 @@ private fun SubscriptionsSearchView(
         }
 
         if (filteredSubscriptions.isEmpty()) {
+            val trimmedQuery = searchQuery.trim()
+            val matchedCatalog = remember(trimmedQuery, catalogServices) {
+                if (trimmedQuery.isBlank()) {
+                    null
+                } else {
+                    val q = trimmedQuery.lowercase(Locale.getDefault())
+                    catalogServices.firstOrNull { it.name.equals(trimmedQuery, ignoreCase = true) }
+                        ?: catalogServices.firstOrNull { it.name.lowercase(Locale.getDefault()).startsWith(q) }
+                        ?: catalogServices.firstOrNull {
+                            it.name.lowercase(Locale.getDefault()).contains(q) ||
+                                it.domain.lowercase(Locale.getDefault()).contains(q)
+                        }
+                }
+            }
+            val displayPlatformName = matchedCatalog?.name ?: trimmedQuery
+            val logoIdentifier = matchedCatalog?.domain?.takeIf { it.isNotBlank() } ?: trimmedQuery
+            val monogram = remember(displayPlatformName) {
+                displayPlatformName
+                    .split(" ", "-", "_")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.first().uppercase() }
+                    .ifBlank { "?" }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -718,18 +757,115 @@ private fun SubscriptionsSearchView(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = Color(0xFFCBD5E1),
-                        modifier = Modifier.size(spec.dp(56f, min = 44f))
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (trimmedQuery.isNotBlank()) {
+                        Surface(
+                            onClick = { onAddSearchedSubscription(matchedCatalog, trimmedQuery) },
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sub_search_add_now_cta")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = spec.dp(16f, min = 12f), vertical = spec.dp(14f, min = 12f)),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spec.dp(14f, min = 10f))
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    modifier = Modifier.size(spec.dp(50f, min = 44f))
+                                ) {
+                                    SubcomposeAsyncImage(
+                                        model = ImageRequest.Builder(LocalContext.current)
+                                            .data(buildLogoDevUrl(logoIdentifier))
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = displayPlatformName,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(6.dp),
+                                        loading = {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                Text(
+                                                    text = monogram,
+                                                    fontSize = spec.sp(15f, min = 13f),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = PinkPrimary
+                                                )
+                                            }
+                                        },
+                                        error = {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                Text(
+                                                    text = monogram,
+                                                    fontSize = spec.sp(15f, min = 13f),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = PinkPrimary
+                                                )
+                                            }
+                                        }
+                                    )
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.sub_add_it_now),
+                                        fontSize = spec.sp(16f, min = 14f),
+                                        fontWeight = FontWeight.Bold,
+                                        color = NavyDark,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.sub_add_searched_hint, displayPlatformName),
+                                        fontSize = spec.sp(12.5f, min = 11f),
+                                        color = TextLight,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = PinkPrimary.copy(alpha = 0.12f),
+                                    modifier = Modifier.size(spec.dp(40f, min = 36f))
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = stringResource(R.string.sub_add_it_now),
+                                            tint = PinkPrimary,
+                                            modifier = Modifier.size(spec.dp(22f, min = 18f))
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(20.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(spec.dp(56f, min = 44f))
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                     Text(
                         text = stringResource(R.string.search_no_results_found),
-                        fontSize = spec.sp(16f, min = 13.5f),
+                        fontSize = spec.sp(15.5f, min = 13.5f),
                         fontWeight = FontWeight.Bold,
                         color = NavyDark,
                         textAlign = TextAlign.Center
@@ -2597,6 +2733,7 @@ private fun AddSubscriptionSlideScreen(
     existingSub: SubscriptionEntity?,
     accounts: List<Account>,
     catalogServices: List<CatalogItem>,
+    initialStep: Int = 1,
     onBackToDashboard: () -> Unit,
     onSaveSubscription: (
         name: String,
@@ -2617,7 +2754,9 @@ private fun AddSubscriptionSlideScreen(
     ) -> Unit
 ) {
     val context = LocalContext.current
-    var currentSlideStep by remember { mutableIntStateOf(if (existingSub != null) 3 else 1) }
+    var currentSlideStep by remember {
+        mutableIntStateOf(if (existingSub != null) 3 else initialStep.coerceIn(1, 3))
+    }
 
     var name by remember { mutableStateOf(existingSub?.name ?: catalogItem?.name ?: "") }
     var domain by remember { mutableStateOf(existingSub?.logoUrl ?: catalogItem?.domain ?: "") }

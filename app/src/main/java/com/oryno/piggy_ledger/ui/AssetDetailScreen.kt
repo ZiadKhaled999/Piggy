@@ -87,8 +87,64 @@ fun AssetDetailScreen(
     val asset = remember(uiState.assets, assetId) { uiState.assets.find { it.id == assetId } }
 
     if (asset == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = PinkPrimary)
+        androidx.activity.compose.BackHandler(onBack = onBack)
+        var timedOut by remember(assetId) { mutableStateOf(false) }
+        LaunchedEffect(assetId) {
+            kotlinx.coroutines.delay(1200)
+            timedOut = true
+        }
+        Scaffold(
+            containerColor = SlatePageBg,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.asset_details_title),
+                            fontWeight = FontWeight.Bold,
+                            color = NavyDark
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back_icon),
+                                tint = NavyDark
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SlatePageBg)
+                )
+            }
+        ) { missingPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(missingPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!timedOut) {
+                    CircularProgressIndicator(color = PinkPrimary)
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stringResource(R.string.asset_not_found_message),
+                            fontSize = 15.sp,
+                            color = TextLight,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = onBack,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                        ) {
+                            Text(stringResource(R.string.go_back), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
         }
         return
     }

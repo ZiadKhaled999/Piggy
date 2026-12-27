@@ -857,7 +857,7 @@ object BankProviderRegistry {
     ): Account? {
         val db = PiggyLedgerDatabase.getInstance(context)
         val dao = db.piggyLedgerDao()
-        val allAccounts = dao.getAllAccountsSync().filter { !it.is_deleted }
+        val allAccounts = dao.getAllAccountsSync().filter { !it.is_deleted && !it.isSystemAccount }
 
         val userPrefs = UserPreferences(context)
         val preferredAccountId = userPrefs.preferredAccountId.firstOrNull()
@@ -940,10 +940,7 @@ object BankProviderRegistry {
 
         // RULE 3: Provider, Package & Keyword Matching
         val providerMatches = allAccounts.filter { account ->
-            val accountKeywords = mutableListOf<String>()
-            account.provider?.let { customKeywordsMap[it]?.let { list -> accountKeywords.addAll(list) } }
-            customKeywordsMap[account.name]?.let { list -> accountKeywords.addAll(list) }
-            customKeywordsMap[account.id]?.let { list -> accountKeywords.addAll(list) }
+            val accountKeywords = collectCustomKeywordsForAccount(account, customKeywordsMap)
 
             matchesProviderOrAccount(
                 account = account,
@@ -1039,6 +1036,37 @@ object BankProviderRegistry {
 
         logDebug("Genuine ambiguity between ${candidateAccounts.size} accounts; sending to pending")
         return null
+    }
+
+    internal fun collectCustomKeywordsForAccount(
+        account: Account,
+        customKeywordsMap: Map<String, List<String>>
+    ): List<String> {
+        if (customKeywordsMap.isEmpty()) return emptyList()
+        val keywords = linkedSetOf<String>()
+
+        customKeywordsMap[account.id]?.let { keywords.addAll(it) }
+        account.provider?.takeIf { it.isNotBlank() }?.let { provider ->
+            customKeywordsMap[provider]?.let { keywords.addAll(it) }
+        }
+        if (account.name.isNotBlank()) {
+            customKeywordsMap[account.name]?.let { keywords.addAll(it) }
+        }
+        account.label?.takeIf { it.isNotBlank() }?.let { label ->
+            customKeywordsMap[label]?.let { keywords.addAll(it) }
+        }
+
+        // Also resolve Account Identifiers screen display labels (e.g. "Commercial International Bank (CIB)")
+        // to the same canonical provider as account.provider / account.name so keywords work for both SMS & Notifications.
+        val accountCanonicalKey = getCanonicalKey(account.provider) ?: getCanonicalKey(account.name)
+        if (accountCanonicalKey != null) {
+            for ((key, list) in customKeywordsMap) {
+                if (list.isNotEmpty() && getCanonicalKey(key) == accountCanonicalKey) {
+                    keywords.addAll(list)
+                }
+            }
+        }
+        return keywords.toList()
     }
 
     private fun logDebug(message: String) {

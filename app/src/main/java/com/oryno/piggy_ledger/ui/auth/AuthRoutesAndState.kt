@@ -324,7 +324,12 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
         state.isLoading = false
         state.errorMessage = context.getString(
             R.string.auth_error_save_profile_failed,
-            e.message ?: context.getString(R.string.auth_error_generic)
+            com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeOrFallback(
+                context = context,
+                throwable = e,
+                rawMessage = e.message,
+                fallbackRes = R.string.auth_error_generic
+            )
         )
     }
 }
@@ -332,11 +337,16 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
 internal fun getClerkAuthErrorMessage(context: Context, err: Any?): String {
     var rawMessage = ""
     var rawCode = ""
+    var rawThrowable: Throwable? = null
     if (err is ClerkResult.Failure<*>) {
         val errorResponse = err.error as? ClerkErrorResponse
         val clerkError = errorResponse?.errors?.firstOrNull()
         rawCode = clerkError?.code ?: ""
+        rawThrowable = err.throwable
         rawMessage = clerkError?.longMessage ?: clerkError?.message ?: err.throwable?.message ?: ""
+    } else if (err is Throwable) {
+        rawThrowable = err
+        rawMessage = err.message ?: ""
     } else if (err is String) {
         rawMessage = err
     } else if (err != null) {
@@ -345,6 +355,17 @@ internal fun getClerkAuthErrorMessage(context: Context, err: Any?): String {
 
     val lowerMsg = rawMessage.lowercase()
     val lowerCode = rawCode.lowercase()
+
+    // Check network / DNS / TLS / timeout / server availability first so users never see raw hostnames.
+    val errorKind = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.classify(
+        throwable = rawThrowable,
+        rawMessage = rawMessage
+    )
+    if (errorKind != com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.ErrorKind.UNKNOWN &&
+        errorKind != com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.ErrorKind.UNAUTHORIZED
+    ) {
+        return context.getString(com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.stringResFor(errorKind))
+    }
 
     return when {
         lowerCode.contains("pwned") || lowerMsg.contains("breach") || lowerMsg.contains("pwned") || lowerMsg.contains("compromised") || lowerMsg.contains("data breach") ->
@@ -373,8 +394,12 @@ internal fun getClerkAuthErrorMessage(context: Context, err: Any?): String {
             context.getString(R.string.clerk_error_too_many_attempts)
         lowerCode.contains("session_exists") || lowerMsg.contains("session already exists") || lowerMsg.contains("already signed in") ->
             context.getString(R.string.clerk_error_session_exists)
-        rawMessage.isNotBlank() -> rawMessage
-        else -> context.getString(R.string.auth_error_generic)
+        else -> com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeOrFallback(
+            context = context,
+            throwable = rawThrowable,
+            rawMessage = rawMessage,
+            fallbackRes = R.string.auth_error_generic
+        )
     }
 }
 

@@ -122,7 +122,8 @@ fun ImageCropEditorScreen(
     var userScale by remember { mutableFloatStateOf(1f) }
     var userPan by remember { mutableStateOf(Offset.Zero) }
     var aspectPreset by remember { mutableStateOf(CropAspectPreset.SQUARE) }
-    var showCircleGuide by remember { mutableStateOf(true) }
+    var showCircleGuide by remember { mutableStateOf(false) }
+    var isCropOverlayActive by remember { mutableStateOf(false) }
     var cropBox by remember { mutableStateOf(CropBoxRect()) }
     var committedPerspectiveQuad by remember { mutableStateOf(PerspectiveQuad.Identity) }
     var draftPerspectiveQuad by remember { mutableStateOf(PerspectiveQuad.Identity) }
@@ -297,12 +298,14 @@ fun ImageCropEditorScreen(
             onSelectPreset = { preset ->
                 pushUndo()
                 aspectPreset = preset
+                isCropOverlayActive = true
                 recalcCropBox(preset = preset)
                 showAspectSheet = false
             },
             onToggleCircleGuide = { enabled ->
                 pushUndo()
                 showCircleGuide = enabled
+                if (enabled) isCropOverlayActive = true
             },
             onDismiss = { showAspectSheet = false }
         )
@@ -321,8 +324,6 @@ fun ImageCropEditorScreen(
                 subMode = subMode,
                 canUndo = undoStack.isNotEmpty(),
                 canRedo = redoStack.isNotEmpty(),
-                isMirrored = isMirrored,
-                straightenDegrees = straightenDegrees,
                 aspectPreset = aspectPreset,
                 onCloseClick = {
                     if (subMode != EditorSubMode.MAIN_CROP) {
@@ -348,34 +349,11 @@ fun ImageCropEditorScreen(
                         applySnapshot(next)
                     }
                 },
-                onToggleStraightenClick = {
-                    if (!isReady) return@PhotoEditorTopUtilityBar
-                    preSubModeSnapshot = captureSnapshot()
-                    subMode = EditorSubMode.STRAIGHTEN_FRAMING
-                    activeTool = EditorTool.STRAIGHTEN
-                },
-                onOpenAspectSheetClick = { if (isReady) showAspectSheet = true },
-                onMirrorClick = {
-                    if (!isReady) return@PhotoEditorTopUtilityBar
-                    pushUndo()
-                    isMirrored = !isMirrored
-                },
-                onRotate90Click = {
-                    if (!isReady) return@PhotoEditorTopUtilityBar
-                    pushUndo()
-                    val delta = if (isMirrored) -1 else 1
-                    totalQuarterTurns += delta
-                    val nextTurns = ((totalQuarterTurns % 4) + 4) % 4
-                    recalcCropBox(turns = nextTurns)
-                },
-                onOpenPerspectiveClick = {
-                    if (!isReady) return@PhotoEditorTopUtilityBar
-                    draftPerspectiveQuad = committedPerspectiveQuad
-                    if (preSubModeSnapshot == null) {
-                        preSubModeSnapshot = captureSnapshot()
+                onOpenAspectSheetClick = {
+                    if (isReady) {
+                        isCropOverlayActive = true
+                        showAspectSheet = true
                     }
-                    subMode = EditorSubMode.PERSPECTIVE_QUAD
-                    activeTool = EditorTool.PERSPECTIVE
                 }
             )
 
@@ -439,7 +417,7 @@ fun ImageCropEditorScreen(
                                 bitmap = activeImageBmp,
                                 contentDescription = null,
                                 contentScale = ContentScale.FillBounds,
-                                filterQuality = FilterQuality.Medium,
+                                filterQuality = FilterQuality.High,
                                 modifier = Modifier.size(width = dispWDp, height = dispHDp)
                             )
                         }
@@ -605,7 +583,7 @@ fun ImageCropEditorScreen(
                                             bitmap = activeImageBmp,
                                             contentDescription = null,
                                             contentScale = ContentScale.FillBounds,
-                                            filterQuality = FilterQuality.Medium,
+                                            filterQuality = FilterQuality.High,
                                             modifier = Modifier
                                                 .size(width = baseImgWDp, height = baseImgHDp)
                                                 .graphicsLayer {
@@ -616,7 +594,7 @@ fun ImageCropEditorScreen(
                                 }
                             }
 
-                            if (!isHoldingOriginal) {
+                            if (!isHoldingOriginal && (isCropOverlayActive || isScrubbingStraighten)) {
                                 val rotAspect = run {
                                     val w = if (quarterTurnsMod % 2 == 0) activeBmp.width else activeBmp.height
                                     val h = if (quarterTurnsMod % 2 == 0) activeBmp.height else activeBmp.width
@@ -626,7 +604,7 @@ fun ImageCropEditorScreen(
                                     cropBox = cropBox,
                                     canvasSize = canvasSize,
                                     lockedRatio = aspectPreset.resolveRatio(rotAspect),
-                                    showCircleGuide = showCircleGuide,
+                                    showCircleGuide = showCircleGuide && isCropOverlayActive,
                                     showFineGrid = isScrubbingStraighten || isDraggingCrop,
                                     onCropDragStart = {
                                         pushUndo()
@@ -658,8 +636,10 @@ fun ImageCropEditorScreen(
                 onToolSelected = { tool ->
                     when (tool) {
                         EditorTool.CROP -> {
-                            if (activeTool == EditorTool.CROP) {
+                            if (activeTool == EditorTool.CROP && isCropOverlayActive) {
                                 showAspectSheet = true
+                            } else {
+                                isCropOverlayActive = true
                             }
                             activeTool = EditorTool.CROP
                         }

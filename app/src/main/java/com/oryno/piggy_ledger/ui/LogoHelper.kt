@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -333,12 +334,23 @@ const val LOGO_DEV_TOKEN = "pk_czS62GgySjmeVrI9uvB4kg"
  * Builds a Logo.dev URL using the provided identifier (domain, name/{Name}, ticker/{Ticker}, etc.)
  * with the publishable key, transparent PNG formatting, size 128, retina, and fallback=404.
  */
+private val logoDomainRegex = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$", RegexOption.IGNORE_CASE)
+
 fun buildLogoDevUrl(domainOrIdentifier: String): String {
     val clean = domainOrIdentifier.trim()
-    val path = if (clean.startsWith("name/") || clean.startsWith("ticker/") || clean.startsWith("isin/") || clean.startsWith("crypto/") || clean.contains(".")) {
-        clean
-    } else {
-        "name/$clean"
+    val knownPrefixes = listOf("name/", "ticker/", "isin/", "crypto/")
+    val matchedPrefix = knownPrefixes.firstOrNull { clean.startsWith(it, ignoreCase = true) }
+    val path = when {
+        matchedPrefix != null -> {
+            val value = clean.substring(matchedPrefix.length).trim()
+            val encoded = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+            "${matchedPrefix.lowercase()}$encoded"
+        }
+        logoDomainRegex.matches(clean) -> clean.lowercase()
+        else -> {
+            val encoded = java.net.URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
+            "name/$encoded"
+        }
     }
     return "https://img.logo.dev/$path?token=$LOGO_DEV_TOKEN&size=128&format=png&retina=true&fallback=404"
 }
@@ -407,9 +419,16 @@ fun BrandLogo(
     accountType: AccountType,
     iconColorHex: String?,
     modifier: Modifier = Modifier,
-    logoUrl: String? = null
+    logoUrl: String? = null,
+    localLogoPath: String? = null
 ) {
+    val localFile = remember(localLogoPath) {
+        localLogoPath?.takeIf { it.isNotBlank() }?.let { path ->
+            java.io.File(path).takeIf { it.exists() && it.length() > 0L }
+        }
+    }
     val onlineUrl = logoUrl ?: getOnlineProviderLogoUrl(provider)
+    val imageModel: Any? = localFile ?: onlineUrl
     val config = getBrandConfig(provider, accountType)
     
     val bg = if (iconColorHex != null) {
@@ -433,9 +452,9 @@ fun BrandLogo(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
-        } else if (!onlineUrl.isNullOrEmpty()) {
+        } else if (imageModel != null) {
             coil.compose.SubcomposeAsyncImage(
-                model = onlineUrl,
+                model = imageModel,
                 contentDescription = provider ?: "Logo",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

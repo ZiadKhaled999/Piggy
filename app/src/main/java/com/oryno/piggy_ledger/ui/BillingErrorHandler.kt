@@ -51,36 +51,27 @@ object BillingErrorHandler {
             PurchasesErrorCode.PurchaseInvalidError -> context.getString(R.string.billing_error_purchase_invalid)
             PurchasesErrorCode.PaymentPendingError -> context.getString(R.string.billing_error_payment_pending)
             else -> {
-                if (error.message.isNotBlank()) {
-                    error.message
-                } else {
-                    context.getString(R.string.billing_error_general)
-                }
+                UserFriendlyErrorMapper.sanitizeOrFallback(
+                    context = context,
+                    rawMessage = error.message,
+                    fallbackRes = R.string.billing_error_general
+                )
             }
         }
     }
 
     fun formatThrowable(context: Context, throwable: Throwable?): String {
         if (throwable == null) return context.getString(R.string.billing_error_general)
-        
-        val rawMsg = throwable.message?.lowercase() ?: ""
-        val isNetworkIssue = !isOnline(context) ||
-            rawMsg.contains("error performing request") ||
-            rawMsg.contains("network") ||
-            rawMsg.contains("offline") ||
-            rawMsg.contains("unable to resolve host") ||
-            rawMsg.contains("no address associated") ||
-            rawMsg.contains("timeout") ||
-            rawMsg.contains("failed to connect") ||
-            rawMsg.contains("socket") ||
-            throwable is java.net.UnknownHostException ||
-            throwable is java.net.SocketTimeoutException ||
-            throwable is java.io.IOException
 
-        if (isNetworkIssue) {
+        val kind = UserFriendlyErrorMapper.classify(throwable = throwable, rawMessage = throwable.message)
+        if (!isOnline(context) || kind == UserFriendlyErrorMapper.ErrorKind.NO_INTERNET) {
             return context.getString(R.string.billing_error_offline)
         }
-
-        return throwable.message ?: context.getString(R.string.billing_error_general)
+        return UserFriendlyErrorMapper.sanitizeOrFallback(
+            context = context,
+            throwable = throwable,
+            rawMessage = throwable.message,
+            fallbackRes = R.string.billing_error_general
+        )
     }
 }

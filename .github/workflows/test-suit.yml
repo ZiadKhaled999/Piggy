@@ -1,0 +1,286 @@
+name: Piggy Ledger Full Test Suite
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      fuzz_iterations:
+        description: "Iterations per JVM property/fuzz test (5 tests => ~5x total cases)"
+        required: false
+        default: "100000"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-suit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: "17"
+  GRADLE_VERSION: "9.3.1"
+  FUZZ_ITERATIONS: ${{ github.event.inputs.fuzz_iterations || '100000' }}
+
+jobs:
+  static-and-fuzz:
+    name: Static Checks, Unit & Fuzz Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          validate-wrappers: false
+
+      - name: Make Gradlew Executable
+        run: chmod +x gradlew
+
+      - name: Run Configured Static Checks (ktlintCheck / detekt)
+        run: |
+          TASKS=$(./gradlew :app:tasks --all --console=plain 2>/dev/null || true)
+          if echo "$TASKS" | grep -qE '^ktlintCheck(\s|$)'; then
+            echo "Running :app:ktlintCheck..."
+            ./gradlew :app:ktlintCheck -Djava.awt.headless=true
+          else
+            echo "::notice::ktlintCheck task is not configured in this project — skipping."
+          fi
+
+          if echo "$TASKS" | grep -qE '^detekt(\s|$)'; then
+            echo "Running :app:detekt..."
+            ./gradlew :app:detekt -Djava.awt.headless=true
+          else
+            echo "::notice::detekt task is not configured in this project — skipping."
+          fi
+
+      - name: Run JVM Unit & Property/Fuzz Tests
+        env:
+          FUZZ_ITERATIONS: ${{ env.FUZZ_ITERATIONS }}
+        run: |
+          echo "Running :app:testDebugUnitTest with FUZZ_ITERATIONS=${FUZZ_ITERATIONS}"
+          ./gradlew :app:testDebugUnitTest -Djava.awt.headless=true
+
+      - name: Run Kover XML Coverage (if configured)
+        run: |
+          TASKS=$(./gradlew :app:tasks --all --console=plain 2>/dev/null || true)
+          if echo "$TASKS" | grep -qE '^koverXmlReport(\s|$)'; then
+            echo "Running :app:koverXmlReport..."
+            ./gradlew :app:koverXmlReport -Djava.awt.headless=true
+          else
+            echo "::notice::koverXmlReport task is not configured in this project — skipping."
+          fi
+
+      - name: Upload JVM & Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-reports
+          if-no-files-found: warn
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/reports/kover/*.xml
+            app/build/reports/kover/**/*.xml
+
+  compose-and-maestro:
+    name: Compose Build & Maestro E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          validate-wrappers: false
+
+      - name: Make Gradlew Executable
+        run: chmod +x gradlew
+
+      - name: Build Debug & AndroidTest APKs
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleAndroidTest -Djava.awt.headless=true
+
+      - name: Enable KVM Permissions
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+
+      - name: Install Maestro CLI
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Run Maestro Flows on API 34 Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            mkdir -p reports
+            APK_PATH=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+            echo "Installing $APK_PATH"
+            adb install -r "$APK_PATH"
+            maestro test .maestro/flows/ --format junit --output reports/maestro.xml
+
+      - name: Upload Maestro Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-reports
+          if-no-files-found: warn
+          path: reports/maestro.xml
+
+  firebase-robo:
+    name: Firebase Test Lab Robo (ar_EG)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Check GCP_SA_KEY Secret
+        id: check_gcp
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          mkdir -p reports
+          if [ -n "$GCP_SA_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "SKIPPED: secrets.GCP_SA_KEY is not configured." > reports/firebase-robo-status.txt
+            echo "::warning::secrets.GCP_SA_KEY is missing — skipping Firebase Test Lab Robo crawl."
+          fi
+
+      - name: Set up JDK 17
+        if: steps.check_gcp.outputs.configured == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Gradle
+        if: steps.check_gcp.outputs.configured == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          validate-wrappers: false
+
+      - name: Build Debug APK for Robo
+        if: steps.check_gcp.outputs.configured == 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug -Djava.awt.headless=true
+
+      - name: Authenticate to Google Cloud
+        if: steps.check_gcp.outputs.configured == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up gcloud CLI
+        if: steps.check_gcp.outputs.configured == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Run Firebase Test Lab Robo Crawl (Pixel 7 API 34, ar_EG)
+        if: steps.check_gcp.outputs.configured == 'true'
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          PROJECT_ID=$(python3 -c 'import json, os; print(json.loads(os.environ["GCP_SA_KEY"]).get("project_id", ""))')
+          if [ -z "$PROJECT_ID" ]; then
+            echo "::error::Could not extract project_id from secrets.GCP_SA_KEY"
+            exit 1
+          fi
+          APK_PATH=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+          gcloud config set project "$PROJECT_ID"
+          gcloud firebase test android run \
+            --type robo \
+            --app "$APK_PATH" \
+            --device model=panther,version=34,locale=ar_EG,orientation=portrait \
+            --timeout 5m \
+            --results-dir "piggy-ledger-robo-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            | tee reports/firebase-robo-status.txt
+
+      - name: Upload Robo Status Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firebase-robo-reports
+          if-no-files-found: warn
+          path: reports/firebase-robo-status.txt
+
+  generate-md-report:
+    name: Generate Markdown Report
+    needs:
+      - static-and-fuzz
+      - compose-and-maestro
+      - firebase-robo
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Download Test Artifacts
+        if: always()
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: downloaded-reports
+
+      - name: Build report.md
+        if: always()
+        env:
+          FUZZ_ITERATIONS: ${{ env.FUZZ_ITERATIONS }}
+          JOB_STATUSES: >-
+            {"static-and-fuzz":"${{ needs.static-and-fuzz.result }}","compose-and-maestro":"${{ needs.compose-and-maestro.result }}","firebase-robo":"${{ needs.firebase-robo.result }}"}
+        run: |
+          python3 .github/scripts/generate_test_report.py \
+            --input downloaded-reports \
+            --output report.md \
+            --job-statuses "$JOB_STATUSES"
+
+      - name: Append report.md to GitHub Step Summary
+        if: always()
+        run: |
+          if [ -f report.md ]; then
+            cat report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "report.md was not generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload report.md Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: piggy-ledger-report-md
+          if-no-files-found: warn
+          path: report.md

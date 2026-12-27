@@ -63,6 +63,28 @@ class WealthViewModel(
         context?.let { com.oryno.piggy_ledger.service.SyncWorker.scheduleOneTime(it.applicationContext ?: it) }
     }
 
+    private fun formatAssetError(
+        ex: Throwable,
+        @androidx.annotation.StringRes fallbackRes: Int,
+        defaultMessage: String
+    ): String {
+        val ctx = context
+        return if (ctx != null) {
+            com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeOrFallback(
+                context = ctx,
+                throwable = ex,
+                rawMessage = ex.message,
+                fallbackRes = fallbackRes
+            )
+        } else {
+            com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeMessageOrDefault(
+                throwable = ex,
+                rawMessage = ex.message,
+                defaultMessage = defaultMessage
+            )
+        }
+    }
+
     private val _uiState = MutableStateFlow(WealthUiState())
     val uiState: StateFlow<WealthUiState> = combine(
         _uiState,
@@ -243,14 +265,22 @@ class WealthViewModel(
                     triggerSync()
                     onSuccess()
                 }.onFailure { ex ->
-                    val msg = ex.message ?: "Failed to acquire asset"
+                    val msg = formatAssetError(
+                        ex,
+                        com.oryno.piggy_ledger.R.string.error_asset_acquire_failed,
+                        "Couldn't save this asset. Please check your details and try again."
+                    )
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (ex: Exception) {
-                val msg = ex.message ?: "Failed to acquire asset"
+                val msg = formatAssetError(
+                    ex,
+                    com.oryno.piggy_ledger.R.string.error_asset_acquire_failed,
+                    "Couldn't save this asset. Please check your details and try again."
+                )
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                 onError(msg)
             }
@@ -314,14 +344,22 @@ class WealthViewModel(
                     triggerSync()
                     onSuccess()
                 }.onFailure { ex ->
-                    val msg = ex.message ?: "Failed to acquire asset"
+                    val msg = formatAssetError(
+                        ex,
+                        com.oryno.piggy_ledger.R.string.error_asset_acquire_failed,
+                        "Couldn't save this asset. Please check your details and try again."
+                    )
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (ex: Exception) {
-                val msg = ex.message ?: "Failed to acquire asset"
+                val msg = formatAssetError(
+                    ex,
+                    com.oryno.piggy_ledger.R.string.error_asset_acquire_failed,
+                    "Couldn't save this asset. Please check your details and try again."
+                )
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                 onError(msg)
             }
@@ -370,14 +408,22 @@ class WealthViewModel(
                     triggerSync()
                     onSuccess()
                 }.onFailure { ex ->
-                    val msg = ex.message ?: "Failed to acquire asset"
+                    val msg = formatAssetError(
+                        ex,
+                        com.oryno.piggy_ledger.R.string.error_asset_acquire_failed,
+                        "Couldn't save this asset. Please check your details and try again."
+                    )
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (ex: Exception) {
-                val msg = ex.message ?: "Failed to acquire asset"
+                val msg = formatAssetError(
+                    ex,
+                    com.oryno.piggy_ledger.R.string.error_asset_acquire_failed,
+                    "Couldn't save this asset. Please check your details and try again."
+                )
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                 onError(msg)
             }
@@ -433,14 +479,22 @@ class WealthViewModel(
                     triggerSync()
                     onSuccess()
                 }.onFailure { ex ->
-                    val msg = ex.message ?: "Failed to sell asset"
+                    val msg = formatAssetError(
+                        ex,
+                        com.oryno.piggy_ledger.R.string.error_asset_sell_failed,
+                        "Couldn't complete the sale. Please check your details and try again."
+                    )
                     _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                     onError(msg)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (ex: Exception) {
-                val msg = ex.message ?: "Failed to sell asset"
+                val msg = formatAssetError(
+                    ex,
+                    com.oryno.piggy_ledger.R.string.error_asset_sell_failed,
+                    "Couldn't complete the sale. Please check your details and try again."
+                )
                 _uiState.update { it.copy(isSubmitting = false, errorMessage = msg) }
                 onError(msg)
             }

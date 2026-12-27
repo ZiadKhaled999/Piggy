@@ -507,10 +507,25 @@ class SubscriptionViewModel(
                     )
                 }
             } catch (e: Exception) {
+                val activeCtx = context ?: appContext
+                val friendlyMsg = if (activeCtx != null) {
+                    com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeOrFallback(
+                        context = activeCtx,
+                        throwable = e,
+                        rawMessage = e.message,
+                        fallbackRes = com.oryno.piggy_ledger.R.string.error_payment_failed
+                    )
+                } else {
+                    com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.sanitizeMessageOrDefault(
+                        throwable = e,
+                        rawMessage = e.message,
+                        defaultMessage = "Payment couldn't be completed. Please check the account balance and try again."
+                    )
+                }
                 _flags.update {
                     it.copy(
                         isSubmitting = false,
-                        errorMessage = e.message ?: "Payment failed"
+                        errorMessage = friendlyMsg
                     )
                 }
             }

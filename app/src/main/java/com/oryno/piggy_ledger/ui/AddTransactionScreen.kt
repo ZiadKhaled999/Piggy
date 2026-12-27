@@ -217,7 +217,7 @@ fun AddTransactionScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -240,14 +240,14 @@ fun AddTransactionScreen(
                     // Step Indicator Dots
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         for (i in 0..4) {
                             val isActive = i == currentStep
                             val isPassed = i < currentStep
                             Box(
                                 modifier = Modifier
-                                    .size(if (isActive) 10.dp else 7.dp)
+                                    .size(if (isActive) 8.dp else 6.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
@@ -679,21 +679,16 @@ fun Step1CategoryArcWheelScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = stringResource(R.string.select_category_caps),
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = Color(0xFF94A3B8),
-            letterSpacing = 1.2.sp
-        )
-        Text(
-            text = "Tap a category to select it",
-            fontSize = 13.sp,
-            color = TextLight,
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+            letterSpacing = 1.sp,
+            modifier = Modifier.padding(bottom = 8.dp)
         )
 
         LazyColumn(
@@ -821,20 +816,16 @@ fun Step2AccountSelectionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = stringResource(R.string.target_account_caps),
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = Color(0xFF94A3B8),
-            letterSpacing = 1.2.sp
-        )
-        Text(
-            text = stringResource(R.string.choose_account_applies),
-            fontSize = 14.sp,
-            color = TextLight,
-            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+            letterSpacing = 1.sp,
+            modifier = Modifier.padding(bottom = 8.dp)
         )
 
         LazyColumn(

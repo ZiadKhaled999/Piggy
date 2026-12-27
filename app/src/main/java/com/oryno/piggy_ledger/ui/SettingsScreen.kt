@@ -253,7 +253,14 @@ fun SettingsScreen(
                     }
                     com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.export_success), Toast.LENGTH_SHORT)
                 } catch (e: Exception) {
-                    com.oryno.piggy_ledger.ui.ToastUtil.show(context, context.getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG)
+                    com.oryno.piggy_ledger.ui.ToastUtil.show(
+                        context,
+                        context.getString(
+                            R.string.export_failed,
+                            UserFriendlyErrorMapper.toMessage(context, e, e.message, R.string.error_storage_access)
+                        ),
+                        Toast.LENGTH_LONG
+                    )
                 }
             }
         }
@@ -796,7 +803,39 @@ fun DetailSettingsView(
                     onOpenManageKeywords = { showManageCustomKeywordsSheet = true }
                 )
             }
-            else -> {}
+            SettingsMode.MAIN,
+            SettingsMode.FEEDBACK,
+            SettingsMode.RATING,
+            SettingsMode.BACKUP,
+            SettingsMode.BIOMETRIC_LOCK,
+            SettingsMode.LOCK_TIMEOUT,
+            SettingsMode.SCREEN_PROTECTION,
+            SettingsMode.APP_LOGOS,
+            SettingsMode.PRO,
+            SettingsMode.PROFILE,
+            SettingsMode.NOTIFICATION_PARSING -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = stringResource(R.string.go_back),
+                        color = TextLight,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = { onNavigate(SettingsMode.MAIN) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                    ) {
+                        Text(stringResource(R.string.go_back), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
 
         if (showManageCustomKeywordsSheet) {

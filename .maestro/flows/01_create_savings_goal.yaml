@@ -1,0 +1,50 @@
+appId: com.oryno.piggy_ledger
+name: Create New Savings Goal
+tags:
+  - smoke
+  - goals
+---
+# Uses the real app shortcut intent extra (`shortcut_action = savings_goals`)
+# handled by MainActivity.kt -> PiggyLedgerApp.kt.
+- launchApp:
+    clearState: false
+    arguments:
+      shortcut_action: "savings_goals"
+
+# Dismiss optional onboarding/permission sheets only if shown
+- runFlow:
+    when:
+      visible: "Skip for Now"
+    commands:
+      - tapOn: "Skip for Now"
+
+- extendedWaitUntil:
+    visible:
+      id: "add_goal_button"
+    timeout: 15000
+
+- tapOn:
+    id: "add_goal_button"
+
+- extendedWaitUntil:
+    visible:
+      id: "create_goal_screen"
+    timeout: 10000
+
+- tapOn:
+    id: "create_goal_name_field"
+- inputText: "Emergency Fund CI"
+- hideKeyboard
+
+- tapOn:
+    id: "create_goal_amount_field"
+- inputText: "5000"
+- hideKeyboard
+
+- tapOn:
+    id: "create_goal_submit"
+
+- extendedWaitUntil:
+    visible: "Emergency Fund CI"
+    timeout: 10000
+- assertVisible: "Emergency Fund CI"

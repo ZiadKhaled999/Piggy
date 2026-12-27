@@ -519,7 +519,12 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
                         Log.e("ProfileSettingsView", "Error updating profile image to Clerk", e)
                         withContext(Dispatchers.Main) {
                             isSaveError = true
-                            saveMessage = e.message ?: context.getString(R.string.profile_save_failed)
+                            saveMessage = UserFriendlyErrorMapper.sanitizeOrFallback(
+                                context = context,
+                                throwable = e,
+                                rawMessage = e.message,
+                                fallbackRes = R.string.profile_save_failed
+                            )
                         }
                     } finally {
                         if (tempFile.exists()) tempFile.delete()
@@ -901,7 +906,12 @@ fun ProfileSettingsView(viewModel: PiggyLedgerViewModel) {
                             } catch (e: Exception) {
                                 Log.e("ProfileSettingsView", "Failed to update profile", e)
                                 isSaveError = true
-                                saveMessage = e.message ?: context.getString(R.string.profile_save_failed)
+                                saveMessage = UserFriendlyErrorMapper.sanitizeOrFallback(
+                                    context = context,
+                                    throwable = e,
+                                    rawMessage = e.message,
+                                    fallbackRes = R.string.profile_save_failed
+                                )
                             } finally {
                                 isSaving = false
                             }

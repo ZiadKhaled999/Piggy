@@ -226,4 +226,88 @@ class NotificationParserTest {
         assertEquals("SAR", inferCurrencyFromPendingBody("تم خصم 120 ريال سعودي", "EGP"))
         assertEquals("GBP", inferCurrencyFromPendingBody("No currency token", "GBP"))
     }
+
+    @Test
+    fun buildNotificationText_includesTextLinesAndTickerFallbacks() {
+        val inboxText = BankNotificationListenerService.buildNotificationText(
+            title = "Bank Alert",
+            text = "",
+            bigText = "",
+            textLines = listOf("Purchased EGP 240.00 at Zara", "Card ending 4421")
+        )
+        assertTrue(inboxText.contains("Purchased EGP 240.00 at Zara"))
+        assertTrue(inboxText.contains("Card ending 4421"))
+
+        val tickerOnly = BankNotificationListenerService.buildNotificationText(
+            title = "",
+            text = "",
+            bigText = "",
+            ticker = "Debit of USD 15.00 at Spotify"
+        )
+        assertEquals("Debit of USD 15.00 at Spotify", tickerOnly)
+    }
+
+    @Test
+    fun resolveAccountPure_accountIdentifiersKeywordsMatchBothSmsAndNotificationsCanonically() {
+        val cibAccount = Account(
+            id = "acc-cib-1",
+            name = "Primary Checking",
+            type = AccountType.BANK,
+            icon_color = "#1E3A8A",
+            currency = "EGP",
+            starting_balance = 10000.0,
+            provider = "CIB"
+        )
+        val nbeAccount = Account(
+            id = "acc-nbe-1",
+            name = "Savings",
+            type = AccountType.BANK,
+            icon_color = "#005B41",
+            currency = "EGP",
+            starting_balance = 5000.0,
+            provider = "NBE"
+        )
+        // Stored under the long display key used by AccountIdentifiersView in SettingsScreen
+        val customMap = mapOf(
+            "Commercial International Bank (CIB)" to listOf("CIB-ALERT-X")
+        )
+
+        val smsResolved = BankProviderRegistry.resolveAccountPure(
+            allAccounts = listOf(cibAccount, nbeAccount),
+            sender = "CIB-ALERT-X",
+            rawBody = "Purchase of EGP 350.00 at Spinneys",
+            actionType = SmsActionType.PURCHASE,
+            customKeywordsMap = customMap
+        )
+        assertEquals("acc-cib-1", smsResolved?.id)
+
+        val notifResolved = BankProviderRegistry.resolveAccountPure(
+            allAccounts = listOf(cibAccount, nbeAccount),
+            sender = "Alert App",
+            rawBody = "CIB-ALERT-X: You paid EGP 350.00 at Spinneys",
+            actionType = SmsActionType.PURCHASE,
+            notificationPackage = "com.example.alerts",
+            customKeywordsMap = customMap
+        )
+        assertEquals("acc-cib-1", notifResolved?.id)
+    }
+
+    @Test
+    fun decimalSanitizeAndParse_supportsArabicDigitsCommasSingleDotAndOverdrafts() {
+        assertEquals("-1234.5678", com.oryno.piggy_ledger.ui.sanitizeAccountDecimalInput("-1,234.56.78", allowNegative = true))
+        assertEquals("1234.5678", com.oryno.piggy_ledger.ui.sanitizeAccountDecimalInput("-1,234.56.78", allowNegative = false))
+        assertEquals(1234.5, com.oryno.piggy_ledger.ui.parseAccountDecimalInput("١٬٢٣٤.٥٠")!!, 0.001)
+        assertEquals(-500.25, com.oryno.piggy_ledger.ui.parseAccountDecimalInput("-500.25")!!, 0.001)
+        assertNull(com.oryno.piggy_ledger.ui.parseAccountDecimalInput("-"))
+        assertNull(com.oryno.piggy_ledger.ui.parseAccountDecimalInput("12.3.4"))
+    }
+
+    @Test
+    fun buildLogoDevUrl_encodesCustomNamesAndOnlyTreatsHostnamesAsDomains() {
+        val domainUrl = com.oryno.piggy_ledger.ui.buildLogoDevUrl("cibeg.com")
+        assertTrue(domainUrl.contains("img.logo.dev/cibeg.com?"))
+
+        val customWithDots = com.oryno.piggy_ledger.ui.buildLogoDevUrl("My Bank S.A.E.")
+        assertTrue(customWithDots.contains("img.logo.dev/name/My%20Bank%20S.A.E.?"))
+    }
 }

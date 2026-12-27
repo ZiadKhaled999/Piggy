@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -65,6 +66,44 @@ import com.oryno.piggy_ledger.ui.paywall.StatefulPiggyPaywallSheet
 import com.oryno.piggy_ledger.ui.paywall.SubscriptionCelebrationOverlay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+/**
+ * Pops the back stack only when the current entry is RESUMED and there is a valid
+ * previous entry, preventing rapid double-taps or async callbacks from popping the
+ * root destination into an empty white NavHost.
+ */
+internal fun NavHostController.safePopBackStack(): Boolean {
+    val currentState = currentBackStackEntry?.lifecycle?.currentState
+    if (currentState != null && currentState != Lifecycle.State.RESUMED) return false
+    if (previousBackStackEntry == null) return false
+    return runCatching { popBackStack() }.getOrDefault(false)
+}
+
+internal fun NavHostController.safePopOrGoHome() {
+    if (!safePopBackStack()) {
+        runCatching {
+            navigate(Screen.Dashboard) {
+                popUpTo(graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+}
+
+internal fun NavHostController.navigateToTopLevelTab(target: Screen) {
+    runCatching {
+        navigate(target) {
+            popUpTo(graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+}
 
 @Composable
 fun PiggyLedgerApp(
@@ -107,9 +146,14 @@ fun PiggyLedgerApp(
 
     LaunchedEffect(isAuthenticated, hasLanguageSelected, hasOnboarded) {
         if (isAuthenticated == false && hasLanguageSelected == true && hasOnboarded == true) {
-            if (navController.currentDestination?.hasRoute(Screen.Auth::class) != true) {
-                navController.navigate(Screen.Auth) {
-                    popUpTo(0) { inclusive = true }
+            if (navController.currentBackStackEntry != null &&
+                navController.currentDestination?.hasRoute(Screen.Auth::class) != true
+            ) {
+                runCatching {
+                    navController.navigate(Screen.Auth) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             }
         }
@@ -329,7 +373,7 @@ fun PiggyLedgerApp(
                         onGoalCreated = { name, amount ->
                             if (viewModel.canAddGoal(goals.size)) {
                                 viewModel.addGoal(name, amount)
-                                navController.popBackStack()
+                                navController.safePopBackStack()
                             } else {
                                 viewModel.openPaywall(
                                     startFeatureId = PaywallFeatureIds.UNLIMITED_GOALS,
@@ -338,7 +382,7 @@ fun PiggyLedgerApp(
                                 )
                             }
                         },
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
                 
@@ -350,7 +394,7 @@ fun PiggyLedgerApp(
                     GoalDetailScreen(
                         goalId = screen.goalId,
                         viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -360,7 +404,7 @@ fun PiggyLedgerApp(
                     }
                     AddAccountScreen(
                         viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -372,7 +416,7 @@ fun PiggyLedgerApp(
                     EditAccountScreen(
                         accountId = screen.accountId,
                         viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -382,7 +426,7 @@ fun PiggyLedgerApp(
                     }
                     PendingTransactionsScreen(
                         viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -392,7 +436,7 @@ fun PiggyLedgerApp(
                     }
                     StreakAchievementsScreen(
                         viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -405,7 +449,7 @@ fun PiggyLedgerApp(
                     val context = LocalContext.current
                     AiChatScreen(
                         viewModel = aiChatViewModel,
-                        onNavigateBack = { navController.popBackStack() },
+                        onNavigateBack = { navController.safePopBackStack() },
                         onNavigateToPaywall = {
                             val isLimitHit = !isPremium && aiMsgCount >= 3
                             viewModel.openPaywall(
@@ -422,7 +466,7 @@ fun PiggyLedgerApp(
                         PiggyAnalytics.trackScreen("notifications")
                     }
                     NotificationsScreen(
-                        onBack = { navController.popBackStack() },
+                        onBack = { navController.safePopBackStack() },
                         isPremium = isPremium,
                         openNotificationId = openNotificationId,
                         onConsumeOpenNotificationId = onConsumeOpenNotificationId,
@@ -435,7 +479,7 @@ fun PiggyLedgerApp(
                         PiggyAnalytics.trackScreen("services_hub")
                     }
                     ServicesHubScreen(
-                        onBack = { navController.popBackStack() },
+                        onBack = { navController.safePopBackStack() },
                         onNavigateToSubscriptions = { navController.navigate(Screen.Subscriptions) },
                         onNavigateToWealth = { navController.navigate(Screen.WealthCommodities) }
                     )
@@ -446,7 +490,7 @@ fun PiggyLedgerApp(
                         PiggyAnalytics.trackScreen("transfer_money")
                     }
                     TransferMoneyScreen(
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -455,7 +499,7 @@ fun PiggyLedgerApp(
                         PiggyAnalytics.trackScreen("subscriptions")
                     }
                     SubscriptionsScreen(
-                        onBack = { navController.popBackStack() },
+                        onBack = { navController.safePopBackStack() },
                         isPrivacyMode = isPrivacyMode,
                         onTogglePrivacy = { viewModel.togglePrivacyMode(appContext) }
                     )
@@ -466,7 +510,7 @@ fun PiggyLedgerApp(
                         PiggyAnalytics.trackScreen("wealth_commodities")
                     }
                     WealthCommoditiesScreen(
-                        onBack = { navController.popBackStack() },
+                        onBack = { navController.safePopBackStack() },
                         onNavigateToAssetDetail = { id -> navController.navigate(Screen.AssetDetail(id)) },
                         onNavigateToMarketDetail = { type, variant ->
                             navController.navigate(Screen.MarketCommodityDetail(type, variant))
@@ -487,7 +531,7 @@ fun PiggyLedgerApp(
                     MarketCommodityDetailScreen(
                         type = screen.type,
                         variant = screen.variant,
-                        onBack = { navController.popBackStack() },
+                        onBack = { navController.safePopBackStack() },
                         isPrivacyMode = isPrivacyMode,
                         onTogglePrivacy = { viewModel.togglePrivacyMode(appContext) }
                     )
@@ -500,7 +544,7 @@ fun PiggyLedgerApp(
                     }
                     AssetDetailScreen(
                         assetId = screen.assetId,
-                        onBack = { navController.popBackStack() },
+                        onBack = { navController.safePopBackStack() },
                         isPrivacyMode = isPrivacyMode,
                         onTogglePrivacy = { viewModel.togglePrivacyMode(appContext) }
                     )
@@ -517,7 +561,7 @@ fun PiggyLedgerApp(
                     AllTransactionsScreen(
                         viewModel = viewModel,
                         initialAccountId = screen.accountId,
-                        onBack = { navController.popBackStack() },
+                        onBack = { navController.safePopBackStack() },
                         onNavigateToTransfer = { navController.navigate(Screen.TransferMoney) }
                     )
                 }
@@ -541,7 +585,7 @@ fun PiggyLedgerApp(
                         viewModel = viewModel,
                         initialMode = mode,
                         onNavigateToPendingTransactions = { navController.navigate(Screen.PendingTransactions) },
-                        onBackClick = { navController.popBackStack() },
+                        onBackClick = { navController.safePopBackStack() },
                         onSignOutClick = { showSignOutBottomSheet = true }
                     )
                 }
@@ -552,7 +596,7 @@ fun PiggyLedgerApp(
                     }
                     AppLogosScreen(
                         viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -562,7 +606,7 @@ fun PiggyLedgerApp(
                     }
                     AboutScreen(
                         viewModel = viewModel,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.safePopBackStack() }
                     )
                 }
 
@@ -589,15 +633,24 @@ fun PiggyLedgerApp(
                             periodMode = periodMode,
                             periodOffset = route.periodOffset,
                             accountId = route.accountId,
-                            onBack = { navController.popBackStack() }
+                            onBack = { navController.safePopBackStack() }
                         )
                     } else {
+                        var didRedirect by remember { mutableStateOf(false) }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFFF8FAFC))
+                        )
                         LaunchedEffect(Unit) {
-                            navController.popBackStack()
-                            viewModel.openPaywall(
-                                startFeatureId = PaywallFeatureIds.ADVANCED_ANALYTICS,
-                                reason = PaywallReason.GATED_TAP
-                            )
+                            if (!didRedirect) {
+                                didRedirect = true
+                                navController.safePopBackStack()
+                                viewModel.openPaywall(
+                                    startFeatureId = PaywallFeatureIds.ADVANCED_ANALYTICS,
+                                    reason = PaywallReason.GATED_TAP
+                                )
+                            }
                         }
                     }
                 }
@@ -652,7 +705,7 @@ fun MainContainer(
     val authUserEmail by viewModel.authUserEmail.collectAsState()
     val activeOverdue by viewModel.activeOverdueAlerts.collectAsState()
     val appCurrency by viewModel.appCurrency.collectAsState()
-    val allAccounts by viewModel.allAccounts.collectAsState()
+    val allAccounts by viewModel.linkableAccounts.collectAsState()
     var showAddTransactionSheet by remember { mutableStateOf(false) }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -715,12 +768,7 @@ fun MainContainer(
             when (shortcutAction) {
                 "add_transaction" -> {
                     PiggyAnalytics.trackEvent("app_shortcut_used", mapOf("shortcut_action" to shortcutAction))
-                    bottomNavController.navigate(Screen.Dashboard) {
-                        popUpTo(bottomNavController.graph.findStartDestination().id) {
-                            inclusive = true
-                        }
-                        launchSingleTop = true
-                    }
+                    bottomNavController.navigateToTopLevelTab(Screen.Dashboard)
                     showAddTransactionSheet = true
                     onConsumeShortcut()
                 }
@@ -916,11 +964,11 @@ fun MainContainer(
                                 isDrawerOpen = true
                             },
                             onNavigateToCreateGoal = { appNavController.navigate(Screen.CreateGoal) },
-                            onNavigateToMyGoals = { bottomNavController.navigate(Screen.MyGoals) },
+                            onNavigateToMyGoals = { bottomNavController.navigateToTopLevelTab(Screen.MyGoals) },
                             onNavigateToGoal = { id -> appNavController.navigate(Screen.GoalDetail(id)) },
-                            onNavigateToLoans = { bottomNavController.navigate(Screen.Loans) },
-                            onNavigateToAccounts = { bottomNavController.navigate(Screen.Accounts) },
-                            onNavigateToAnalytics = { bottomNavController.navigate(Screen.Analytics) },
+                            onNavigateToLoans = { bottomNavController.navigateToTopLevelTab(Screen.Loans) },
+                            onNavigateToAccounts = { bottomNavController.navigateToTopLevelTab(Screen.Accounts) },
+                            onNavigateToAnalytics = { bottomNavController.navigateToTopLevelTab(Screen.Analytics) },
                             onNavigateToSettingsPro = {
                                 appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
                             },
@@ -941,7 +989,7 @@ fun MainContainer(
                             viewModel = viewModel,
                             onNavigateToGoal = { id -> appNavController.navigate(Screen.GoalDetail(id)) },
                             onNavigateToCreateGoal = { appNavController.navigate(Screen.CreateGoal) },
-                            onBack = { bottomNavController.popBackStack() }
+                            onBack = { bottomNavController.safePopOrGoHome() }
                         )
                     }
                     
@@ -951,7 +999,7 @@ fun MainContainer(
                         }
                         LoansScreen(
                             viewModel = viewModel,
-                            onBack = { bottomNavController.popBackStack() }
+                            onBack = { bottomNavController.safePopOrGoHome() }
                         )
                     }
 
@@ -963,7 +1011,7 @@ fun MainContainer(
                             viewModel = viewModel,
                             onNavigateToAddAccount = { appNavController.navigate(Screen.AddAccount) },
                             onNavigateToEditAccount = { id -> appNavController.navigate(Screen.EditAccount(id)) },
-                            onBack = { bottomNavController.popBackStack() },
+                            onBack = { bottomNavController.safePopOrGoHome() },
                             onNavigateToSettingsPro = {
                                 if (viewModel.isPremium.value) {
                                     appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
@@ -987,15 +1035,22 @@ fun MainContainer(
                         }
                         AnalyticsScreen(
                             viewModel = viewModel,
-                            onBack = { bottomNavController.popBackStack() },
+                            onBack = { bottomNavController.safePopOrGoHome() },
                             onOpenShareVelocityChart = { mode, offset, accId ->
-                                appNavController.navigate(
-                                    Screen.SpendingVelocityChart(
-                                        periodModeName = mode.name,
-                                        periodOffset = offset,
-                                        accountId = accId
+                                if (viewModel.isPremium.value) {
+                                    appNavController.navigate(
+                                        Screen.SpendingVelocityChart(
+                                            periodModeName = mode.name,
+                                            periodOffset = offset,
+                                            accountId = accId
+                                        )
                                     )
-                                )
+                                } else {
+                                    viewModel.openPaywall(
+                                        startFeatureId = PaywallFeatureIds.ADVANCED_ANALYTICS,
+                                        reason = PaywallReason.GATED_TAP
+                                    )
+                                }
                             },
                             onOpenMainPaywall = {
                                 appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
@@ -1211,11 +1266,10 @@ fun FloatingNavBar(
         contentAlignment = if (responsive.isTablet) Alignment.BottomEnd else Alignment.BottomCenter
     ) {
         if (!responsive.isTablet) {
-            // Frosted glass blur backdrop behind the bottom navbar on phones
+            // Clean gradient scrim behind the bottom navbar (avoids RenderEffect blur driver glitches)
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .blur(20.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
@@ -1263,22 +1317,7 @@ fun FloatingNavBar(
                         isSelected = isSelected,
                         onClick = {
                             onTabSelected(item.analyticsKey)
-                            if (item.screen == Screen.Dashboard) {
-                                navController.navigate(Screen.Dashboard) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        inclusive = true
-                                    }
-                                    launchSingleTop = true
-                                }
-                            } else {
-                                navController.navigate(item.screen) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            navController.navigateToTopLevelTab(item.screen)
                         }
                     )
                 }

@@ -546,7 +546,11 @@ class SyncManager(
                     ok = false,
                     status = status,
                     isTransientFailure = transient,
-                    errorMessage = e.message ?: "Unexpected sync failure",
+                    errorMessage = com.oryno.piggy_ledger.ui.UserFriendlyErrorMapper.toMessage(
+                        context = context,
+                        throwable = e,
+                        rawMessage = e.message
+                    ),
                     pushedAccepted = pushedAccepted,
                     conflictsApplied = conflictsApplied,
                     rejectedCount = rejectedCount,

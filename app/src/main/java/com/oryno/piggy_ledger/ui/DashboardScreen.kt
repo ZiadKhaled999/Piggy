@@ -353,15 +353,24 @@ fun DashboardScreen(
                         if (acc != null) {
                             viewModel.updateAccount(acc.copy(icon_color = newColorHex, updatedAt = System.currentTimeMillis()))
                         } else {
-                            val defaultAccount = com.oryno.piggy_ledger.data.Account(
-                                name = "Main Wallet",
-                                type = com.oryno.piggy_ledger.data.AccountType.CASH,
-                                icon_color = newColorHex,
-                                currency = appCurrency.ifBlank { "EGP" },
-                                starting_balance = 0.0,
-                                current_balance = totalBalance
-                            )
-                            viewModel.addAccount(defaultAccount)
+                            val linkableCount = accounts.count { !it.isSystemAccount && !it.is_deleted }
+                            if (viewModel.canAddAccount(linkableCount)) {
+                                val defaultAccount = com.oryno.piggy_ledger.data.Account(
+                                    name = "Main Wallet",
+                                    type = com.oryno.piggy_ledger.data.AccountType.CASH,
+                                    icon_color = newColorHex,
+                                    currency = appCurrency.ifBlank { "EGP" },
+                                    starting_balance = totalBalance,
+                                    current_balance = totalBalance
+                                )
+                                viewModel.addAccount(defaultAccount)
+                            } else {
+                                viewModel.openPaywall(
+                                    startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.UNLIMITED_ACCOUNTS,
+                                    reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.LIMIT_REACHED,
+                                    limitContext = context.getString(R.string.pw_limit_accounts, linkableCount)
+                                )
+                            }
                         }
                     }
                 )
@@ -1408,7 +1417,18 @@ fun GoalsHorizontalList(
     isPrivacyMode: Boolean = false,
     appCurrency: String = "USD"
 ) {
-    if (goals.isEmpty()) {
+    val uncompletedGoals = remember(goals, transactions) {
+        goals.filter { goal ->
+            val isOpenSavings = goal.targetAmount <= 0.0
+            if (isOpenSavings) {
+                true
+            } else {
+                val saved = transactions.filter { it.goalId == goal.id }.sumOf { it.amount }
+                saved < goal.targetAmount
+            }
+        }
+    }
+    if (uncompletedGoals.isEmpty()) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable {
                 PiggyAnalytics.trackDashboardAction("goals_card_clicked", mapOf("has_goals" to false))
@@ -1427,7 +1447,7 @@ fun GoalsHorizontalList(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            goals.take(2).forEach { goal ->
+            uncompletedGoals.take(2).forEach { goal ->
                 val saved = transactions.filter { it.goalId == goal.id }.sumOf { it.amount }
                 val isOpenSavings = goal.targetAmount <= 0.0
                 val progress = if (!isOpenSavings) (saved / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f

@@ -632,54 +632,150 @@ internal fun LoanDetailBottomSheet(
                     }
                 }
 
-                if (showDeleteConfirm) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        var confirmDeleteNameInput by remember(loan.id) { mutableStateOf("") }
+        val deleteSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                showDeleteConfirm = false
+                confirmDeleteNameInput = ""
+            },
+            sheetState = deleteSheetState,
+            containerColor = Color.White,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = NavyDark.copy(alpha = 0.2f)) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 36.dp)
+                    .testTag("delete_loan_confirm_sheet"),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val titleText = stringResource(R.string.delete_loan_title)
+                Text(
+                    text = titleText,
+                    fontSize = responsiveTextSize(24f, titleText, minSp = 18f),
+                    fontWeight = FontWeight.Bold,
+                    color = NavyDark,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = loan.contactName,
+                        fontSize = responsiveTextSize(20f, loan.contactName, minSp = 15f),
+                        fontWeight = FontWeight.SemiBold,
+                        color = PinkPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFFFFEBEE), RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .weight(1f, fill = false)
+                            .piggyReplayMask()
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(loan.contactName))
+                            ToastUtil.show(context, context.getString(R.string.copied), Toast.LENGTH_SHORT)
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("copy_loan_name_button")
                     ) {
-                        Text(
-                            text = stringResource(R.string.delete_confirm_msg),
-                            color = Color(0xFFD32F2F),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.weight(1f)
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.copy_loan_name_desc),
+                            tint = PinkPrimary.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row {
-                            Button(
-                                onClick = {
-                                    viewModel.deleteLoan(loan.id)
-                                    ToastUtil.show(
-                                        context,
-                                        context.getString(R.string.toast_loan_deleted),
-                                        Toast.LENGTH_SHORT
-                                    )
-                                    showDeleteConfirm = false
-                                    onDismiss()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp)
-                            ) {
-                                Text(stringResource(R.string.yes_btn), fontSize = 12.sp)
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Button(
-                                onClick = { showDeleteConfirm = false },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp)
-                            ) {
-                                Text(stringResource(R.string.no_btn), color = NavyDark, fontSize = 12.sp)
-                            }
-                        }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = stringResource(R.string.delete_loan_warning),
+                    fontSize = 14.sp,
+                    color = TextLight,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Text(
+                    text = stringResource(R.string.delete_loan_confirm_hint),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NavyDark,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = confirmDeleteNameInput,
+                    onValueChange = { confirmDeleteNameInput = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore()
+                        .testTag("delete_loan_confirm_input"),
+                    placeholder = { Text(stringResource(R.string.delete_loan_confirm_placeholder)) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = NavyDark.copy(alpha = 0.1f)
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                val canDelete = confirmDeleteNameInput.trim() == loan.contactName.trim()
+
+                Button(
+                    onClick = {
+                        viewModel.deleteLoan(loan.id)
+                        ToastUtil.show(
+                            context,
+                            context.getString(R.string.toast_loan_deleted),
+                            Toast.LENGTH_SHORT
+                        )
+                        showDeleteConfirm = false
+                        confirmDeleteNameInput = ""
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("confirm_delete_loan_button"),
+                    enabled = canDelete,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFF4D4D),
+                        disabledContainerColor = Color(0xFFFF4D4D).copy(alpha = 0.3f)
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete_button),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
             }
         }

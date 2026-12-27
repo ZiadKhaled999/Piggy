@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -77,52 +78,58 @@ fun PhotoEditorTopUtilityBar(
     subMode: EditorSubMode,
     canUndo: Boolean,
     canRedo: Boolean,
-    isMirrored: Boolean,
-    straightenDegrees: Float,
     aspectPreset: CropAspectPreset,
     onCloseClick: () -> Unit,
     onUndoClick: () -> Unit,
     onRedoClick: () -> Unit,
-    onToggleStraightenClick: () -> Unit,
     onOpenAspectSheetClick: () -> Unit,
-    onMirrorClick: () -> Unit,
-    onRotate90Click: () -> Unit,
-    onOpenPerspectiveClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(Color.Transparent)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Row 1: Close X (left) & Undo/Redo (right)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FrostedCirclePillButton(
-                icon = Icons.Default.Close,
-                contentDescription = stringResource(R.string.photo_editor_cancel),
-                onClick = onCloseClick,
-                testTag = "photo_editor_top_close"
-            )
+        SeamlessTopIconButton(
+            icon = Icons.Default.Close,
+            contentDescription = stringResource(R.string.photo_editor_cancel),
+            onClick = onCloseClick,
+            testTag = "photo_editor_top_close"
+        )
 
-            if (subMode == EditorSubMode.MAIN_CROP) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        if (subMode != EditorSubMode.PERSPECTIVE_QUAD) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onOpenAspectSheetClick,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("photo_editor_aspect_button")
                 ) {
-                    FrostedCirclePillButton(
+                    Icon(
+                        imageVector = Icons.Default.AspectRatio,
+                        contentDescription = stringResource(R.string.aspect_ratio_label),
+                        tint = if (aspectPreset != CropAspectPreset.FREEFORM) PinkPrimary else NavyDark,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                if (subMode == EditorSubMode.MAIN_CROP) {
+                    SeamlessTopIconButton(
                         icon = Icons.AutoMirrored.Filled.Undo,
                         contentDescription = stringResource(R.string.action_undo),
                         enabled = canUndo,
                         onClick = onUndoClick,
                         testTag = "photo_editor_undo"
                     )
-                    FrostedCirclePillButton(
+                    SeamlessTopIconButton(
                         icon = Icons.AutoMirrored.Filled.Redo,
                         contentDescription = stringResource(R.string.action_redo),
                         enabled = canRedo,
@@ -132,91 +139,37 @@ fun PhotoEditorTopUtilityBar(
                 }
             }
         }
+    }
+}
 
-        // Row 2: Utility bar (Straighten left; Aspect Sheet, Mirror, Rotate 90°, Perspective right)
-        if (subMode != EditorSubMode.PERSPECTIVE_QUAD) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (subMode == EditorSubMode.MAIN_CROP) {
-                    FrostedCirclePillButton(
-                        icon = Icons.Default.Straighten,
-                        contentDescription = stringResource(R.string.photo_tool_straighten),
-                        isActive = abs(straightenDegrees) >= 0.5f,
-                        onClick = onToggleStraightenClick,
-                        testTag = "photo_editor_top_straighten"
-                    )
-                } else {
-                    Spacer(modifier = Modifier.size(48.dp))
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Aspect ratio selector pill -> always opens BottomSheet
-                    Surface(
-                        onClick = onOpenAspectSheetClick,
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.90f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (aspectPreset != CropAspectPreset.FREEFORM) PinkPrimary.copy(alpha = 0.45f)
-                            else RoseTintSoft
-                        ),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-                            .testTag("photo_editor_aspect_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AspectRatio,
-                                contentDescription = stringResource(R.string.aspect_ratio_label),
-                                tint = NavyDark,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = TextLight,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    FrostedCirclePillButton(
-                        icon = Icons.Default.Flip,
-                        contentDescription = stringResource(R.string.photo_tool_mirror),
-                        isActive = isMirrored,
-                        onClick = onMirrorClick,
-                        testTag = "photo_editor_top_mirror"
-                    )
-
-                    FrostedCirclePillButton(
-                        icon = Icons.Default.Rotate90DegreesCw,
-                        contentDescription = stringResource(R.string.photo_tool_rotate),
-                        onClick = onRotate90Click,
-                        testTag = "photo_editor_top_rotate"
-                    )
-
-                    if (subMode == EditorSubMode.STRAIGHTEN_FRAMING) {
-                        FrostedCirclePillButton(
-                            icon = Icons.Default.CropFree,
-                            contentDescription = stringResource(R.string.photo_tool_perspective),
-                            onClick = onOpenPerspectiveClick,
-                            testTag = "photo_editor_top_perspective"
-                        )
-                    }
-                }
-            }
-        }
+@Composable
+private fun SeamlessTopIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    isActive: Boolean = false,
+    testTag: String? = null
+) {
+    val iconTint = when {
+        !enabled -> SlateSubtle.copy(alpha = 0.45f)
+        isActive -> PinkPrimary
+        else -> NavyDark
+    }
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .let { if (testTag != null) it.testTag(testTag) else it }
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 

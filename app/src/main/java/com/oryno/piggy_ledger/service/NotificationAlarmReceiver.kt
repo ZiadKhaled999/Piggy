@@ -33,28 +33,12 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
                     } catch (_: Exception) { }
                 }
 
-                val notificationHelper = NotificationHelper(context)
                 when (type) {
-                    NotificationWorker.TYPE_STREAK -> {
-                        val missed = StreakManager.getConsecutiveMissedDays(context)
-                        if (missed >= 2) {
-                            notificationHelper.showStreakWarningNotification(missed)
-                        }
-                    }
-                    NotificationWorker.TYPE_GOAL -> {
-                        val db = PiggyLedgerDatabase.getInstance(context)
-                        val goals = db.piggyLedgerDao().getActiveGoalsSync()
-                        val transactions = db.piggyLedgerDao().getActiveTransactionsSync()
-
-                        val closestGoalPair = NotificationHelper.findClosestIncompleteGoal(goals, transactions)
-                        if (closestGoalPair != null) {
-                            val amountLeft = closestGoalPair.first.targetAmount - closestGoalPair.second
-                            val userPrefs = com.oryno.piggy_ledger.data.UserPreferences(context)
-                            val currencyCode = userPrefs.appCurrency.first()
-                            val currencySymbol = com.oryno.piggy_ledger.ui.getCurrencySymbol(currencyCode)
-                            val amountStr = String.format("%s%.2f", currencySymbol, amountLeft)
-                            notificationHelper.showGoalReminderNotification(closestGoalPair.first.name, amountStr)
-                        }
+                    NotificationWorker.TYPE_EVENING_CHECK_IN,
+                    NotificationWorker.TYPE_STREAK,
+                    NotificationWorker.TYPE_GOAL,
+                    NotificationWorker.TYPE_MOTIVATION -> {
+                        EveningCheckInDispatcher.dispatch(context)
                     }
                     NotificationWorker.TYPE_DEADLINE -> {
                         LoanDeadlineNotifier.notifyOverdueLoans(
@@ -62,16 +46,14 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
                             minIntervalMs = java.util.concurrent.TimeUnit.HOURS.toMillis(3)
                         )
                     }
-                    NotificationWorker.TYPE_MOTIVATION -> {
-                        val randomQuote = NotificationHelper.getRandomMotivationQuote(context)
-                        notificationHelper.showMotivationNotification(randomQuote)
-                    }
                 }
             } catch (e: Exception) {
                 Log.e("NotificationAlarm", "Error posting notification in receiver", e)
             } finally {
-                // Reschedule for next day at same hour
-                NotificationScheduler.scheduleNextAlarm(context, type, targetHour)
+                // Reschedule only the consolidated evening check-in and deadline alarms.
+                if (type == NotificationWorker.TYPE_EVENING_CHECK_IN || type == NotificationWorker.TYPE_DEADLINE) {
+                    NotificationScheduler.scheduleNextAlarm(context, type, targetHour)
+                }
                 pendingResult.finish()
             }
         }

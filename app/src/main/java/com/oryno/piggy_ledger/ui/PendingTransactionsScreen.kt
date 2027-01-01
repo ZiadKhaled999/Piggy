@@ -122,38 +122,16 @@ fun PendingTransactionsScreen(
                 .padding(innerPadding)
         ) {
             if (pendingTransactions.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_pending_empty),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(200.dp)
-                            .clip(RoundedCornerShape(24.dp)),
-                        contentScale = ContentScale.Fit
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    val noPendingTitle = stringResource(R.string.no_pending_transactions)
-                    Text(
-                        text = noPendingTitle,
-                        fontSize = responsiveTitleSize(20f, noPendingTitle),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = NavyDark,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.no_pending_transactions_desc),
-                        fontSize = 14.sp,
-                        color = TextLight,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        lineHeight = 20.sp
+                    com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                        icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.DoneAll,
+                        title = stringResource(R.string.empty_pending_title),
+                        subtitle = stringResource(R.string.empty_pending_subtitle),
+                        eyebrowText = stringResource(R.string.empty_pending_eyebrow),
+                        accentColor = Color(0xFF10B981)
                     )
                 }
             } else {

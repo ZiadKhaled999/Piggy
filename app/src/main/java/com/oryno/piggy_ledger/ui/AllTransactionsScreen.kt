@@ -498,54 +498,37 @@ fun AllTransactionsScreen(
                     .navigationBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_piggy_track),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(144.dp)
-                            .clip(RoundedCornerShape(16.dp)),
-                        contentScale = ContentScale.Fit
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(R.string.no_transactions_match_filter),
-                        fontWeight = FontWeight.Bold,
-                        color = NavyDark,
-                        fontSize = 16.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.try_adjusting_filters),
-                        color = MinimalHintText,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    if (hasActiveFilters || searchQuery.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        OutlinedButton(
-                            onClick = {
-                                selectedAccountId = null
-                                selectedTypeFilter = TxTypeFilter.ALL
-                                selectedTimeFilter = TxTimeFilter.ALL_TIME
-                                selectedCategoryKey = null
-                                searchQuery = ""
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, MinimalHairline)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.reset_filters),
-                                fontWeight = FontWeight.SemiBold,
-                                color = NavyDark
-                            )
+                com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                    icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Receipt,
+                    title = if (hasActiveFilters || searchQuery.isNotEmpty()) {
+                        stringResource(R.string.empty_tx_filter_title)
+                    } else {
+                        stringResource(R.string.empty_tx_title)
+                    },
+                    subtitle = if (hasActiveFilters || searchQuery.isNotEmpty()) {
+                        stringResource(R.string.empty_tx_filter_subtitle)
+                    } else {
+                        stringResource(R.string.empty_tx_subtitle)
+                    },
+                    accentColor = PinkPrimary,
+                    ctaLabel = if (hasActiveFilters || searchQuery.isNotEmpty()) {
+                        stringResource(R.string.reset_filters)
+                    } else null,
+                    ctaIcon = if (hasActiveFilters || searchQuery.isNotEmpty()) {
+                        com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Refresh
+                    } else null,
+                    onCtaClick = if (hasActiveFilters || searchQuery.isNotEmpty()) {
+                        {
+                            selectedAccountId = null
+                            selectedTypeFilter = TxTypeFilter.ALL
+                            selectedTimeFilter = TxTimeFilter.ALL_TIME
+                            selectedCategoryKey = null
+                            searchQuery = ""
                         }
-                    }
-                }
+                    } else null,
+                    ctaTestTag = "all_tx_reset_filters_btn",
+                    useDarkCta = true
+                )
             }
         } else {
             LazyColumn(

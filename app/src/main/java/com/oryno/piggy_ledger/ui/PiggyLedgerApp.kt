@@ -64,6 +64,12 @@ import com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds
 import com.oryno.piggy_ledger.ui.paywall.PaywallReason
 import com.oryno.piggy_ledger.ui.paywall.StatefulPiggyPaywallSheet
 import com.oryno.piggy_ledger.ui.paywall.SubscriptionCelebrationOverlay
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextOverflow
+import com.oryno.piggy_ledger.data.StreakManager
+import com.oryno.piggy_ledger.ui.components.AccomplishmentBottomSheet
+import com.oryno.piggy_ledger.ui.components.StreakWelcomeBottomSheet
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -349,6 +355,7 @@ fun PiggyLedgerApp(
                 composable<Screen.MainContainer> {
                     MainContainer(
                         viewModel = viewModel,
+                        factory = factory,
                         appNavController = navController,
                         shortcutAction = shortcutAction,
                         onConsumeShortcut = onConsumeShortcut,
@@ -416,6 +423,21 @@ fun PiggyLedgerApp(
                     EditAccountScreen(
                         accountId = screen.accountId,
                         viewModel = viewModel,
+                        onBack = { navController.safePopBackStack() }
+                    )
+                }
+
+                composable<Screen.ChooseCardStyle> { backStackEntry ->
+                    val screen = backStackEntry.toRoute<Screen.ChooseCardStyle>()
+                    LaunchedEffect(screen.initialAccountId) {
+                        PiggyAnalytics.trackScreen(
+                            "choose_card_style",
+                            mapOf("initial_account_id" to screen.initialAccountId)
+                        )
+                    }
+                    ChooseCardStyleScreen(
+                        viewModel = viewModel,
+                        initialAccountId = screen.initialAccountId,
                         onBack = { navController.safePopBackStack() }
                     )
                 }
@@ -673,6 +695,28 @@ fun PiggyLedgerApp(
                     onFinished = { viewModel.consumeSubscriptionCelebration() }
                 )
             }
+
+            val pendingAccomplishment by viewModel.pendingAccomplishment.collectAsState()
+            pendingAccomplishment?.let { event ->
+                val subtitle = when (event) {
+                    is PiggyLedgerViewModel.AccomplishmentEvent.GoalCompleted ->
+                        stringResource(R.string.accomplishment_goal_subtitle, event.title)
+                    is PiggyLedgerViewModel.AccomplishmentEvent.LoanPaidOff ->
+                        stringResource(R.string.accomplishment_loan_subtitle, event.title)
+                }
+                AccomplishmentBottomSheet(
+                    subtitle = subtitle,
+                    onNext = {
+                        viewModel.consumeAccomplishment()
+                        navController.navigate(Screen.Settings(SettingsMode.RATING.name)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onDismiss = {
+                        viewModel.consumeAccomplishment()
+                    }
+                )
+            }
             }
         }
     }
@@ -681,6 +725,7 @@ fun PiggyLedgerApp(
 @Composable
 fun MainContainer(
     viewModel: PiggyLedgerViewModel,
+    factory: ViewModelFactory,
     appNavController: NavHostController,
     shortcutAction: String? = null,
     onConsumeShortcut: () -> Unit = {},
@@ -847,9 +892,13 @@ fun MainContainer(
     }
 
     val responsive = rememberResponsiveSpec()
-    val drawerWidth = (responsive.width * 0.72f).coerceIn(200.dp, 265.dp)
-    val drawerHorizontalPadding = if (responsive.isCompactWidth) 14.dp else 20.dp
-    val drawerBottomPadding = if (responsive.isCompactHeight) 14.dp else 24.dp
+    val drawerWidth = if (responsive.isTablet) {
+        300.dp
+    } else {
+        (responsive.width * 0.72f).coerceIn(200.dp, 280.dp)
+    }
+    val drawerHorizontalPadding = if (responsive.isCompactWidth) 12.dp else 18.dp
+    val drawerBottomPadding = if (responsive.isCompactHeight) 12.dp else 22.dp
     val density = LocalDensity.current
     val drawerWidthPx = with(density) { drawerWidth.toPx() }
     val drawerCardShape = remember { RoundedCornerShape(24.dp) }
@@ -857,6 +906,15 @@ fun MainContainer(
         derivedStateOf { drawerAnimatable.value > 0.002f }
     }
     var totalDrag by remember { mutableFloatStateOf(0f) }
+
+    // First sign-up minimalist streak welcome sheet state
+    val pendingStreakWelcome by StreakManager.pendingWelcomeSheet.collectAsState()
+    var showStreakWelcomeSheet by remember {
+        mutableStateOf(StreakManager.hasPendingWelcomeSheet(appContext))
+    }
+    LaunchedEffect(pendingStreakWelcome) {
+        if (pendingStreakWelcome) showStreakWelcomeSheet = true
+    }
 
     Box(
         modifier = Modifier
@@ -881,6 +939,7 @@ fun MainContainer(
                             isDraggingDrawer = true
                         },
                         onDragEnd = {
+                            if (!isDraggingDrawer) return@detectHorizontalDragGestures
                             val currentProgress = drawerAnimatable.value
                             val shouldOpen = if (isRtl) {
                                 when {
@@ -908,6 +967,7 @@ fun MainContainer(
                             }
                         },
                         onDragCancel = {
+                            if (!isDraggingDrawer) return@detectHorizontalDragGestures
                             val shouldOpen = drawerAnimatable.value > 0.5f
                             if (shouldOpen != isDrawerOpen) {
                                 PiggyAnalytics.trackDrawerStateChanged(shouldOpen, "swipe", currentTabName)
@@ -922,6 +982,7 @@ fun MainContainer(
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
+                            if (!isDraggingDrawer) return@detectHorizontalDragGestures
                             change.consume()
                             totalDrag += dragAmount
                             if (drawerWidthPx > 0f) {
@@ -977,7 +1038,10 @@ fun MainContainer(
                             onNavigateToServicesHub = { appNavController.navigate(Screen.ServicesHub) },
                             onNavigateToTransfer = { appNavController.navigate(Screen.TransferMoney) },
                             onNavigateToSubscriptions = { appNavController.navigate(Screen.Subscriptions) },
-                            onNavigateToWealth = { appNavController.navigate(Screen.WealthCommodities) }
+                            onNavigateToWealth = { appNavController.navigate(Screen.WealthCommodities) },
+                            onOpenCardStyle = { accountId ->
+                                appNavController.navigate(Screen.ChooseCardStyle(accountId))
+                            }
                         )
                     }
                     
@@ -1163,6 +1227,15 @@ fun MainContainer(
                 }
             )
         }
+
+        if (showStreakWelcomeSheet) {
+            StreakWelcomeBottomSheet(
+                onDismiss = {
+                    StreakManager.consumePendingWelcomeSheet(appContext)
+                    showStreakWelcomeSheet = false
+                }
+            )
+        }
     }
 }
 
@@ -1248,25 +1321,38 @@ fun FloatingNavBar(
     onAiClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val items = remember {
+    val homeLabel = stringResource(R.string.nav_label_home)
+    val goalsLabel = stringResource(R.string.nav_goals)
+    val loansLabel = stringResource(R.string.nav_label_loans)
+    val banksLabel = stringResource(R.string.nav_label_banks)
+    val insightsLabel = stringResource(R.string.nav_label_insights)
+    val aiLabel = stringResource(R.string.nav_label_ai)
+
+    val items = remember(homeLabel, goalsLabel, loansLabel, banksLabel, insightsLabel, aiLabel) {
         listOf(
-            NavItem(Screen.Dashboard, R.drawable.ic_nav_home, "dashboard"),
-            NavItem(Screen.MyGoals, R.drawable.ic_nav_goals, "my_goals"),
-            NavItem(Screen.Loans, R.drawable.ic_nav_loans, "loans"),
-            NavItem(Screen.Accounts, R.drawable.ic_nav_accounts, "accounts"),
-            NavItem(Screen.Analytics, R.drawable.ic_nav_analytics, "analytics")
+            NavItem(Screen.Dashboard, R.drawable.ic_nav_home, homeLabel, "dashboard"),
+            NavItem(Screen.MyGoals, R.drawable.ic_nav_goals, goalsLabel, "my_goals"),
+            NavItem(Screen.Loans, R.drawable.ic_nav_loans, loansLabel, "loans"),
+            NavItem(Screen.Accounts, R.drawable.ic_nav_accounts, banksLabel, "accounts"),
+            NavItem(Screen.Analytics, R.drawable.ic_nav_analytics, insightsLabel, "analytics"),
+            NavItem(Screen.AiChat, R.drawable.ic_nav_ai, aiLabel, "ai", isActionOnly = true)
         )
     }
-    
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val responsive = rememberResponsiveSpec()
-    Box(
+
+    BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
-        contentAlignment = if (responsive.isTablet) Alignment.BottomEnd else Alignment.BottomCenter
+        contentAlignment = Alignment.BottomCenter
     ) {
+        val availableWidth = maxWidth
+        val isTiny = availableWidth < 350.dp
+        val isCompact = availableWidth < 400.dp
+        val isWide = availableWidth >= 520.dp
+
         if (!responsive.isTablet) {
-            // Clean gradient scrim behind the bottom navbar (avoids RenderEffect blur driver glitches)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -1274,102 +1360,198 @@ fun FloatingNavBar(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color(0xFF1E1E2E).copy(alpha = 0.04f),
-                                Color(0xFF1E1E2E).copy(alpha = 0.14f),
-                                Color(0xFF1E1E2E).copy(alpha = 0.28f)
+                                Color(0xFFDBEAFE).copy(alpha = 0.08f),
+                                Color(0xFFDCE7F7).copy(alpha = 0.34f),
+                                Color(0xFFEFF6FF).copy(alpha = 0.68f)
                             )
                         )
                     )
             )
         }
 
+        val outerHorizontalPad = when {
+            responsive.isTablet -> 24.dp
+            isTiny -> 6.dp
+            isCompact -> 8.dp
+            else -> 12.dp
+        }
+
         Row(
             modifier = Modifier
                 .then(
-                    if (responsive.isTablet) Modifier.width(440.dp).padding(horizontal = 24.dp)
-                    else Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    if (responsive.isTablet) Modifier.widthIn(max = 620.dp).fillMaxWidth()
+                    else Modifier.fillMaxWidth()
                 )
+                .padding(horizontal = outerHorizontalPad)
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp, top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(bottom = if (isTiny) 10.dp else 14.dp, top = 8.dp)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(32.dp),
+                    ambientColor = Color(0xFF0F172A).copy(alpha = 0.14f),
+                    spotColor = Color(0xFF2563EB).copy(alpha = 0.18f)
+                )
+                .clip(RoundedCornerShape(32.dp))
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFF6FAFF).copy(alpha = 0.88f),
+                            Color(0xFFEAF2FE).copy(alpha = 0.84f),
+                            Color(0xFFDCEAFE).copy(alpha = 0.86f)
+                        )
+                    )
+                )
+                .border(
+                    BorderStroke(
+                        width = 1.2.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.94f),
+                                Color(0xFF93C5FD).copy(alpha = 0.55f)
+                            )
+                        )
+                    ),
+                    RoundedCornerShape(32.dp)
+                )
+                .padding(
+                    horizontal = if (isTiny) 4.dp else 6.dp,
+                    vertical = if (isTiny) 5.dp else 6.dp
+                )
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ),
+            horizontalArrangement = Arrangement.spacedBy(if (isTiny) 1.dp else 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = RoundedCornerShape(32.dp),
-                        spotColor = Color.Black.copy(alpha = 0.35f)
-                    )
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(Color(0xFF1E1E2E).copy(alpha = 0.85f))
-                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(32.dp))
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.forEach { item ->
-                    val isSelected = currentDestination?.hierarchy?.any { it.hasRoute(item.screen::class) } == true
-                    
-                    NavBarItem(
-                        item = item,
-                        isSelected = isSelected,
-                        onClick = {
+            items.forEach { item ->
+                val isSelected = !item.isActionOnly &&
+                    currentDestination?.hierarchy?.any { it.hasRoute(item.screen::class) } == true
+
+                NavBarItem(
+                    item = item,
+                    isSelected = isSelected,
+                    isTiny = isTiny,
+                    isCompact = isCompact,
+                    isWide = isWide,
+                    modifier = if (isSelected) Modifier else Modifier.weight(1f),
+                    onClick = {
+                        if (item.isActionOnly) {
+                            onAiClick()
+                        } else {
                             onTabSelected(item.analyticsKey)
                             navController.navigateToTopLevelTab(item.screen)
                         }
-                    )
-                }
-            }
-            
-            FloatingActionButton(
-                onClick = onAiClick,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = CircleShape,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp)
-            ) {
-                Icon(painter = painterResource(id = R.drawable.ic_nav_ai), contentDescription = "Sovereign AI", modifier = Modifier.size(28.dp))
+                    }
+                )
             }
         }
     }
 }
 
-data class NavItem(val screen: Screen, val icon: Int, val analyticsKey: String = "")
+data class NavItem(
+    val screen: Screen,
+    val icon: Int,
+    val label: String,
+    val analyticsKey: String = "",
+    val isActionOnly: Boolean = false
+)
 
 @Composable
 fun NavBarItem(
     item: NavItem,
     isSelected: Boolean,
+    isTiny: Boolean = false,
+    isCompact: Boolean = false,
+    isWide: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    
-    Box(
-        modifier = Modifier
-            .size(46.dp)
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) PinkPrimary else Color.Transparent,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "NavItemBgColor"
+    )
+    val tintColor by animateColorAsState(
+        targetValue = if (isSelected) Color.White else Color(0xFF0F172A).copy(alpha = 0.78f),
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "NavItemTintColor"
+    )
+
+    val horizontalPad = when {
+        isSelected && isTiny -> 9.dp
+        isSelected && isCompact -> 11.dp
+        isSelected && isWide -> 16.dp
+        isSelected -> 13.dp
+        else -> 4.dp
+    }
+    val iconSize = when {
+        isTiny -> 19.dp
+        isCompact -> 20.dp
+        isWide -> 23.dp
+        else -> 21.dp
+    }
+    val fontSize = when {
+        isTiny -> 11.sp
+        isCompact -> 12.sp
+        isWide -> 13.5.sp
+        else -> 12.5.sp
+    }
+    val maxLabelWidth = when {
+        isTiny -> 56.dp
+        isCompact -> 72.dp
+        isWide -> 110.dp
+        else -> 88.dp
+    }
+
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
-            .then(
-                if (isSelected) {
-                    Modifier.background(PinkPrimary)
-                } else {
-                    Modifier
-                }
-            )
+            .background(bgColor)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
+            )
+            .padding(horizontal = horizontalPad, vertical = 10.dp)
+            .testTag(if (item.isActionOnly) "nav_ai_fab" else "nav_tab_${item.analyticsKey}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         Icon(
             painter = painterResource(id = item.icon),
-            contentDescription = null,
-            tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.5f),
-            modifier = Modifier.size(24.dp)
+            contentDescription = item.label,
+            tint = tintColor,
+            modifier = Modifier.size(iconSize)
         )
+        AnimatedVisibility(
+            visible = isSelected,
+            enter = expandHorizontally(
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Start
+            ) + fadeIn(animationSpec = tween(durationMillis = 200, delayMillis = 45)),
+            exit = shrinkHorizontally(
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Start
+            ) + fadeOut(animationSpec = tween(durationMillis = 120))
+        ) {
+            Text(
+                text = item.label,
+                color = Color.White,
+                fontSize = fontSize,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = if (isTiny) 4.dp else 6.dp)
+                    .widthIn(max = maxLabelWidth)
+            )
+        }
     }
 }
 
@@ -1392,9 +1574,8 @@ fun DrawerSettingsContent(
     val context = LocalContext.current
 
     val responsive = rememberResponsiveSpec()
-    val drawerInnerWidth = (responsive.width * 0.72f).coerceIn(200.dp, 265.dp) -
-        (if (responsive.isCompactWidth) 28.dp else 40.dp)
-    val isCompactW = drawerInnerWidth < 215.dp
+    val drawerWidth = if (responsive.isTablet) 300.dp else (responsive.width * 0.72f).coerceIn(200.dp, 280.dp)
+    val isCompactW = drawerWidth < 235.dp
     val isCompactH = responsive.isCompactHeight
     val isCompact = isCompactW || isCompactH
 
@@ -1482,8 +1663,8 @@ fun DrawerSettingsContent(
                     }
                 }
 
-                // Menu Items List (clean text-only layout)
-                val menuItems = listOf(
+                // Grouped minimalist card layout for softer visual hierarchy
+                val activityItems = listOf(
                     DrawerMenuItem(
                         title = stringResource(R.string.pending_transactions),
                         analyticsKey = "pending_transactions",
@@ -1500,7 +1681,10 @@ fun DrawerSettingsContent(
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.ACCOUNT_IDENTIFIERS.name))
                         }
-                    ),
+                    )
+                )
+
+                val preferenceItems = listOf(
                     DrawerMenuItem(
                         title = stringResource(R.string.language),
                         analyticsKey = "language",
@@ -1518,22 +1702,6 @@ fun DrawerSettingsContent(
                         }
                     ), */
                     DrawerMenuItem(
-                        title = stringResource(R.string.give_feedback),
-                        analyticsKey = "give_feedback",
-                        onClick = {
-                            onClose()
-                            appNavController.navigate(Screen.Settings(SettingsMode.FEEDBACK.name))
-                        }
-                    ),
-                    DrawerMenuItem(
-                        title = stringResource(R.string.rate_app),
-                        analyticsKey = "rate_app",
-                        onClick = {
-                            onClose()
-                            appNavController.navigate(Screen.Settings(SettingsMode.RATING.name))
-                        }
-                    ),
-                    DrawerMenuItem(
                         title = stringResource(R.string.backup_data),
                         analyticsKey = "backup_data",
                         onClick = {
@@ -1550,14 +1718,6 @@ fun DrawerSettingsContent(
                         }
                     ),
                     DrawerMenuItem(
-                        title = stringResource(R.string.piggy_ledger_pro),
-                        analyticsKey = "pro",
-                        onClick = {
-                            onClose()
-                            appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
-                        }
-                    ),
-                    DrawerMenuItem(
                         title = stringResource(R.string.big_logo_logos),
                         analyticsKey = "app_logos",
                         onClick = {
@@ -1566,11 +1726,30 @@ fun DrawerSettingsContent(
                         }
                     ),
                     DrawerMenuItem(
-                        title = stringResource(R.string.about_menu_title),
-                        analyticsKey = "about",
+                        title = stringResource(R.string.piggy_ledger_pro),
+                        analyticsKey = "pro",
                         onClick = {
                             onClose()
-                            appNavController.navigate(Screen.About)
+                            appNavController.navigate(Screen.Settings(SettingsMode.PRO.name))
+                        }
+                    )
+                )
+
+                val moreItems = listOf(
+                    DrawerMenuItem(
+                        title = stringResource(R.string.give_feedback),
+                        analyticsKey = "give_feedback",
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.FEEDBACK.name))
+                        }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.rate_app),
+                        analyticsKey = "rate_app",
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.Settings(SettingsMode.RATING.name))
                         }
                     ),
                     DrawerMenuItem(
@@ -1586,62 +1765,52 @@ fun DrawerSettingsContent(
                             val shareIntent = Intent.createChooser(sendIntent, null)
                             context.startActivity(shareIntent)
                         }
+                    ),
+                    DrawerMenuItem(
+                        title = stringResource(R.string.about_menu_title),
+                        analyticsKey = "about",
+                        onClick = {
+                            onClose()
+                            appNavController.navigate(Screen.About)
+                        }
                     )
                 )
 
+                val sectionGap = if (isCompactH) 10.dp else 14.dp
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(if (isCompactH) 1.dp else 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(sectionGap),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
+                        .padding(vertical = 2.dp)
                 ) {
-                    menuItems.forEach { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {
-                                        if (item.analyticsKey.isNotBlank()) {
-                                            PiggyAnalytics.trackDrawerItemClicked(item.analyticsKey, currentScreen)
-                                        }
-                                        item.onClick()
-                                    }
-                                )
-                                .padding(vertical = menuVerticalPad, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = item.title,
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = menuFontSize,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (item.badgeCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(end = 4.dp)
-                                        .size(badgeSize)
-                                        .clip(CircleShape)
-                                        .background(PinkPrimary),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = item.badgeCount.toString(),
-                                        color = Color.White,
-                                        fontSize = badgeFontSize,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    DrawerMenuGroupCard(
+                        items = activityItems,
+                        currentScreen = currentScreen,
+                        menuFontSize = menuFontSize,
+                        menuVerticalPad = menuVerticalPad,
+                        badgeSize = badgeSize,
+                        badgeFontSize = badgeFontSize
+                    )
+
+                    DrawerMenuGroupCard(
+                        items = preferenceItems,
+                        currentScreen = currentScreen,
+                        menuFontSize = menuFontSize,
+                        menuVerticalPad = menuVerticalPad,
+                        badgeSize = badgeSize,
+                        badgeFontSize = badgeFontSize
+                    )
+
+                    DrawerMenuGroupCard(
+                        items = moreItems,
+                        currentScreen = currentScreen,
+                        menuFontSize = menuFontSize,
+                        menuVerticalPad = menuVerticalPad,
+                        badgeSize = badgeSize,
+                        badgeFontSize = badgeFontSize
+                    )
                 }
             }
 
@@ -1651,6 +1820,7 @@ fun DrawerSettingsContent(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
                     .clickable {
                         PiggyAnalytics.trackDrawerItemClicked("sign_out", currentScreen)
                         onClose()
@@ -1682,3 +1852,78 @@ data class DrawerMenuItem(
     val badgeCount: Int = 0,
     val onClick: () -> Unit
 )
+
+@Composable
+private fun DrawerMenuGroupCard(
+    items: List<DrawerMenuItem>,
+    currentScreen: String,
+    menuFontSize: androidx.compose.ui.unit.TextUnit,
+    menuVerticalPad: androidx.compose.ui.unit.Dp,
+    badgeSize: androidx.compose.ui.unit.Dp,
+    badgeFontSize: androidx.compose.ui.unit.TextUnit
+) {
+    val cardShape = remember { RoundedCornerShape(16.dp) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(Color.White.copy(alpha = 0.065f))
+            .border(
+                width = 0.75.dp,
+                color = Color.White.copy(alpha = 0.09f),
+                shape = cardShape
+            )
+    ) {
+        items.forEachIndexed { index, item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (item.analyticsKey.isNotBlank()) {
+                            PiggyAnalytics.trackDrawerItemClicked(item.analyticsKey, currentScreen)
+                        }
+                        item.onClick()
+                    }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(vertical = menuVerticalPad, horizontal = 14.dp)
+                    .testTag("drawer_item_${item.analyticsKey}"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = item.title,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = menuFontSize,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (item.badgeCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(badgeSize)
+                            .clip(CircleShape)
+                            .background(PinkPrimary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = item.badgeCount.toString(),
+                            color = Color.White,
+                            fontSize = badgeFontSize,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            if (index < items.lastIndex) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = Color.White.copy(alpha = 0.07f),
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
+            }
+        }
+    }
+}
+

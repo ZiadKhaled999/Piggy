@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gift Piggy Card - Light Theme</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      margin: 0;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full bg-slate-50 select-none overflow-hidden relative">
+
+  <!-- Full-viewport interactive physics canvas -->
+  <canvas id="giftCardCanvas"></canvas>
+
+  <script>
+    /**
+     * Interactive Physical Gift Box Lid & Minimalist Reveal:
+     * 1. Closed State: Crisp light-theme Gift Piggy card lid with pink ribbon & bow.
+     * 2. Click Trigger: The gift box lid drops straight down immediately with zero pre-rotation
+     *    and true gravitational acceleration, falling cleanly off-screen.
+     * 3. Revealed Interior: A minimalist Stoic-inspired guest pass displaying
+     *    "Gift Piggy to a friend ❤️" and an interactive "Copy" button that copies
+     *    the official Piggy Ledger Google Play link.
+     */
+    const canvas = document.getElementById('giftCardCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Logical card dimensions (3.45 : 1 aspect ratio)
+    const BASE_WIDTH = 690;
+    const BASE_HEIGHT = 200;
+
+    // Official Piggy Ledger Google Play Share Link
+    const PIGGY_SHARE_URL = 'https://play.google.com/store/apps/details?id=com.oryno.piggy_ledger';
+
+    // State: 'closed' | 'falling' | 'opened'
+    let state = 'closed';
+    let lastFrameTime = 0;
+    let hoverProgress = 0;
+    let isHoveringCard = false;
+    let isHoveringCopyBtn = false;
+    let copyButtonPress = 0;
+    let copiedFeedbackTimer = 0;
+
+    // Physics state for the detachable gift box lid
+    const lidPhysics = {
+      x: 0,
+      y: 0,
+      vy: 0,
+      opacity: 1
+    };
+
+    // Interactive Gift button bounds in BASE_WIDTH x BASE_HEIGHT coordinates
+    const copyBtnBounds = {
+      x: 0,
+      y: 0,
+      w: 196,
+      h: 72,
+      radius: 10
+    };
+
+    // Compute centered responsive card transform inside full-viewport canvas
+    function getCardLayout(viewW, viewH) {
+      const horizontalMargin = Math.max(16, viewW * 0.05);
+      const maxCardW = Math.min(820, viewW - horizontalMargin * 2);
+      const scale = Math.max(0.35, maxCardW / BASE_WIDTH);
+      const scaledW = BASE_WIDTH * scale;
+      const scaledH = BASE_HEIGHT * scale;
+      const offsetX = (viewW - scaledW) / 2;
+      const offsetY = (viewH - scaledH) / 2;
+      return { scale, scaledW, scaledH, offsetX, offsetY };
+    }
+
+    // Convert viewport pointer coordinates into logical card coordinates
+    function clientToBaseCoords(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const vx = clientX - rect.left;
+      const vy = clientY - rect.top;
+      const layout = getCardLayout(rect.width, rect.height);
+      return {
+        bx: (vx - layout.offsetX) / layout.scale,
+        by: (vy - layout.offsetY) / layout.scale
+      };
+    }
+
+    function isPointInCard(bx, by) {
+      return bx >= 12 && bx <= BASE_WIDTH - 12 && by >= 12 && by <= BASE_HEIGHT - 12;
+    }
+
+    function isPointInCopyBtn(bx, by) {
+      return (
+        bx >= copyBtnBounds.x &&
+        bx <= copyBtnBounds.x + copyBtnBounds.w &&
+        by >= copyBtnBounds.y &&
+        by <= copyBtnBounds.y + copyBtnBounds.h
+      );
+    }
+
+    function detachLidWithPhysics() {
+      if (state !== 'closed') return;
+      state = 'falling';
+
+      // Drop straight down immediately with zero pre-rotation
+      lidPhysics.x = 0;
+      lidPhysics.y = 0;
+      lidPhysics.vy = 260;
+      lidPhysics.opacity = 1;
+    }
+
+    function copyGiftLink() {
+      copyButtonPress = 1;
+      copiedFeedbackTimer = 2.2;
+
+      const shareData = {
+        title: 'Piggy Ledger',
+        text: 'Gift Piggy to a friend ❤️ — Track budgets and save effortlessly.',
+        url: PIGGY_SHARE_URL
+      };
+
+      // Use native Android / mobile share sheet when supported
+      if (navigator.share) {
+        navigator.share(shareData).catch(function () {});
+      }
+
+      // Also copy the Google Play link as a reliable fallback
+      const tempInput = document.createElement('input');
+      tempInput.value = PIGGY_SHARE_URL;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+      } catch (err) {}
+      document.body.removeChild(tempInput);
+    }
+
+    // Pointer Events (Mouse & Touch)
+    function handlePointerMove(e) {
+      const pt = e.touches ? e.touches[0] : e;
+      if (!pt) return;
+      const { bx, by } = clientToBaseCoords(pt.clientX, pt.clientY);
+
+      if (state === 'closed') {
+        isHoveringCard = isPointInCard(bx, by);
+        canvas.style.cursor = isHoveringCard ? 'pointer' : 'default';
+      } else if (state === 'opened' || state === 'falling') {
+        isHoveringCard = false;
+        isHoveringCopyBtn = isPointInCopyBtn(bx, by);
+        canvas.style.cursor = isHoveringCopyBtn ? 'pointer' : 'default';
+      }
+    }
+
+    function handlePointerDown(e) {
+      const pt = e.touches ? e.touches[0] : e;
+      if (!pt) return;
+      const { bx, by } = clientToBaseCoords(pt.clientX, pt.clientY);
+
+      if (state === 'closed') {
+        if (isPointInCard(bx, by)) {
+          detachLidWithPhysics();
+        }
+      } else if (state === 'opened' || state === 'falling') {
+        if (isPointInCopyBtn(bx, by)) {
+          copyGiftLink();
+        }
+      }
+    }
+
+    canvas.addEventListener('mousemove', handlePointerMove);
+    canvas.addEventListener('mousedown', handlePointerDown);
+    canvas.addEventListener('touchstart', function (e) {
+      handlePointerDown(e);
+    }, { passive: true });
+    canvas.addEventListener('mouseleave', function () {
+      isHoveringCard = false;
+      isHoveringCopyBtn = false;
+      canvas.style.cursor = 'default';
+    });
+
+    // Main Animation & Physics Loop
+    function animate(timestamp) {
+      if (!lastFrameTime) lastFrameTime = timestamp;
+      const dt = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = timestamp;
+
+      const dpr = Math.max(window.devicePixelRatio || 1, 2);
+      const viewW = window.innerWidth;
+      const viewH = window.innerHeight;
+
+      if (canvas.width !== Math.round(viewW * dpr) || canvas.height !== Math.round(viewH * dpr)) {
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+      }
+
+      // Smooth hover lift interpolation when closed (straight lift, zero rotation)
+      const targetHover = (state === 'closed' && isHoveringCard) ? 1 : 0;
+      hoverProgress += (targetHover - hoverProgress) * Math.min(1, dt * 14);
+
+      // Button press & copied badge timers
+      if (copyButtonPress > 0) {
+        copyButtonPress = Math.max(0, copyButtonPress - dt * 6);
+      }
+      if (copiedFeedbackTimer > 0) {
+        copiedFeedbackTimer = Math.max(0, copiedFeedbackTimer - dt);
+      }
+
+      // Newtonian free-fall physics for the gift box lid (drops straight down without rotating)
+      if (state === 'falling') {
+        const gravity = 1650; // px/s^2 downward acceleration
+        lidPhysics.vy += gravity * dt;
+        lidPhysics.y += lidPhysics.vy * dt;
+
+        const layout = getCardLayout(viewW, viewH);
+        const screenBottomInBase = (viewH - layout.offsetY) / layout.scale;
+        if (lidPhysics.y > screenBottomInBase * 0.65) {
+          lidPhysics.opacity = Math.max(0, lidPhysics.opacity - dt * 2.2);
+        }
+
+        if (lidPhysics.opacity <= 0.01 || lidPhysics.y > screenBottomInBase + 350) {
+          lidPhysics.opacity = 0;
+          state = 'opened';
+        }
+      }
+
+      renderScene(viewW, viewH, dpr);
+      requestAnimationFrame(animate);
+    }
+
+    function renderScene(viewW, viewH, dpr) {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // Clean light-theme canvas background
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const layout = getCardLayout(viewW, viewH);
+      ctx.translate(layout.offsetX, layout.offsetY);
+      ctx.scale(layout.scale, layout.scale);
+
+      const padX = 12;
+      const padY = 12;
+      const cardX = padX;
+      const cardY = padY;
+      const cardW = BASE_WIDTH - padX * 2;
+      const cardH = BASE_HEIGHT - padY * 2;
+      const cardRadius = 24;
+
+      // 1. UNDERNEATH BASE LAYER: Minimalist Interior Card ("Gift Piggy to a friend ❤️" + Copy button)
+      if (state !== 'closed' || hoverProgress > 0.01) {
+        drawMinimalistInteriorCard(ctx, cardX, cardY, cardW, cardH, cardRadius);
+      }
+
+      // 2. TOP CAP / LID LAYER: Original Gift Piggy Card with Pink Ribbon & Bow
+      if (lidPhysics.opacity > 0.005) {
+        ctx.save();
+
+        const hoverLiftY = state === 'closed' ? -hoverProgress * 4 : 0;
+
+        ctx.globalAlpha = lidPhysics.opacity;
+        ctx.translate(lidPhysics.x, lidPhysics.y + hoverLiftY);
+
+        // Realistic cast shadow separating the falling lid from the minimalist base beneath
+        if (state !== 'closed' || hoverProgress > 0.01) {
+          const dropDist = state === 'closed'
+            ? hoverProgress * 7
+            : Math.min(48, lidPhysics.y * 0.22 + 12);
+
+          ctx.save();
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+          ctx.shadowBlur = dropDist * 1.15;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = dropDist * 0.65;
+          drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardRadius);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Clip strictly to the rounded card container
+        ctx.save();
+        drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardRadius);
+        ctx.clip();
+
+        // Crisp light-theme lid surface
+        const bgGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+        bgGrad.addColorStop(0, '#FFFFFF');
+        bgGrad.addColorStop(0.65, '#FFF8FA');
+        bgGrad.addColorStop(1, '#FDF2F8');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+
+        // Subtle top inner sheen
+        const topHighlight = ctx.createLinearGradient(0, cardY, 0, cardY + 28);
+        topHighlight.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+        topHighlight.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = topHighlight;
+        ctx.fillRect(cardX, cardY, cardW, 28);
+
+        // Lid text & pink ribbon bow
+        drawLidCardText(ctx, cardX, cardY, cardW, cardH);
+        drawPinkGiftRibbonAndBow(ctx, cardX, cardY, cardW, cardH);
+
+        ctx.restore(); // End lid clip
+
+        // Crisp hairline border around the lid (no glow)
+        drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardRadius);
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws the revealed minimalist interior card with an emotional invitation to share
+     * and the ticket-shaped "Gift" share button.
+     */
+    function drawMinimalistInteriorCard(ctx, cardX, cardY, cardW, cardH, cardRadius) {
+      ctx.save();
+
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardRadius);
+      ctx.save();
+      ctx.clip();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+
+      const centerY = cardY + cardH * 0.5;
+      const textX = cardX + 36;
+
+      // Left interior heading: warmer, emotionally resonant invite
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 23px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText('Give someone peace of mind ❤️', textX, centerY - 13);
+
+      // Subtle subtitle reinforcing social reciprocity & care
+      ctx.font = '400 14px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillStyle = '#64748B';
+      ctx.fillText('A calmer money habit for the people you love', textX, centerY + 18);
+
+      // Right-aligned scaled-up off-white ticket-style "Gift" button
+      const isCopied = copiedFeedbackTimer > 0;
+      const btnW = isCopied ? 208 : 196;
+      const btnH = 72;
+      const btnX = cardX + cardW - btnW - 32;
+      const btnY = centerY - btnH / 2;
+
+      // Update hit bounds for pointer interaction
+      copyBtnBounds.x = btnX;
+      copyBtnBounds.y = btnY;
+      copyBtnBounds.w = btnW;
+      copyBtnBounds.h = btnH;
+
+      const scaleFactor = 1 - copyButtonPress * 0.04;
+      ctx.save();
+      ctx.translate(btnX + btnW / 2, btnY + btnH / 2);
+      ctx.scale(scaleFactor, scaleFactor);
+      ctx.translate(-(btnX + btnW / 2), -(btnY + btnH / 2));
+
+      if (isCopied) {
+        ctx.fillStyle = '#ECFDF5'; // Soft mint off-white after sharing
+      } else if (isHoveringCopyBtn) {
+        ctx.fillStyle = '#F1F5F9'; // Slightly deeper off-white on hover
+      } else {
+        ctx.fillStyle = '#F8FAFC'; // Crisp off-white surface
+      }
+      drawTicketButtonPath(ctx, btnX, btnY, btnW, btnH, 11, 8.5);
+      ctx.fill();
+
+      // Subtle perforated stub line on the left side of the ticket button
+      const stubX = btnX + 64;
+      ctx.save();
+      ctx.setLineDash([3.5, 3.5]);
+      ctx.strokeStyle = isCopied ? '#A7F3D0' : '#CBD5E1';
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.moveTo(stubX, btnY + 13);
+      ctx.lineTo(stubX, btnY + btnH - 13);
+      ctx.stroke();
+      ctx.restore();
+
+      // Clean subtle border on the ticket button
+      drawTicketButtonPath(ctx, btnX, btnY, btnW, btnH, 11, 8.5);
+      ctx.strokeStyle = isCopied ? '#A7F3D0' : '#E2E8F0';
+      ctx.lineWidth = 1.35;
+      ctx.stroke();
+
+      // Share / Check icon + label inside button
+      const contentColor = isCopied ? '#059669' : '#0F172A';
+      ctx.fillStyle = contentColor;
+      ctx.strokeStyle = contentColor;
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (isCopied) {
+        const iconX = btnX + 32;
+        const iconY = btnY + btnH / 2;
+        ctx.beginPath();
+        ctx.moveTo(iconX - 6.5, iconY);
+        ctx.lineTo(iconX - 1.2, iconY + 5.5);
+        ctx.lineTo(iconX + 7.5, iconY - 5.5);
+        ctx.stroke();
+
+        ctx.font = '600 18.5px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Shared', stubX + (btnX + btnW - stubX) / 2, iconY + 0.5);
+      } else {
+        const iconX = btnX + 32;
+        const iconY = btnY + btnH / 2;
+        // Native share arrow / node icon
+        ctx.beginPath();
+        ctx.moveTo(iconX, iconY - 9.5);
+        ctx.lineTo(iconX, iconY + 5.5);
+        ctx.moveTo(iconX - 5.2, iconY - 4.2);
+        ctx.lineTo(iconX, iconY - 9.5);
+        ctx.lineTo(iconX + 5.2, iconY - 4.2);
+        ctx.moveTo(iconX - 8, iconY + 2.5);
+        ctx.lineTo(iconX - 8, iconY + 9.5);
+        ctx.lineTo(iconX + 8, iconY + 9.5);
+        ctx.lineTo(iconX + 8, iconY + 2.5);
+        ctx.stroke();
+
+        ctx.fillStyle = contentColor;
+        ctx.font = '600 18.5px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Gift', stubX + (btnX + btnW - stubX) / 2, iconY + 0.5);
+      }
+
+      ctx.restore(); // End button scale
+      ctx.restore(); // End clip
+
+      // Crisp 1px hairline border around the revealed card (zero glow)
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardRadius);
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws a ticket-shaped button path with sharp V-notches on the left and right edges.
+     */
+    function drawTicketButtonPath(ctx, x, y, width, height, radius, notchDepth) {
+      const midY = y + height / 2;
+      const notchHalfH = Math.min(9, height * 0.16);
+
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+
+      // Right sharp ticket notch
+      ctx.lineTo(x + width, midY - notchHalfH);
+      ctx.lineTo(x + width - notchDepth, midY);
+      ctx.lineTo(x + width, midY + notchHalfH);
+
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+
+      // Left sharp ticket notch
+      ctx.lineTo(x, midY + notchHalfH);
+      ctx.lineTo(x + notchDepth, midY);
+      ctx.lineTo(x, midY - notchHalfH);
+
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    /**
+     * Draws a rounded rectangle path.
+     */
+    function drawRoundedRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    /**
+     * Draws the double-stroke wireframe gift ribbon and bow in vibrant pink.
+     */
+    function drawPinkGiftRibbonAndBow(ctx, cardX, cardY, cardW, cardH) {
+      ctx.save();
+
+      const knotX = cardX + cardW * 0.822;
+      const knotY = cardY + cardH * 0.43;
+
+      const ribbonHalfGap = 3.2;
+      const horizLeft = cardX + cardW * 0.705;
+      const horizRight = cardX + cardW;
+      const vertTop = cardY;
+      const vertBottom = cardY + cardH;
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Soft pink glow under the ribbon lines
+      ctx.shadowColor = 'rgba(236, 72, 153, 0.18)';
+      ctx.shadowBlur = 6;
+      ctx.strokeStyle = '#EC4899';
+      ctx.lineWidth = 1.75;
+
+      // 1. VERTICAL RIBBON BANDS
+      ctx.beginPath();
+      ctx.moveTo(knotX - ribbonHalfGap, vertTop);
+      ctx.lineTo(knotX - ribbonHalfGap, knotY - ribbonHalfGap);
+      ctx.moveTo(knotX + ribbonHalfGap, vertTop);
+      ctx.lineTo(knotX + ribbonHalfGap, knotY - ribbonHalfGap);
+
+      ctx.moveTo(knotX - ribbonHalfGap, knotY + ribbonHalfGap);
+      ctx.lineTo(knotX - ribbonHalfGap, vertBottom);
+      ctx.moveTo(knotX + ribbonHalfGap, knotY + ribbonHalfGap);
+      ctx.lineTo(knotX + ribbonHalfGap, vertBottom);
+      ctx.stroke();
+
+      // 2. HORIZONTAL RIBBON BANDS
+      ctx.beginPath();
+      ctx.moveTo(horizLeft, knotY - ribbonHalfGap);
+      ctx.lineTo(knotX - ribbonHalfGap, knotY - ribbonHalfGap);
+      ctx.moveTo(horizLeft, knotY + ribbonHalfGap);
+      ctx.lineTo(knotX - ribbonHalfGap, knotY + ribbonHalfGap);
+
+      ctx.moveTo(knotX + ribbonHalfGap, knotY - ribbonHalfGap);
+      ctx.lineTo(horizRight, knotY - ribbonHalfGap);
+      ctx.moveTo(knotX + ribbonHalfGap, knotY + ribbonHalfGap);
+      ctx.lineTo(horizRight, knotY + ribbonHalfGap);
+      ctx.stroke();
+
+      // 3. LEFT BOW LOOP (Outer + Inner parallel stroke)
+      ctx.beginPath();
+      ctx.moveTo(knotX - 2, knotY - 2);
+      ctx.bezierCurveTo(
+        knotX - 22, knotY - 38,
+        knotX - 46, knotY - 14,
+        knotX - 3, knotY - 1
+      );
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(knotX - 4, knotY - 4);
+      ctx.bezierCurveTo(
+        knotX - 19, knotY - 30,
+        knotX - 37, knotY - 13,
+        knotX - 5, knotY - 3
+      );
+      ctx.stroke();
+
+      // 4. RIGHT BOW LOOP (Outer + Inner parallel stroke)
+      ctx.beginPath();
+      ctx.moveTo(knotX + 2, knotY - 2);
+      ctx.bezierCurveTo(
+        knotX + 22, knotY - 38,
+        knotX + 46, knotY - 14,
+        knotX + 3, knotY - 1
+      );
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(knotX + 4, knotY - 4);
+      ctx.bezierCurveTo(
+        knotX + 19, knotY - 30,
+        knotX + 37, knotY - 13,
+        knotX + 5, knotY - 3
+      );
+      ctx.stroke();
+
+      // 5. LEFT RIBBON TAIL
+      ctx.beginPath();
+      ctx.moveTo(knotX - 2, knotY + 2);
+      ctx.quadraticCurveTo(knotX - 14, knotY + 18, knotX - 24, knotY + 30);
+      ctx.moveTo(knotX - 5, knotY + 4);
+      ctx.quadraticCurveTo(knotX - 16, knotY + 19, knotX - 27, knotY + 27);
+      ctx.stroke();
+
+      // 6. RIGHT RIBBON TAIL
+      ctx.beginPath();
+      ctx.moveTo(knotX + 2, knotY + 2);
+      ctx.quadraticCurveTo(knotX + 14, knotY + 18, knotX + 24, knotY + 30);
+      ctx.moveTo(knotX + 5, knotY + 4);
+      ctx.quadraticCurveTo(knotX + 16, knotY + 19, knotX + 27, knotY + 27);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws the closed lid typography:
+     * - Left-aligned: "Gift Piggy to someone you care about."
+     * - Centered in the exact middle of the card bottom: "Gifting is free"
+     */
+    function drawLidCardText(ctx, cardX, cardY, cardW, cardH) {
+      ctx.save();
+
+      const textX = cardX + 36;
+      const centerY = cardY + cardH * 0.45;
+      const lineSpacing = 29;
+      const fontSize = 23;
+
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+
+      // Line 1: "Gift " (Regular) + "Piggy" (Bold) + " to someone you" (Regular)
+      const regularFont = `400 ${fontSize}px "Inter", -apple-system, BlinkMacSystemFont, sans-serif`;
+      const boldFont = `700 ${fontSize}px "Inter", -apple-system, BlinkMacSystemFont, sans-serif`;
+
+      let cursorX = textX;
+      const line1Y = centerY - lineSpacing * 0.5;
+
+      ctx.font = regularFont;
+      ctx.fillStyle = '#475569';
+      const part1 = 'Gift ';
+      ctx.fillText(part1, cursorX, line1Y);
+      cursorX += ctx.measureText(part1).width;
+
+      ctx.font = boldFont;
+      ctx.fillStyle = '#0F172A';
+      const part2 = 'Piggy';
+      ctx.fillText(part2, cursorX, line1Y);
+      cursorX += ctx.measureText(part2).width;
+
+      ctx.font = regularFont;
+      ctx.fillStyle = '#475569';
+      const part3 = ' to someone you';
+      ctx.fillText(part3, cursorX, line1Y);
+
+      // Line 2: "care about."
+      const line2Y = centerY + lineSpacing * 0.5;
+      ctx.fillText('care about.', textX, line2Y);
+
+      // Centered caption at the bottom middle of the card: "Gifting is free"
+      ctx.font = '500 18px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillStyle = '#94A3B8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('Gifting is free', cardX + cardW / 2, cardY + cardH - 12);
+
+      ctx.restore();
+    }
+
+    window.addEventListener('load', function () {
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>

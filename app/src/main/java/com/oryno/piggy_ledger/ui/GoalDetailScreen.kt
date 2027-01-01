@@ -1071,19 +1071,20 @@ fun LazyListScope.transactionsContent(transactions: List<Transaction>, isPrivacy
 
 @Composable
 fun EmptyState(message: String) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
-        shape = RoundedCornerShape(12.dp)
+        color = Color.White,
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEAEFF5))
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(Icons.Default.List, contentDescription = null, tint = TextLight.copy(alpha = 0.5f), modifier = Modifier.size(32.dp))
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(message, color = TextLight, fontWeight = FontWeight.Medium)
-        }
+        com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+            icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Sparkle,
+            title = message,
+            subtitle = stringResource(R.string.empty_goal_detail_subtitle),
+            accentColor = PinkPrimary,
+            compact = true,
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
     }
 }
 

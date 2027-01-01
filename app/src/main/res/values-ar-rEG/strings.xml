@@ -179,16 +179,24 @@
     <string name="contributions_count_msg">أنت عملت %1$d مشاركة لحد دلوقتي. عاش!</string>
     <string name="deposit_tx_note">إيداع</string>
     <string name="target_goal_title">خطة تحويش</string>
-    <string name="target_goal_desc">حوش لمبلغ معين.</string>
-    <string name="open_savings_desc">إيداع للتحويش بس (من غير حد).</string>
+    <string name="target_goal_desc">حوش لمبلغ محدد وتابع تقدمك خطوة بخطوة.</string>
+    <string name="open_savings_desc">حوش براحتك من غير سقف أو ميعاد نهائي.</string>
     <string name="open_savings_hint">💡 ملحوظة: الرصيد المفتوح للتحويش العام. تقدر تحط فلوس هنا في أي وقت من غير ما تحدد سقف معين.</string>
+    <string name="target_amount_label">المبلغ المستهدف</string>
+    <string name="goal_preset_emergency_chip">طوارئ</string>
+    <string name="goal_preset_emergency_value">صندوق الطوارئ</string>
+    <string name="goal_preset_travel">سفر</string>
+    <string name="goal_preset_new_home">بيت جديد</string>
+    <string name="goal_preset_car">عربية</string>
+    <string name="open_savings_flexible_title">تحويش مرن</string>
+    <string name="open_savings_flexible_desc">حط أي مبلغ وقت ما تحب من غير حد أقصى ولا ميعاد نهائي.</string>
     <string name="my_goals">أهدافي</string>
     <string name="no_goals_yet">مفيش أهداف لسه. ضيف واحد!</string>
     <string name="add_goal">ضيف هدف</string>
     <string name="new_goal">هدف جديد</string>
-    <string name="new_goal_subtitle">إيه خطتك الكبيرة؟ ظبطها هنا.</string>
+    <string name="new_goal_subtitle">إيه خطتك الكبيرة؟</string>
     <string name="what_are_you_saving_for">بتحوش عشان إيه؟</string>
-    <string name="goal_name_placeholder">مثلاً: رحلة أحلامك، لابتوب جديد</string>
+    <string name="goal_name_placeholder">مثلاً: رحلة الصيف، لابتوب جديد</string>
     <string name="goal_type">نوع الهدف</string>
     <string name="how_much_do_you_need">محتاج كام؟ ($)</string>
     <string name="lets_get_saving">يلا نحوش!</string>
@@ -629,7 +637,7 @@
     <string name="sub_over_n_payments">خلال %1$d دفعة</string>
     <string name="sub_pause">وقف مؤقتاً</string>
     <string name="sub_resume">شغل تاني</string>
-    <string name="sub_archive">إلغاء وأرشفة</string>
+    <string name="sub_archive">أرشفة</string>
     <string name="sub_reactivate">تنشيط</string>
     <string name="sub_edit">تعديل</string>
     <string name="sub_confirm_delete_title">عايز تمسح الاشتراك؟</string>
@@ -1345,4 +1353,7 @@
     <string name="error_asset_sell_failed">عملية البيع مكملتش. راجع البيانات وجرّب تاني.</string>
     <string name="error_import_empty">الملف اللي اخترته فاضي.</string>
     <string name="error_import_no_entries">مفيش بيانات صالحة في الملف ده.</string>
+    <string name="delete_sub_confirm_placeholder">اسم الاشتراك</string>
+    <string name="toast_sub_deleted">تم مسح الاشتراك.</string>
+    <string name="toast_sub_archived">تمت أرشفة الاشتراك.</string>
 </resources>

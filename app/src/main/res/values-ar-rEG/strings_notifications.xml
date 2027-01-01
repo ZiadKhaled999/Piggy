@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="channel_subscriptions_name">الاشتراكات والفترات التجريبية</string>
+    <string name="channel_subscriptions_desc">تنبيهات مهمة لمواعيد تجديد الاشتراكات وانتهاء التجربة المجانية</string>
     <string name="channel_reminders_name">تذكيرات يومية</string>
-    <string name="channel_reminders_desc">إشعارات الاستمرارية، الأهداف، والتحفيز اليومي</string>
+    <string name="channel_reminders_desc">تذكيرات مسائية للاستمرارية وأهداف التحويش</string>
+    <string name="channel_motivation_name">تحفيز يومي</string>
+    <string name="channel_motivation_desc">رسايل تشجيع مسائية هادية واختيارية</string>
+    <string name="channel_auth_status_name">حالة الحساب</string>
+    <string name="channel_auth_status_desc">إشعارات هادية لتأكيد الدخول والخروج من الحساب</string>
     <string name="channel_announcements_name">الإعلانات والتنبيهات</string>
     <string name="channel_announcements_desc">الأخبار المهمة والعروض والرسائل المباشرة لحسابك</string>
     <string name="channel_app_updates_name">تحديثات التطبيق</string>
@@ -10,6 +16,12 @@
 
     <string name="notif_streak_warning_title">الاستمرارية في خطر! 🥶</string>
     <string name="notif_streak_warning_msg">فاتك %1$d أيام ورا بعض! متخليش الاستمرارية تتجمد. سجل معاملة دلوقتي عشان تلحقها!</string>
+    <string name="notif_streak_save_title">احمي استمراريتك (%1$d يوم)! 🔥</string>
+    <string name="notif_streak_save_msg">سجل معاملة واحدة سريعة قبل نص الليل عشان تحافظ على استمرارية %1$d يوم.</string>
+    <string name="notif_streak_fresh_title">جاهز تبدأ من جديد؟ 🌱</string>
+    <string name="notif_streak_fresh_msg">عدى %1$d أيام من آخر تسجيلة. تسجيلة بسيطة النهارده ترجعلك الريتم بهدوء ومن غير ضغط.</string>
+    <string name="notif_reminders_paused_title">وقفنا التذكيرات شوية 🌙</string>
+    <string name="notif_reminders_paused_msg">وقفنا التذكيرات اليومية عشان راحتك. هنفضل نفكرك بس بالديون المتأخرة والاشتراكات اللي قربت تتجدد. افتح بيجي وقت ما تحب.</string>
 
     <string name="notif_goal_title">تذكير بالهدف</string>
     <string name="notif_goal_msg">فاضلك بس %1$s وتوصل لهدفك 🎯.</string>

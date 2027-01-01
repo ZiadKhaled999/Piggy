@@ -544,37 +544,18 @@ fun WealthCommoditiesScreen(
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(24.dp),
                         color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        border = BorderStroke(1.dp, Color(0xFFEAEFF5))
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_no_goals),
-                                contentDescription = null,
-                                modifier = Modifier.size(160.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.no_holdings_msg),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = NavyDark
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.no_holdings_desc),
-                                fontSize = 12.5.sp,
-                                color = TextLight,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                            icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.TrendingUp,
+                            title = stringResource(R.string.empty_wealth_title),
+                            subtitle = stringResource(R.string.empty_wealth_subtitle),
+                            accentColor = Color(0xFFD97706),
+                            compact = true,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                 }
             } else {

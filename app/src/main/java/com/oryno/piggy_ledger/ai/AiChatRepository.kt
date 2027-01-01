@@ -1,6 +1,7 @@
 package com.oryno.piggy_ledger.ai
 
 import com.clerk.api.Clerk
+import com.clerk.api.network.model.error.ClerkErrorResponse
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.GetTokenOptions
 import com.clerk.api.session.fetchToken
@@ -16,18 +17,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
 import com.oryno.piggy_ledger.data.AiConversation
+
+sealed class ClerkJwtResolution {
+    data class Token(val jwt: String) : ClerkJwtResolution()
+    data object SignedOut : ClerkJwtResolution()
+    data object SessionHydratingTimeout : ClerkJwtResolution()
+    data class FetchFailed(val message: String, val isNetworkError: Boolean) : ClerkJwtResolution()
+}
 
 class AiChatRepository(
     private val dao: PiggyLedgerDao,
@@ -40,6 +51,8 @@ class AiChatRepository(
     companion object {
         const val DEFAULT_GATEWAY_URL = "https://piggy-ai-gateway.albhyrytwamrwhy.workers.dev/"
         const val DEEPSEEK_CHAT_MODEL = "deepseek-chat"
+        private const val SESSION_HYDRATION_TIMEOUT_MS = 8_000L
+        private val CLIENT_USER_AGENT = "PiggyLedger-Android/${BuildConfig.VERSION_NAME}"
 
         private fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
@@ -48,43 +61,162 @@ class AiChatRepository(
             .retryOnConnectionFailure(true)
             .build()
 
-        suspend fun fetchActiveClerkJwt(forceRefresh: Boolean): String? {
-            val session = try {
-                Clerk.sessionFlow.value
+        private fun isNetworkThrowable(t: Throwable?): Boolean {
+            if (t == null) return false
+            return t is IOException ||
+                t.cause is IOException ||
+                t.message?.contains("Unable to resolve host", ignoreCase = true) == true ||
+                t.message?.contains("timeout", ignoreCase = true) == true ||
+                t.message?.contains("network", ignoreCase = true) == true ||
+                t.message?.contains("connect", ignoreCase = true) == true
+        }
+
+        private fun extractClerkFailureDetail(res: ClerkResult.Failure<*>): Pair<String, Boolean> {
+            val errResp = res.error as? ClerkErrorResponse
+            val firstErr = errResp?.errors?.firstOrNull()
+            val message = firstErr?.longMessage
+                ?.takeIf { it.isNotBlank() }
+                ?: firstErr?.message?.takeIf { it.isNotBlank() }
+                ?: res.throwable?.message?.takeIf { it.isNotBlank() }
+                ?: "Unable to retrieve session token"
+            return message to isNetworkThrowable(res.throwable)
+        }
+
+        private fun currentClerkSession() = try {
+            Clerk.sessionFlow.value ?: Clerk.session
+        } catch (_: Throwable) {
+            null
+        }
+
+        private fun hasAnySignedInSignal(context: android.content.Context?): Boolean {
+            val hasClerkUser = try {
+                (Clerk.userFlow.value ?: Clerk.user) != null
             } catch (_: Throwable) {
-                null
-            } ?: return null
+                false
+            }
+            if (hasClerkUser) return true
+            return context != null && try {
+                UserPreferences.getAuthenticatedSync(context)
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        suspend fun fetchActiveClerkJwtDetailed(
+            context: android.content.Context?,
+            forceRefresh: Boolean
+        ): ClerkJwtResolution {
+            var session = currentClerkSession()
+            if (session == null) {
+                if (!hasAnySignedInSignal(context)) {
+                    return ClerkJwtResolution.SignedOut
+                }
+                // Wait briefly for Clerk SDK to finish hydrating persisted session after cold start/resume
+                android.util.Log.i("AiChat", "Clerk session null while user appears signed in; waiting up to ${SESSION_HYDRATION_TIMEOUT_MS}ms for hydration")
+                session = withTimeoutOrNull(SESSION_HYDRATION_TIMEOUT_MS) {
+                    try {
+                        Clerk.sessionFlow.filterNotNull().firstOrNull()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } ?: currentClerkSession()
+            }
+
+            if (session == null) {
+                return if (hasAnySignedInSignal(context)) {
+                    android.util.Log.w("AiChat", "Clerk session still null after hydration wait despite signed-in state")
+                    ClerkJwtResolution.SessionHydratingTimeout
+                } else {
+                    ClerkJwtResolution.SignedOut
+                }
+            }
 
             return try {
                 val res = session.fetchToken(GetTokenOptions(skipCache = forceRefresh))
-                if (res is ClerkResult.Success) {
-                    res.value.jwt.takeIf { it.isNotBlank() }
-                } else {
-                    null
+                when (res) {
+                    is ClerkResult.Success -> {
+                        val jwt = res.value.jwt.takeIf { it.isNotBlank() }
+                        if (jwt != null) {
+                            ClerkJwtResolution.Token(jwt)
+                        } else {
+                            android.util.Log.w("AiChat", "Clerk fetchToken(forceRefresh=$forceRefresh) returned blank JWT")
+                            ClerkJwtResolution.FetchFailed("Received an empty session token.", isNetworkError = false)
+                        }
+                    }
+                    is ClerkResult.Failure -> {
+                        val (detail, isNet) = extractClerkFailureDetail(res)
+                        android.util.Log.w("AiChat", "Clerk fetchToken(forceRefresh=$forceRefresh) failed (network=$isNet): $detail")
+                        ClerkJwtResolution.FetchFailed(detail, isNetworkError = isNet)
+                    }
                 }
-            } catch (_: Throwable) {
-                null
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val isNet = isNetworkThrowable(t)
+                android.util.Log.w("AiChat", "Clerk fetchToken(forceRefresh=$forceRefresh) threw (network=$isNet): ${t.message}")
+                ClerkJwtResolution.FetchFailed(
+                    message = t.message?.takeIf { it.isNotBlank() } ?: "Token refresh failed",
+                    isNetworkError = isNet
+                )
             }
         }
+
+        suspend fun fetchActiveClerkJwt(forceRefresh: Boolean): String? =
+            (fetchActiveClerkJwtDetailed(context = null, forceRefresh = forceRefresh) as? ClerkJwtResolution.Token)?.jwt
     }
 
-    private suspend fun resolveClerkJwt(forceRefresh: Boolean = false): String? {
-        val fetcher = clerkTokenFetcher ?: ::fetchActiveClerkJwt
-        val initial = try {
-            fetcher(forceRefresh)?.takeIf { it.isNotBlank() }
-        } catch (_: Throwable) {
-            null
+    private suspend fun resolveClerkJwtDetailed(forceRefresh: Boolean = false): ClerkJwtResolution {
+        val injectedFetcher = clerkTokenFetcher
+        if (injectedFetcher != null) {
+            val initial = try {
+                injectedFetcher(forceRefresh)?.takeIf { it.isNotBlank() }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                return ClerkJwtResolution.FetchFailed(
+                    message = t.message ?: "Token refresh failed",
+                    isNetworkError = isNetworkThrowable(t)
+                )
+            }
+            if (initial != null) return ClerkJwtResolution.Token(initial)
+            if (forceRefresh) return ClerkJwtResolution.SignedOut
+            val retried = try {
+                injectedFetcher(true)?.takeIf { it.isNotBlank() }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                return ClerkJwtResolution.FetchFailed(
+                    message = t.message ?: "Token refresh failed",
+                    isNetworkError = isNetworkThrowable(t)
+                )
+            }
+            return if (retried != null) ClerkJwtResolution.Token(retried) else ClerkJwtResolution.SignedOut
         }
-        if (initial != null || forceRefresh) return initial
-        return try {
-            fetcher(true)?.takeIf { it.isNotBlank() }
-        } catch (_: Throwable) {
-            null
+
+        val initial = fetchActiveClerkJwtDetailed(context = context, forceRefresh = forceRefresh)
+        if (initial is ClerkJwtResolution.Token || forceRefresh) return initial
+        if (initial is ClerkJwtResolution.SignedOut) return initial
+
+        // Give one brief backoff retry with skipCache=true for transient token/hydration hiccups
+        delay(350L)
+        return fetchActiveClerkJwtDetailed(context = context, forceRefresh = true)
+    }
+
+    private fun toAuthFailureException(resolution: ClerkJwtResolution): Exception = when (resolution) {
+        is ClerkJwtResolution.SignedOut -> Exception("Please sign in to your account to use Piggy AI.")
+        is ClerkJwtResolution.SessionHydratingTimeout -> Exception("Session is still syncing with our servers. Please wait a moment and tap Retry.")
+        is ClerkJwtResolution.FetchFailed -> if (resolution.isNetworkError) {
+            Exception("Internet connection appears to be offline while refreshing your session.")
+        } else {
+            Exception("Couldn't verify your session right now (${resolution.message}). Please tap Retry.")
         }
+        is ClerkJwtResolution.Token -> Exception("Couldn't verify your session right now. Please tap Retry.")
     }
 
     private fun resolveActiveUserId(): String = try {
-        Clerk.userFlow.value?.id
+        (Clerk.userFlow.value ?: Clerk.user)?.id
     } catch (_: Throwable) {
         null
     } ?: "local_user"
@@ -1036,8 +1168,11 @@ class AiChatRepository(
             return@withContext Result.failure(Exception("Please enter a question."))
         }
 
-        var bearerJwt = resolveClerkJwt(forceRefresh = false)
-            ?: return@withContext Result.failure(Exception("Please sign in to your account to use Piggy AI."))
+        val initialAuth = resolveClerkJwtDetailed(forceRefresh = false)
+        var bearerJwt = when (initialAuth) {
+            is ClerkJwtResolution.Token -> initialAuth.jwt
+            else -> return@withContext Result.failure(toAuthFailureException(initialAuth))
+        }
 
         var attemptedTokenRefresh = false
         var lastAuthError: String? = null
@@ -1063,6 +1198,7 @@ class AiChatRepository(
                         .url(gatewayUrl)
                         .addHeader("Authorization", "Bearer $bearerJwt")
                         .addHeader("Content-Type", "application/json")
+                        .addHeader("User-Agent", CLIENT_USER_AGENT)
                         .apply {
                             if (useStreaming) {
                                 addHeader("Accept", "text/event-stream")
@@ -1093,13 +1229,16 @@ class AiChatRepository(
                             }
                             val detail = embeddedError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                             return@use Result.failure<SovereignAiResponse>(
-                                Exception("Your session has expired$detail. Please sign in again to continue.")
+                                Exception("Couldn't verify your session with Piggy AI$detail. Please tap Retry, or sign out and back in if it continues.")
                             ) to null
                         }
 
                         if (code == 403) {
+                            val errBody = body?.string().orEmpty()
+                            val (_, embeddedError) = extractAssistantContent(errBody)
+                            val detail = embeddedError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                             return@use Result.failure<SovereignAiResponse>(
-                                Exception("Access denied. Please sign in with an authorized account.")
+                                Exception("Piggy AI couldn't authorize this request$detail. Please tap Retry in a moment.")
                             ) to null
                         }
 
@@ -1210,15 +1349,25 @@ class AiChatRepository(
 
                     if (shouldRetryWithRefreshedToken) {
                         attemptedTokenRefresh = true
-                        val refreshed = resolveClerkJwt(forceRefresh = true)
-                        if (!refreshed.isNullOrBlank()) {
-                            bearerJwt = refreshed
+                        val refreshed = resolveClerkJwtDetailed(forceRefresh = true)
+                        if (refreshed is ClerkJwtResolution.Token) {
+                            bearerJwt = refreshed.jwt
                             continue
                         }
-                        val detail = lastAuthError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-                        return@withContext Result.failure(
-                            Exception("Your session has expired$detail. Please sign in again to continue.")
-                        )
+                        val refreshMessage = when (refreshed) {
+                            is ClerkJwtResolution.FetchFailed -> if (refreshed.isNetworkError) {
+                                "Internet connection appears to be offline while refreshing your session."
+                            } else {
+                                "Couldn't refresh your session (${refreshed.message}). Please tap Retry."
+                            }
+                            is ClerkJwtResolution.SessionHydratingTimeout ->
+                                "Session is still syncing with our servers. Please wait a moment and tap Retry."
+                            else -> {
+                                val detail = lastAuthError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                                "Couldn't verify your session with Piggy AI$detail. Please tap Retry, or sign out and back in if it continues."
+                            }
+                        }
+                        return@withContext Result.failure(Exception(refreshMessage))
                     }
 
                     val result = outcome.first
@@ -2068,8 +2217,11 @@ class AiChatRepository(
             return@withContext Result.failure(Exception("Please enter a question."))
         }
 
-        var bearerJwt = resolveClerkJwt(forceRefresh = false)
-            ?: return@withContext Result.failure(Exception("Please sign in to your account to use Piggy AI."))
+        val initialAuth = resolveClerkJwtDetailed(forceRefresh = false)
+        var bearerJwt = when (initialAuth) {
+            is ClerkJwtResolution.Token -> initialAuth.jwt
+            else -> return@withContext Result.failure(toAuthFailureException(initialAuth))
+        }
 
         var attemptedTokenRefresh = false
         var lastAuthError: String? = null
@@ -2094,6 +2246,7 @@ class AiChatRepository(
                         .url(gatewayUrl)
                         .addHeader("Authorization", "Bearer $bearerJwt")
                         .addHeader("Content-Type", "application/json")
+                        .addHeader("User-Agent", CLIENT_USER_AGENT)
                         .apply {
                             if (useStreaming) addHeader("Accept", "text/event-stream")
                         }
@@ -2122,13 +2275,16 @@ class AiChatRepository(
                             }
                             val detail = embeddedError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                             return@use Result.failure<AgentRoundResult>(
-                                Exception("Your session has expired$detail. Please sign in again to continue.")
+                                Exception("Couldn't verify your session with Piggy AI$detail. Please tap Retry, or sign out and back in if it continues.")
                             ) to null
                         }
 
                         if (code == 403) {
+                            val errBody = body?.string().orEmpty()
+                            val (_, embeddedError) = extractAssistantContent(errBody)
+                            val detail = embeddedError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                             return@use Result.failure<AgentRoundResult>(
-                                Exception("Access denied. Please sign in with an authorized account.")
+                                Exception("Piggy AI couldn't authorize this request$detail. Please tap Retry in a moment.")
                             ) to null
                         }
 
@@ -2333,15 +2489,25 @@ class AiChatRepository(
 
                     if (shouldRetryWithRefreshedToken) {
                         attemptedTokenRefresh = true
-                        val refreshed = resolveClerkJwt(forceRefresh = true)
-                        if (!refreshed.isNullOrBlank()) {
-                            bearerJwt = refreshed
+                        val refreshed = resolveClerkJwtDetailed(forceRefresh = true)
+                        if (refreshed is ClerkJwtResolution.Token) {
+                            bearerJwt = refreshed.jwt
                             continue
                         }
-                        val detail = lastAuthError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-                        return@withContext Result.failure(
-                            Exception("Your session has expired$detail. Please sign in again to continue.")
-                        )
+                        val refreshMessage = when (refreshed) {
+                            is ClerkJwtResolution.FetchFailed -> if (refreshed.isNetworkError) {
+                                "Internet connection appears to be offline while refreshing your session."
+                            } else {
+                                "Couldn't refresh your session (${refreshed.message}). Please tap Retry."
+                            }
+                            is ClerkJwtResolution.SessionHydratingTimeout ->
+                                "Session is still syncing with our servers. Please wait a moment and tap Retry."
+                            else -> {
+                                val detail = lastAuthError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                                "Couldn't verify your session with Piggy AI$detail. Please tap Retry, or sign out and back in if it continues."
+                            }
+                        }
+                        return@withContext Result.failure(Exception(refreshMessage))
                     }
 
                     val result = outcome.first

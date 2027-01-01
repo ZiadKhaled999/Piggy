@@ -599,8 +599,6 @@ fun SubscriptionDetailScreen(
                     // Actions
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(spec.dp(12f, min = 8f))) {
-                            // Pay Now button removed as per request
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(spec.dp(12f, min = 8f))
@@ -614,54 +612,20 @@ fun SubscriptionDetailScreen(
                                 val iconGap = spec.dp(8f, min = 4f)
                                 val btnFontSize = spec.sp(14f, min = 11f)
 
-                                if (isPaused) {
-                                    Button(
-                                        onClick = onResume,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp, max = 56.dp),
-                                        shape = buttonShape,
-                                        contentPadding = buttonPadding,
-                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                                    ) {
-                                        Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(iconSize))
-                                        Spacer(modifier = Modifier.width(iconGap))
-                                        Text(
-                                            text = stringResource(R.string.sub_resume),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = btnFontSize,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                } else if (!isArchived) {
-                                    Button(
-                                        onClick = onPause,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp, max = 56.dp),
-                                        shape = buttonShape,
-                                        contentPadding = buttonPadding,
-                                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                                    ) {
-                                        Icon(Icons.Default.Pause, null, modifier = Modifier.size(iconSize))
-                                        Spacer(modifier = Modifier.width(iconGap))
-                                        Text(
-                                            text = stringResource(R.string.sub_pause),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = btnFontSize,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
                                 if (!isArchived) {
                                     Button(
-                                        onClick = onArchive,
+                                        onClick = {
+                                            onArchive()
+                                            ToastUtil.show(
+                                                context,
+                                                context.getString(R.string.toast_sub_archived),
+                                                Toast.LENGTH_SHORT
+                                            )
+                                        },
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 48.dp, max = 56.dp),
+                                            .heightIn(min = 48.dp, max = 56.dp)
+                                            .testTag("sub_detail_archive_button"),
                                         shape = buttonShape,
                                         contentPadding = buttonPadding,
                                         colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
@@ -681,7 +645,8 @@ fun SubscriptionDetailScreen(
                                         onClick = onReactivate,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 48.dp, max = 56.dp),
+                                            .heightIn(min = 48.dp, max = 56.dp)
+                                            .testTag("sub_detail_reactivate_button"),
                                         shape = buttonShape,
                                         contentPadding = buttonPadding,
                                         colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
@@ -697,6 +662,36 @@ fun SubscriptionDetailScreen(
                                         )
                                     }
                                 }
+
+                                Button(
+                                    onClick = { showDeleteSheet = true },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp, max = 56.dp)
+                                        .testTag("sub_detail_delete_button"),
+                                    shape = buttonShape,
+                                    contentPadding = buttonPadding,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFFFEBEE),
+                                        contentColor = Color(0xFFD32F2F)
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = Color(0xFFD32F2F),
+                                        modifier = Modifier.size(iconSize)
+                                    )
+                                    Spacer(modifier = Modifier.width(iconGap))
+                                    Text(
+                                        text = stringResource(R.string.delete_button),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = btnFontSize,
+                                        color = Color(0xFFD32F2F),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -705,17 +700,22 @@ fun SubscriptionDetailScreen(
         }
 
         if (showDeleteSheet) {
-            DeleteConfirmationBottomSheet(
+            SubscriptionDeleteBottomSheet(
                 subName = subscription.name,
                 spec = spec,
                 onDismiss = { showDeleteSheet = false },
                 onConfirm = {
-                    onDelete()
+                    ToastUtil.show(
+                        context,
+                        context.getString(R.string.toast_sub_deleted),
+                        Toast.LENGTH_SHORT
+                    )
                     showDeleteSheet = false
+                    onDelete()
                 },
                 onCopyName = {
-                    clipboardManager?.setText(AnnotatedString(subscription.name))
-                    Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                    clipboardManager.setText(AnnotatedString(subscription.name))
+                    ToastUtil.show(context, context.getString(R.string.copied), Toast.LENGTH_SHORT)
                 }
             )
         }
@@ -998,7 +998,7 @@ private fun TimelineItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeleteConfirmationBottomSheet(
+internal fun SubscriptionDeleteBottomSheet(
     subName: String,
     spec: SubResponsiveSpec,
     onDismiss: () -> Unit,
@@ -1006,12 +1006,17 @@ private fun DeleteConfirmationBottomSheet(
     onCopyName: () -> Unit
 ) {
     var confirmText by remember { mutableStateOf("") }
-    val isConfirmed = confirmText.trim().equals(subName.trim(), ignoreCase = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val canDelete = confirmText.trim().equals(subName.trim(), ignoreCase = true)
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White
+        onDismissRequest = {
+            confirmText = ""
+            onDismiss()
+        },
+        sheetState = sheetState,
+        containerColor = Color.White,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = NavyDark.copy(alpha = 0.2f)) }
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -1021,125 +1026,118 @@ private fun DeleteConfirmationBottomSheet(
                 modifier = Modifier
                     .widthIn(max = spec.maxSheetWidth)
                     .fillMaxWidth()
-                    .padding(spec.dp(24f, min = 16f))
-                    .padding(bottom = spec.dp(32f, min = 20f)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(spec.dp(16f, min = 12f))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 36.dp)
+                    .testTag("delete_sub_confirm_sheet"),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    modifier = Modifier.size(spec.dp(64f, min = 50f)),
-                    shape = CircleShape,
-                    color = Color(0xFFFEF2F2)
+                val titleText = stringResource(R.string.sub_confirm_delete_title)
+                Text(
+                    text = titleText,
+                    fontSize = responsiveTextSize(24f, titleText, minSp = 18f),
+                    fontWeight = FontWeight.Bold,
+                    color = NavyDark,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = subName,
+                        fontSize = responsiveTextSize(20f, subName, minSp = 15f),
+                        fontWeight = FontWeight.SemiBold,
+                        color = PinkPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .piggyReplayMask()
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = onCopyName,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("copy_sub_name_button")
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.DeleteForever,
-                            contentDescription = null,
-                            tint = Color.Red,
-                            modifier = Modifier.size(spec.dp(32f, min = 24f))
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = stringResource(R.string.sub_copy_name),
+                            tint = PinkPrimary.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                Text(
-                    text = stringResource(R.string.sub_confirm_delete_title),
-                    fontSize = spec.sp(20f, min = 16.5f),
-                    fontWeight = FontWeight.Bold,
-                    color = NavyDark,
-                    textAlign = TextAlign.Center
-                )
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
                     text = stringResource(R.string.sub_confirm_delete_msg),
-                    fontSize = spec.sp(14f, min = 12f),
+                    fontSize = 14.sp,
                     color = TextLight,
-                    textAlign = TextAlign.Center,
-                    lineHeight = spec.sp(20f, min = 16f)
+                    textAlign = TextAlign.Center
                 )
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(spec.dp(16f, min = 12f)),
-                    color = Color(0xFFF1F5F9),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(spec.dp(16f, min = 10f)),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = subName,
-                            modifier = Modifier
-                                .weight(1f)
-                                .piggyReplayMask(),
-                            fontSize = spec.sp(16f, min = 13f),
-                            fontWeight = FontWeight.Bold,
-                            color = NavyDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        TextButton(onClick = onCopyName) {
-                            Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(spec.dp(16f, min = 14f)))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.sub_copy_name),
-                                fontSize = spec.sp(12f, min = 10.5f),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
+                Spacer(modifier = Modifier.height(22.dp))
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.sub_confirm_delete_hint),
-                        fontSize = spec.sp(13f, min = 11f),
-                        fontWeight = FontWeight.Bold,
-                        color = TextLight,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                    )
-                    OutlinedTextField(
-                        value = confirmText,
-                        onValueChange = { confirmText = it },
-                        placeholder = {
-                            Text(
-                                text = subName,
-                                color = TextLight.copy(alpha = 0.5f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.piggyReplayMask()
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .piggyReplayMask()
-                            .piggyAutocaptureIgnore(),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = if (isConfirmed) Color(0xFF10B981) else Color.Red,
-                            unfocusedBorderColor = Color(0xFFE2E8F0)
-                        )
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.sub_confirm_delete_hint),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NavyDark,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                Button(
-                    onClick = onConfirm,
-                    enabled = isConfirmed,
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = confirmText,
+                    onValueChange = { confirmText = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp, max = 56.dp),
-                    shape = RoundedCornerShape(spec.dp(16f, min = 12f)),
+                        .piggyReplayMask()
+                        .piggyAutocaptureIgnore()
+                        .testTag("delete_sub_confirm_input"),
+                    placeholder = { Text(stringResource(R.string.delete_sub_confirm_placeholder)) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PinkPrimary,
+                        unfocusedBorderColor = NavyDark.copy(alpha = 0.1f)
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(28.dp))
+
+                Button(
+                    onClick = {
+                        confirmText = ""
+                        onConfirm()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("confirm_delete_sub_button"),
+                    enabled = canDelete,
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Red,
-                        disabledContainerColor = Color.Red.copy(alpha = 0.3f)
+                        containerColor = Color(0xFFFF4D4D),
+                        disabledContainerColor = Color(0xFFFF4D4D).copy(alpha = 0.3f)
                     )
                 ) {
                     Text(
-                        text = stringResource(R.string.delete),
+                        text = stringResource(R.string.delete_button),
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = spec.sp(14f, min = 12f)
+                        color = Color.White
                     )
                 }
             }

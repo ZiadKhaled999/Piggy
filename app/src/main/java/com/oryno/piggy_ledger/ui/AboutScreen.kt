@@ -86,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.BuildConfig
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.ui.components.GiftPiggyCard
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import kotlinx.coroutines.launch
 
@@ -351,7 +352,19 @@ fun AboutScreen(
                 val cardRadius = if (isTinyWidth) 18.dp else 22.dp
                 val dividerPad = if (isTinyWidth) 14.dp else 18.dp
 
-                // 5. Card 1: Attribution & Official Site (matches upper card in reference hierarchy)
+                // 5. Cloned interactive Gift Piggy Card (before Icons by Icons8)
+                GiftPiggyCard(
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth(),
+                    onShareTriggered = {
+                        PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "gift_piggy_share"))
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 14.dp))
+
+                // 6. Card 1: Attribution & Official Site
                 Surface(
                     shape = RoundedCornerShape(cardRadius),
                     color = Color.White.copy(alpha = 0.94f),
@@ -365,7 +378,7 @@ fun AboutScreen(
                         AboutMenuRow(
                             icon = Icons.Outlined.Palette,
                             title = icons8Title,
-                            subtitle = stringResource(R.string.about_icons8_subtitle),
+                            subtitle = null,
                             isTiny = isTinyWidth,
                             isCompact = isCompactWidth,
                             responsive = responsive,
@@ -494,7 +507,7 @@ fun AboutScreen(
 
                 // 7. Bottom Footer Attribution
                 Text(
-                    text = "${stringResource(R.string.about_copyright)} • $icons8Title",
+                    text = stringResource(R.string.about_copyright),
                     color = Color(0xFF94A3B8),
                     fontSize = responsive.sp(12f, min = 10.5f, max = 12f),
                     lineHeight = 16.sp,

@@ -20,10 +20,35 @@ import java.util.Locale
 object StreakManager {
     private const val PREFS_NAME = "piggy_streak_prefs"
     private const val KEY_ACTION_DATES = "action_dates"
+    private const val KEY_PENDING_WELCOME_SHEET = "pending_streak_welcome_sheet"
     private val streakScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _streakUpdates = MutableStateFlow(0)
     val streakUpdates: StateFlow<Int> = _streakUpdates.asStateFlow()
+
+    private val _pendingWelcomeSheet = MutableStateFlow(false)
+    val pendingWelcomeSheet: StateFlow<Boolean> = _pendingWelcomeSheet.asStateFlow()
+
+    fun markPendingWelcomeSheet(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING_WELCOME_SHEET, true)
+            .apply()
+        _pendingWelcomeSheet.value = true
+    }
+
+    fun hasPendingWelcomeSheet(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PENDING_WELCOME_SHEET, false)
+    }
+
+    fun consumePendingWelcomeSheet(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING_WELCOME_SHEET, false)
+            .apply()
+        _pendingWelcomeSheet.value = false
+    }
 
     private fun notifyStreakChanged() {
         _streakUpdates.update { it + 1 }
@@ -38,6 +63,9 @@ object StreakManager {
             notifyStreakChanged()
             syncStreakToDb(context)
         }
+        try {
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordUserAction(context)
+        } catch (_: Exception) { }
         // Trigger update for financial widgets
         com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
@@ -59,8 +87,8 @@ object StreakManager {
 
     fun getStreakAndFrozenDates(context: Context): Pair<Int, Set<String>> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val dates = prefs.getStringSet(KEY_ACTION_DATES, emptySet()) ?: return Pair(0, emptySet())
-        if (dates.isEmpty()) return Pair(0, emptySet())
+        val dates = prefs.getStringSet(KEY_ACTION_DATES, emptySet()) ?: return Pair(1, emptySet())
+        if (dates.isEmpty()) return Pair(1, emptySet())
 
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val monthFormat = SimpleDateFormat("yyyy-MM", Locale.US)
@@ -109,7 +137,7 @@ object StreakManager {
             isFirstDay = false
         }
         
-        return Pair(streak, frozenDates)
+        return Pair(maxOf(1, streak), frozenDates)
     }
 
     fun getStreak(context: Context): Int {
@@ -118,7 +146,7 @@ object StreakManager {
 
     fun getLongestStreak(context: Context): Int {
         val dates = getActionDates(context)
-        if (dates.isEmpty()) return 0
+        if (dates.isEmpty()) return 1
         val sortedDates = dates.sorted()
         val utcFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
@@ -148,7 +176,7 @@ object StreakManager {
             prevDayMillis = currDayMillis
         }
         val activeStreak = getStreak(context)
-        return maxOf(maxStreak, activeStreak)
+        return maxOf(1, maxOf(maxStreak, activeStreak))
     }
 
     fun getFrozenDates(context: Context): Set<String> {

@@ -25,40 +25,20 @@ class NotificationWorker(
             } catch (_: Exception) { }
         }
 
-        val notificationHelper = NotificationHelper(context)
         val type = inputData.getString(KEY_NOTIF_TYPE) ?: return Result.success()
 
         when (type) {
-            TYPE_STREAK -> {
-                val missed = StreakManager.getConsecutiveMissedDays(context)
-                if (missed >= 2) {
-                    notificationHelper.showStreakWarningNotification(missed)
-                }
-            }
-            TYPE_GOAL -> {
-                val db = PiggyLedgerDatabase.getInstance(context)
-                val goals = db.piggyLedgerDao().getActiveGoalsSync()
-                val transactions = db.piggyLedgerDao().getActiveTransactionsSync()
-
-                val closestGoalPair = NotificationHelper.findClosestIncompleteGoal(goals, transactions)
-                if (closestGoalPair != null) {
-                    val amountLeft = closestGoalPair.first.targetAmount - closestGoalPair.second
-                    val userPrefs = com.oryno.piggy_ledger.data.UserPreferences(context)
-                    val currencyCode = userPrefs.appCurrency.first()
-                    val currencySymbol = com.oryno.piggy_ledger.ui.getCurrencySymbol(currencyCode)
-                    val amountStr = String.format("%s%.2f", currencySymbol, amountLeft)
-                    notificationHelper.showGoalReminderNotification(closestGoalPair.first.name, amountStr)
-                }
+            TYPE_EVENING_CHECK_IN,
+            TYPE_STREAK,
+            TYPE_GOAL,
+            TYPE_MOTIVATION -> {
+                EveningCheckInDispatcher.dispatch(context)
             }
             TYPE_DEADLINE -> {
                 LoanDeadlineNotifier.notifyOverdueLoans(
                     context = context,
                     minIntervalMs = java.util.concurrent.TimeUnit.HOURS.toMillis(4)
                 )
-            }
-            TYPE_MOTIVATION -> {
-                val randomQuote = NotificationHelper.getRandomMotivationQuote(context)
-                notificationHelper.showMotivationNotification(randomQuote)
             }
         }
 
@@ -67,6 +47,7 @@ class NotificationWorker(
 
     companion object {
         const val KEY_NOTIF_TYPE = "notif_type"
+        const val TYPE_EVENING_CHECK_IN = "evening_check_in"
         const val TYPE_STREAK = "streak_warning"
         const val TYPE_GOAL = "goal_reminder"
         const val TYPE_MOTIVATION = "motivation"

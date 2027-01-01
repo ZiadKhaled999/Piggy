@@ -316,6 +316,9 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
                 "has_birth_date" to resolvedBirthDate.isNotBlank()
             )
         )
+        com.oryno.piggy_ledger.data.StreakManager.recordAction(context)
+        com.oryno.piggy_ledger.data.StreakManager.markPendingWelcomeSheet(context)
+        viewModel.refreshStreak()
         state.isLoading = false
         onAuthSuccess()
     } catch (e: Exception) {

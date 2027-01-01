@@ -37,10 +37,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -152,7 +154,9 @@ fun SubscriptionsScreen(
     var editingSub by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var subToPayNow by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var subForOptions by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var subToDelete by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var selectedDetailSubId by remember { mutableStateOf<String?>(null) }
+    val clipboardManager = LocalClipboardManager.current
     var searchQuery by remember { mutableStateOf("") }
     var isSearchActive by remember { mutableStateOf(false) }
 
@@ -514,8 +518,30 @@ fun SubscriptionsScreen(
                     isAddScreenOpen = true
                 },
                 onDelete = {
-                    viewModel.deleteSubscription(subForOptions!!.id, context)
+                    subToDelete = subForOptions
                     subForOptions = null
+                }
+            )
+        }
+
+        if (subToDelete != null) {
+            val targetSub = subToDelete!!
+            SubscriptionDeleteBottomSheet(
+                subName = targetSub.name,
+                spec = spec,
+                onDismiss = { subToDelete = null },
+                onConfirm = {
+                    ToastUtil.show(
+                        context,
+                        context.getString(R.string.toast_sub_deleted),
+                        Toast.LENGTH_SHORT
+                    )
+                    viewModel.deleteSubscription(targetSub.id, context)
+                    subToDelete = null
+                },
+                onCopyName = {
+                    clipboardManager.setText(AnnotatedString(targetSub.name))
+                    ToastUtil.show(context, context.getString(R.string.copied), Toast.LENGTH_SHORT)
                 }
             )
         }
@@ -924,6 +950,12 @@ private fun SubscriptionsUpcomingView(
     val nextWeekMillis = remember { now + TimeUnit.DAYS.toMillis(7) }
     var isBubbleViewMode by remember { mutableStateOf(true) }
 
+    LaunchedEffect(uiState.selectedTab, uiState.pausedSubscriptions.size) {
+        if (uiState.selectedTab == SubscriptionTab.PAUSED && uiState.pausedSubscriptions.isEmpty()) {
+            onSelectTab(SubscriptionTab.ACTIVE)
+        }
+    }
+
     // Upcoming subscriptions for next week (active only), filtered by search query
     val upcomingNextWeek = remember(uiState.activeSubscriptions, now, searchQuery) {
         val base = uiState.activeSubscriptions.filter { sub ->
@@ -1277,63 +1309,35 @@ private fun SubscriptionsUpcomingView(
                 if (currentTabList.isEmpty()) {
                     item {
                         val emptyTitle = when (uiState.selectedTab) {
-                            SubscriptionTab.ACTIVE -> stringResource(R.string.no_subscriptions_yet)
-                            SubscriptionTab.PAUSED -> stringResource(R.string.sub_no_paused)
-                            SubscriptionTab.ARCHIVED -> stringResource(R.string.sub_no_archived)
+                            SubscriptionTab.ACTIVE -> stringResource(R.string.empty_subs_active_title)
+                            SubscriptionTab.PAUSED -> stringResource(R.string.empty_subs_paused_title)
+                            SubscriptionTab.ARCHIVED -> stringResource(R.string.empty_subs_archived_title)
                         }
                         val emptyDesc = when (uiState.selectedTab) {
-                            SubscriptionTab.ACTIVE -> stringResource(R.string.no_subscriptions_desc)
-                            SubscriptionTab.PAUSED -> stringResource(R.string.sub_paused_desc)
-                            SubscriptionTab.ARCHIVED -> stringResource(R.string.sub_archived_desc)
+                            SubscriptionTab.ACTIVE -> stringResource(R.string.empty_subs_active_subtitle)
+                            SubscriptionTab.PAUSED -> stringResource(R.string.empty_subs_paused_subtitle)
+                            SubscriptionTab.ARCHIVED -> stringResource(R.string.empty_subs_archived_subtitle)
+                        }
+                        val emptyIcon = when (uiState.selectedTab) {
+                            SubscriptionTab.ACTIVE -> com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.EventRepeat
+                            SubscriptionTab.PAUSED -> com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.PauseCircle
+                            SubscriptionTab.ARCHIVED -> com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Inventory
                         }
 
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(24.dp),
                             color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            border = BorderStroke(1.dp, Color(0xFFEAEFF5))
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(spec.dp(30f, min = 20f)),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(spec.dp(56f, min = 44f))
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFF1F5F9)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = when (uiState.selectedTab) {
-                                            SubscriptionTab.ACTIVE -> Icons.Default.EventRepeat
-                                            SubscriptionTab.PAUSED -> Icons.Default.PauseCircleFilled
-                                            SubscriptionTab.ARCHIVED -> Icons.Default.Archive
-                                        },
-                                        contentDescription = null,
-                                        tint = PinkPrimary,
-                                        modifier = Modifier.size(spec.dp(28f, min = 22f))
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Text(
-                                    text = emptyTitle,
-                                    fontSize = spec.sp(15f, min = 13f),
-                                    fontWeight = FontWeight.Bold,
-                                    color = NavyDark,
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = emptyDesc,
-                                    fontSize = spec.sp(12.5f, min = 10.5f),
-                                    color = TextLight,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = spec.sp(18f, min = 15f)
-                                )
-                            }
+                            com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                                icon = emptyIcon,
+                                title = emptyTitle,
+                                subtitle = emptyDesc,
+                                accentColor = PinkPrimary,
+                                compact = true,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
                         }
                     }
                 } else {
@@ -1974,7 +1978,14 @@ private fun AccountsStyleCapsuleTabBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spec.dp(6f, min = 3f))
         ) {
-            SubscriptionTab.entries.forEach { tab ->
+            val visibleTabs = remember(pausedCount) {
+                if (pausedCount > 0) {
+                    SubscriptionTab.entries
+                } else {
+                    listOf(SubscriptionTab.ACTIVE, SubscriptionTab.ARCHIVED)
+                }
+            }
+            visibleTabs.forEach { tab ->
                 val isSelected = selectedTab == tab
                 val (title, count, icon) = when (tab) {
                     SubscriptionTab.ACTIVE -> Triple(stringResource(R.string.sub_tab_active), activeCount, Icons.Default.CheckCircle)
@@ -2487,17 +2498,7 @@ private fun SubscriptionOptionsBottomSheet(
 
                 HorizontalDivider(color = Color(0xFFF1F5F9))
 
-                if (tab == SubscriptionTab.ACTIVE) {
-                    OptionSheetRow(
-                        icon = Icons.Default.PauseCircleOutline,
-                        iconTint = Color(0xFFD97706),
-                        iconBg = Color(0xFFFFFBEB),
-                        title = stringResource(R.string.sub_pause),
-                        subtitle = stringResource(R.string.sub_pause_desc_short),
-                        spec = spec,
-                        onClick = onPause
-                    )
-                } else if (tab == SubscriptionTab.PAUSED) {
+                if (tab == SubscriptionTab.PAUSED) {
                     OptionSheetRow(
                         icon = Icons.Default.PlayCircleOutline,
                         iconTint = Color(0xFF059669),

@@ -252,50 +252,23 @@ fun AccountsScreen(
         containerColor = Color(0xFFF8FAFC)
     ) { paddingValues ->
         if (accounts.isEmpty()) {
-            // Beautiful Empty State
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_no_goals),
-                    contentDescription = null,
-                    modifier = Modifier.size(280.dp),
-                    contentScale = ContentScale.Fit
+                com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                    icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Wallet,
+                    title = stringResource(R.string.empty_accounts_title),
+                    subtitle = stringResource(R.string.empty_accounts_subtitle),
+                    eyebrowText = stringResource(R.string.empty_accounts_eyebrow),
+                    accentColor = PinkPrimary,
+                    ctaLabel = stringResource(R.string.empty_accounts_cta),
+                    onCtaClick = onNavigateToAddAccount,
+                    ctaTestTag = "empty_accounts_add_btn",
+                    useDarkCta = true
                 )
-                val noAccountsTitle = stringResource(R.string.no_accounts_added)
-                Text(
-                    text = noAccountsTitle,
-                    fontSize = responsiveTitleSize(24f, noAccountsTitle),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = NavyDark,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.no_accounts_desc),
-                    fontSize = 16.sp,
-                    color = TextLight,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(40.dp))
-                
-                Button(
-                    onClick = onNavigateToAddAccount,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.add_account), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
             }
         } else {
             Column(
@@ -968,35 +941,14 @@ fun AccountsScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(32.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_piggy_track),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(180.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                                contentScale = ContentScale.Fit
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = if (filterAllTime) stringResource(R.string.no_transactions_yet) else stringResource(R.string.no_transactions_this_month),
-                                fontWeight = FontWeight.Bold,
-                                color = NavyDark,
-                                fontSize = 18.sp
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(R.string.no_transactions_desc_sub),
-                                color = TextLight,
-                                fontSize = 14.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
-                        }
+                        com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                            icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Receipt,
+                            title = if (filterAllTime) stringResource(R.string.empty_tx_title) else stringResource(R.string.no_transactions_this_month),
+                            subtitle = stringResource(R.string.empty_tx_subtitle),
+                            accentColor = PinkPrimary,
+                            compact = true,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                 } else {
                     Column(

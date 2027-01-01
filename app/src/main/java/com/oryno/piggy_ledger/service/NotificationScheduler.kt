@@ -15,22 +15,54 @@ import java.util.concurrent.TimeUnit
 
 object NotificationScheduler {
 
+    const val EVENING_CHECK_IN_HOUR = 20 // Single 8:00 PM priority check-in slot
     val DEADLINE_ALARM_HOURS = listOf(9, 14, 20) // 9:00 AM, 2:00 PM, 8:00 PM
     const val DEADLINE_PERIODIC_WORK_NAME = "deadline_reminder_periodic_6h"
 
     fun scheduleAll(context: Context) {
+        // Retire legacy separate 18:00 / 19:00 / 20:00 schedules on upgrading installs.
+        cancelLegacyEngagementSchedules(context)
+
         // 1. Schedule via WorkManager (Background periodic backup)
-        scheduleWorkManager(context, NotificationWorker.TYPE_STREAK, 18)     // 6:00 PM for streak warning
-        scheduleWorkManager(context, NotificationWorker.TYPE_GOAL, 19)       // 7:00 PM for goal reminder
-        scheduleWorkManager(context, NotificationWorker.TYPE_MOTIVATION, 20) // 8:00 PM for motivation
-        scheduleDeadlineWorkManager(context)                                 // Every 6 hours backup for overdue loans
+        scheduleWorkManager(context, NotificationWorker.TYPE_EVENING_CHECK_IN, EVENING_CHECK_IN_HOUR)
+        scheduleDeadlineWorkManager(context) // Every 6 hours backup for overdue loans
 
         // 2. Schedule via AlarmManager (Guaranteed execution even when app is closed/killed)
-        scheduleAlarm(context, NotificationWorker.TYPE_STREAK, 18)
-        scheduleAlarm(context, NotificationWorker.TYPE_GOAL, 19)
-        scheduleAlarm(context, NotificationWorker.TYPE_MOTIVATION, 20)
+        scheduleAlarm(context, NotificationWorker.TYPE_EVENING_CHECK_IN, EVENING_CHECK_IN_HOUR)
         DEADLINE_ALARM_HOURS.forEach { hour ->
             scheduleAlarm(context, NotificationWorker.TYPE_DEADLINE, hour)
+        }
+    }
+
+    private fun cancelLegacyEngagementSchedules(context: Context) {
+        val legacyTypes = listOf(
+            NotificationWorker.TYPE_STREAK,
+            NotificationWorker.TYPE_GOAL,
+            NotificationWorker.TYPE_MOTIVATION
+        )
+        try {
+            val wm = WorkManager.getInstance(context.applicationContext)
+            legacyTypes.forEach { type -> wm.cancelUniqueWork(type) }
+        } catch (e: Exception) {
+            Log.w("NotificationScheduler", "Failed canceling legacy WorkManager reminders", e)
+        }
+        try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            listOf(2002, 2003).forEach { requestCode ->
+                val intent = Intent(context, NotificationAlarmReceiver::class.java)
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                )
+                if (pi != null) {
+                    alarmManager.cancel(pi)
+                    pi.cancel()
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("NotificationScheduler", "Failed canceling legacy engagement alarms", e)
         }
     }
 
@@ -95,6 +127,7 @@ object NotificationScheduler {
 
     fun alarmRequestCode(type: String, targetHour: Int): Int {
         return when (type) {
+            NotificationWorker.TYPE_EVENING_CHECK_IN,
             NotificationWorker.TYPE_STREAK -> 2001
             NotificationWorker.TYPE_GOAL -> 2002
             NotificationWorker.TYPE_MOTIVATION -> 2003

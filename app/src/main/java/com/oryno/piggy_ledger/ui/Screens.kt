@@ -24,6 +24,7 @@ sealed class Screen {
     @Serializable data object Accounts : Screen()
     @Serializable data object AddAccount : Screen()
     @Serializable data class EditAccount(val accountId: String) : Screen()
+    @Serializable data class ChooseCardStyle(val initialAccountId: String? = null) : Screen()
     @Serializable data object Analytics : Screen()
     @Serializable data class SpendingVelocityChart(
         val periodModeName: String = "MONTHLY",

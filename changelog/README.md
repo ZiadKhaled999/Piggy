@@ -6,6 +6,156 @@ Every entry uses three tags: **`[New]`**, **`[Improved]`**, and **`[Fixed]`**.
 
 ---
 
+## 4.4.16.2027.01.01
+
+- **[Improved]** Collapsed the `18:00`, `19:00`, and `20:00` reminders into one priority-gated `20:00` **Evening Check-In** dispatcher (at most one notification per day: deadline → streak → goal → motivation) and added a **7-day inactivity pause** that keeps loan and subscription alerts active.
+- **[Improved]** Switched streak warnings (`1001`) to fire **before** your streak breaks (`currentStreak >= 2`, not logged today), with one calm **"Start fresh"** nudge after 2–6 missed days.
+- **[Improved]** Split **Subscriptions & Trials** into its own high-importance channel, lowered **Daily Reminders** and **Daily Motivation** to `DEFAULT`, and silenced **Account Status** sign-in/sign-out alerts (`LOW`).
+- **[New]** Added a **14-day phrase recency cooldown** on motivation quotes and **2-hour conversion attribution** (`notif_type` + `phrase_index`) on notification sends, opens, and logged actions.
+
+### Edge cases to test
+- Active streak >= 2 with no entry today triggers one pre-break streak warning at 20:00 with no duplicate goal/motivation push.
+- Inactive 7+ days triggers one calm pause notice while overdue loans and due/trial subscriptions still alert.
+- Android Notification Settings shows separate **Subscriptions & Trials**, **Daily Reminders**, **Daily Motivation**, and **Account Status** channels.
+
+See [`2027-01-01_notification_gating_channels_cooldowns.md`](2027-01-01_notification_gating_channels_cooldowns.md) for full details.
+
+---
+
+## 4.4.15.2027.01.01
+
+- **[Improved]** Aligned the **"New Goal"** heading next to the back chevron button with the subtitle directly beneath it on the **New Goal** screen.
+- **[Improved]** Switched the bottom **FloatingNavBar** to a light frosted translucent cool-blue glass capsule with dark icons and a crisp edge border so it contrasts cleanly against light app backgrounds.
+
+### Edge cases to test
+- Open **Goals → Add goal** in English and Arabic (RTL) to confirm header/chevron alignment.
+- Scroll light screens behind the bottom navigation bar to confirm the frosted blue-tinted translucent pill and dark icons remain sharp and distinct.
+
+See [`2027-01-01_new_goal_header_and_light_navbar.md`](2027-01-01_new_goal_header_and_light_navbar.md) for full details.
+
+---
+
+## 4.4.14.2027.01.01
+
+- **[New]** Redesigned the **New Goal** screen to match the minimalist design with a subtle coral ambient glow, sliding **Target Goal / Open Savings** pill toggle, soft-focus inputs, quick preset chips (`Emergency`, `Travel`, `New Home`, `Car`), collapsing target amount field, **Flexible Saving** card, and bottom-pinned **Let’s Get Saving!** CTA.
+
+### Edge cases to test
+- Open **Goals → Add goal** and switch between **Target Goal** and **Open Savings** to verify smooth animations.
+- Tap preset chips, test validation on empty/invalid inputs, and verify keyboard/RTL responsiveness.
+
+See [`2027-01-01_new_goal_minimalist_redesign.md`](2027-01-01_new_goal_minimalist_redesign.md) for full details.
+
+---
+
+## 4.4.13.2027.01.01
+
+- **[Improved]** Replaced **Pause** and **Cancel & Archive** on **Subscription Details** with **Archive** (or **Reactivate** when archived) and **Delete**.
+- **[New]** Wired **Delete** on **Subscription Details** and subscription options to open a minimalist **Delete Subscription** bottom sheet matching the Delete Goal sheet, requiring the user to type the subscription name to confirm deletion.
+- **[Improved]** Removed the **Pause** option from the subscription options sheet and hid the **Paused** tab when empty.
+
+### Edge cases to test
+- Open **Subscription Details** for an active plan and verify **Archive** and **Delete** appear instead of Pause.
+- Archive a plan, open it from **Archived**, and confirm **Reactivate** restores it to **Active**.
+- Tap **Delete**, type a mismatched name vs. the exact subscription name (or copy it), and verify confirmation deletes the subscription permanently.
+
+See [`2027-01-01_subscriptions_archive_delete_flow.md`](2027-01-01_subscriptions_archive_delete_flow.md) for full details.
+
+---
+
+## 4.4.12.2027.01.01
+
+- **[Fixed]** Restored word spaces and added balanced padding on both edges of the bold brand word (**"Piggy"** / **"بيجي"**) on the **Gift Piggy** card in the **About** screen across LTR and RTL layouts.
+
+### Edge cases to test
+- Open **About → Gift Piggy** in both English and Arabic to confirm the bold word sits cleanly separated from surrounding text without touching the pink bow.
+
+See [`2027-01-01_gift_piggy_bold_word_spacing.md`](2027-01-01_gift_piggy_bold_word_spacing.md) for full details.
+
+---
+
+## 4.4.11.2027.01.01
+
+- **[Fixed]** Removed the duplicate dark CTA button from the **Goals** empty state since the static pink **Add goal** button is always displayed.
+- **[New]** Cloned the new fintech light **Add Transaction (Step 1)** screen with centered 5-dot header, sliding Expense/Income pill, animated hero amount with blinking caret and muted currency code, Compact/Exact & Asc/Desc rounding pills (`>= 1,000`), quick chips, borderless numpad (long-press backspace to clear), and high-contrast pill CTA — with zero demo toast alerts.
+- **[Improved]** Removed the pull-down AI reveal gesture and placed the **AI** icon directly inside the full-width bottom navigation bar alongside the other 5 icons, tuned responsively for tiny phones through tablets in English and Arabic.
+
+### Edge cases to test
+- Open **Goals** with zero goals to verify only the single bottom pink **Add goal** button appears.
+- Open **Add Transaction** from Banks and test Expense/Income switching, large numbers (`>= 1,000`, `1,000,000+`), Compact/Exact toggle, Asc/Desc rounding, quick chips, and long-press clear.
+- Check the 6-icon bottom navbar in English and Arabic on tiny, standard, and tablet widths and tap **AI** to confirm navigation.
+
+See [`2027-01-01_tx_step1_redesign_ai_navbar_goals_empty.md`](2027-01-01_tx_step1_redesign_ai_navbar_goals_empty.md) for full details.
+
+---
+
+## 4.4.10.2027.01.01
+
+- **[Improved]** Removed all section titles from the menu drawer cards, made **Piggy Ledger Pro** match every other row with no pink highlight or dot, and tuned drawer sizing for all screen sizes.
+- **[Improved]** Removed the AI button from the bottom navigation bar, gave the bar full screen width, and tuned responsive sizing for tiny phones, standard phones, tablets, and RTL/LTR.
+- **[Fixed]** Rebuilt **Pull-Down AI Reveal** so Home slides completely off-screen when opened (keeping the entire AI chat & input bar unobstructed), added damped 1:1 finger tracking, native `CONFIRM` haptics at the 2/3 threshold, and replaced the floating pill with a minimalist circular progress ring in the gap above Home.
+- **[Fixed]** Localized **Gift Piggy** card text into English and Arabic with full RTL mirroring, and made the **Gift** button open the native Android share sheet directly without copying or switching to `"Shared"`.
+- **[Improved]** Updated the **"Nice accomplishment"** bottom sheet to use the **Check Updates** checkmark artwork paired with a light, rocket-free confetti burst on open.
+
+### Edge cases to test
+- Open the menu drawer in English and Arabic on compact phones and tablets to confirm titleless cards and uniform **Piggy Ledger Pro** styling.
+- Switch tabs across tiny and wide screens to verify the full-width AI-free navbar expands labels smoothly without clipping.
+- Pull down on Home past 2/3 of the top section to verify crisp haptics, unobstructed AI chat input/send, and smooth dismissal back to Home.
+- Open **About → Gift Piggy** in English and Arabic, unwrap it, and tap **Gift** to confirm direct native sharing with no `"Shared"` state.
+- Complete a goal or loan payoff to verify the Check Updates checkmark image and light confetti burst fire cleanly.
+
+See [`2027-01-01_polish_drawer_navbar_ai_pull_gift_accomplishment.md`](2027-01-01_polish_drawer_navbar_ai_pull_gift_accomplishment.md) for full details.
+
+---
+
+## 4.4.9.2027.01.01
+
+- **[Improved]** Made the bottom navigation bar span full screen width and animate the active tab label smoothly out from the side (`Home` / `رئيسي`, `Goals`, `Loans`, `Banks`, `Insights`).
+- **[New]** Enabled the **no-zero streak** rule (always starts at `1`) and added a minimalist first-sign-up streak welcome bottom sheet with the Lottie flame next to a matching `#FF3C00` bold 3D numeral `1`.
+- **[New]** Added a minimalist **"Nice accomplishment"** bottom sheet whenever you complete a goal or pay off a loan, taking you to the **Rate App** screen when tapping **Next**.
+- **[New]** Added the **Pull-Down AI Reveal** gesture on the Home screen: pull down at least **two-thirds** of the top section to smoothly scale/round Home downward and reveal the AI screen; shorter pulls dismiss automatically.
+- **[New]** Added an exact interactive clone of the **Gift Piggy** card on the **About** screen right before **Icons by Icons8**, with a gravity-dropping lid and ticket-style **Gift** share button.
+- **[Improved]** Removed the **Icons by Icons8** subtitle and the bottom **Icons by Icons8** footer text on the **About** screen.
+
+### Edge cases to test
+- Switch tabs in English and Arabic on compact screens to verify smooth expanding navbar labels with zero overlap.
+- Complete sign-up to verify the Day `1` streak welcome bottom sheet appears once.
+- Complete a goal and pay off a loan to verify **"Nice accomplishment"** routes to the Rate App screen.
+- Test pulling down less than and more than 2/3 of the Home top section, plus pulling while the side drawer is open or Home is scrolled down.
+- Tap the **Gift Piggy** card on **About** and tap the revealed **Gift** button to confirm both sharing and clipboard copy work.
+
+See [`2027-01-01_navbar_streak_accomplishment_ai_pull_gift.md`](2027-01-01_navbar_streak_accomplishment_ai_pull_gift.md) for full details.
+
+---
+
+## 4.4.8.2027.01.01
+
+- **[Improved]** Made the Home screen greeting adapt to your local time (**Good morning**, **Good afternoon**, **Good evening**, **Good night**, **Peaceful night**) in both English and Arabic, refreshing automatically on app resume and minute boundaries.
+- **[Improved]** Grouped related menu drawer items into soft, minimalist frosted-glass cards (**Activity**, **Preferences**, a subtly highlighted **Piggy Ledger Pro** card, and **More**) with hairline dividers, ripple feedback, and comfortable `48.dp` touch targets.
+
+### Edge cases to test
+- Change the device time across morning/afternoon/evening/night boundaries and resume the app to verify the Home greeting updates in English and Arabic.
+- Open the menu drawer in English (LTR) and Arabic (RTL) on compact phones to verify card spacing, scrolling, Pending Transactions badge alignment, and navigation.
+
+See [`2027-01-01_home_greeting_and_drawer_cards.md`](2027-01-01_home_greeting_and_drawer_cards.md) for full details.
+
+---
+
+## 4.4.7.2027.01.01
+
+- **[Fixed]** Deeply fixed the false **"Sign In Required"** / **"سجّل دخول الأول"** error on the AI screen for signed-in users by waiting for Clerk session hydration on cold start/resume, extracting real token-fetch errors, adding a transient refresh retry, and separating network/session-verification issues from genuine sign-outs.
+- **[New]** Added a dedicated full-screen **Choose card style** screen featuring a portrait mesh-gradient carousel of all your wallets, ring-selected color swatches, an expandable custom HSV color picker, per-card staged edits, and a full-width black pill **Save style** button.
+- **[Improved]** Wired the Home card brush button directly to the new **Choose card style** screen instead of opening the bottom sheet (keeping background texture/contrast options deferred for later).
+- **[Improved]** Redesigned empty states across Goals, Accounts, Home Goals banner, Loans, Wealth, Subscriptions, All Transactions, Pending Transactions, Notifications, and Goal Details with calm, minimalist breathing orbital emblems and encouraging copy in English and Arabic.
+
+### Edge cases to test
+- Open AI Chat right after cold start while signed in (and also try offline) to confirm it no longer flashes a false "Sign In Required" prompt.
+- Tap the brush icon on a Home card, swipe between all wallets, edit multiple card colors (including the custom color picker), and tap **Save style** to verify all changes apply.
+- Review empty states in both English and Arabic on compact screens.
+
+See [`2027-01-01_ai_auth_card_style_empty_states.md`](2027-01-01_ai_auth_card_style_empty_states.md) for full details.
+
+---
+
 ## 4.4.6.2026.12.23
 
 - **[New]** Added a dedicated full-height note editor sheet for goal deposits with a 1,000-character limit, live character counter, Clear action, and a full-width Done button.

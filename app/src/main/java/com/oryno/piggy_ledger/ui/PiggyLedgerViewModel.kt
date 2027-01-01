@@ -54,7 +54,19 @@ class PiggyLedgerViewModel(
         isLenient = true
     }
 
-    private val _streakCount = MutableStateFlow<Int>(0)
+    sealed class AccomplishmentEvent {
+        data class GoalCompleted(val title: String) : AccomplishmentEvent()
+        data class LoanPaidOff(val title: String) : AccomplishmentEvent()
+    }
+
+    private val _pendingAccomplishment = MutableStateFlow<AccomplishmentEvent?>(null)
+    val pendingAccomplishment: StateFlow<AccomplishmentEvent?> = _pendingAccomplishment.asStateFlow()
+
+    fun consumeAccomplishment() {
+        _pendingAccomplishment.value = null
+    }
+
+    private val _streakCount = MutableStateFlow<Int>(1)
     val streakCount: StateFlow<Int> = _streakCount.asStateFlow()
 
     private val streakPrefs by lazy {
@@ -1565,6 +1577,12 @@ class PiggyLedgerViewModel(
 
     fun addTransaction(goalId: String, amount: Double, note: String) {
         viewModelScope.launch {
+            val goal = goals.value.find { it.id == goalId }
+            val previousSaved = if (goal != null && goal.targetAmount > 0.0) {
+                allTransactions.value.filter { it.goalId == goalId }.sumOf { it.amount }
+            } else {
+                0.0
+            }
             repository.insertTransaction(
                 Transaction(
                     id = UUID.randomUUID().toString(),
@@ -1573,6 +1591,12 @@ class PiggyLedgerViewModel(
                     note = note
                 )
             )
+            if (amount > 0.0 && goal != null && goal.targetAmount > 0.0) {
+                val newSaved = previousSaved + amount
+                if (previousSaved < goal.targetAmount - 0.0001 && newSaved >= goal.targetAmount - 0.0001) {
+                    _pendingAccomplishment.value = AccomplishmentEvent.GoalCompleted(goal.name)
+                }
+            }
             PiggyAnalytics.trackEvent(
                 "goal_transaction_added",
                 mapOf(
@@ -1613,6 +1637,13 @@ class PiggyLedgerViewModel(
 
     fun addLoanPayment(loanId: String, amount: Double, note: String?, accountId: String? = null) {
         viewModelScope.launch {
+            val loan = loans.value.find { it.id == loanId }
+            val previousRemaining = if (loan != null && !loan.isPaidOff) {
+                val existingPayments = repository.getPaymentsForLoan(loanId).first()
+                com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, existingPayments)
+            } else {
+                0.0
+            }
             repository.insertLoanPayment(
                 payment = com.oryno.piggy_ledger.data.LoanPayment(
                     loanId = loanId,
@@ -1623,7 +1654,6 @@ class PiggyLedgerViewModel(
                 accountId = accountId
             )
             try {
-                val loan = loans.value.find { it.id == loanId }
                 if (loan != null) {
                     val payments = repository.getPaymentsForLoan(loanId).first()
                     val remaining = com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.computeRemainingLoanAmount(loan, payments)
@@ -1637,6 +1667,9 @@ class PiggyLedgerViewModel(
                             cancelLegacyContactId = !hasOtherOverdueSameContact
                         )
                         com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.clearLoanDeadlineNotified(context, loanId)
+                        if (amount > 0.0 && previousRemaining > 0.0001) {
+                            _pendingAccomplishment.value = AccomplishmentEvent.LoanPaidOff(loan.contactName)
+                        }
                     }
                 }
             } catch (_: Exception) { }
@@ -1686,6 +1719,9 @@ class PiggyLedgerViewModel(
                 cancelLegacyContactId = !hasOtherOverdueSameContact
             )
             com.oryno.piggy_ledger.service.DeadlineAndReminderUtils.clearLoanDeadlineNotified(context, id)
+            if (targetLoan != null && !targetLoan.isPaidOff) {
+                _pendingAccomplishment.value = AccomplishmentEvent.LoanPaidOff(targetLoan.contactName)
+            }
             PiggyAnalytics.trackEvent(
                 "loan_paid",
                 mapOf("loan_id" to id, "has_account" to !accountId.isNullOrBlank())

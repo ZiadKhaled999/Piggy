@@ -212,13 +212,12 @@ fun NotificationsScreen(
 
         if (filteredNotifications.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(64.dp), tint = Color(0xFFCBD5E1))
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(stringResource(R.string.no_announcements_yet), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = NavyDark)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(stringResource(R.string.no_announcements_desc), fontSize = 14.sp, color = TextLight)
-                }
+                com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                    icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Notifications,
+                    title = stringResource(R.string.empty_notifications_title),
+                    subtitle = stringResource(R.string.empty_notifications_subtitle),
+                    accentColor = PinkPrimary
+                )
             }
         } else {
             LazyColumn(

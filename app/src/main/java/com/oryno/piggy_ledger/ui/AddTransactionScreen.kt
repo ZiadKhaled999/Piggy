@@ -3,15 +3,19 @@ package com.oryno.piggy_ledger.ui
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,21 +32,33 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Backspace
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -54,11 +70,15 @@ import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import com.oryno.piggy_ledger.ui.theme.TextLight
 import com.oryno.piggy_ledger.analytics.piggyAutocaptureIgnore
 import com.oryno.piggy_ledger.analytics.piggyReplayMask
+import kotlinx.coroutines.delay
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 
 data class TransactionCategory(
     val key: String,
@@ -193,8 +213,10 @@ fun AddTransactionScreen(
     var showCreateCategorySheet by remember { mutableStateOf(false) }
     var showCategoryPaywallSheet by remember { mutableStateOf(false) }
 
+    val appCurrency by viewModel.appCurrency.collectAsState()
     val activeSourceAccount = accounts.find { it.id == sourceAccountId }
     val currencySymbol = activeSourceAccount?.currency?.let { getCurrencySymbol(it) } ?: "EGP"
+    val currencyCode = (activeSourceAccount?.currency ?: appCurrency).ifBlank { "EGP" }.uppercase(Locale.US)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -205,7 +227,7 @@ fun AddTransactionScreen(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFFF8FAFC)
+            color = if (currentStep == 0) Color.White else Color(0xFFF8FAFC)
         ) {
             Column(
                 modifier = Modifier
@@ -213,47 +235,64 @@ fun AddTransactionScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                // TOP HEADER WITH PROGRESS INDICATOR
+                // TOP BAR: Back Action + Centered 5 Pagination Dots + Empty Spacer
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 0.dp),
+                        .padding(horizontal = 14.dp, vertical = if (currentStep == 0) 10.dp else 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(
-                        onClick = {
-                            if (currentStep > 0) {
-                                currentStep--
-                            } else {
-                                onDismiss()
-                            }
-                        }
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_icon),
-                            tint = NavyDark
-                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = {
+                                    if (currentStep > 0) {
+                                        currentStep--
+                                    } else {
+                                        onDismiss()
+                                    }
+                                })
+                                .testTag("add_tx_back_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back_icon),
+                                tint = if (currentStep == 0) Color(0xFF0A0B0D) else NavyDark,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
 
-                    // Step Indicator Dots
+                    // 5 Pagination Dots (Pink active dot matching reference HTML)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         for (i in 0..4) {
                             val isActive = i == currentStep
                             val isPassed = i < currentStep
+                            val dotSize by animateDpAsState(
+                                targetValue = if (isActive) 10.dp else 8.dp,
+                                animationSpec = tween(220),
+                                label = "TxStepDotSize"
+                            )
                             Box(
                                 modifier = Modifier
-                                    .size(if (isActive) 8.dp else 6.dp)
+                                    .size(dotSize)
                                     .clip(CircleShape)
                                     .background(
                                         when {
-                                            isActive -> PinkPrimary
-                                            isPassed -> PinkPrimary.copy(alpha = 0.4f)
-                                            else -> Color(0xFFCBD5E1)
+                                            isActive -> Color(0xFFE11D48)
+                                            isPassed -> Color(0xFFE11D48).copy(alpha = 0.35f)
+                                            else -> Color(0xFFE5E7EB)
                                         }
                                     )
                             )
@@ -288,13 +327,7 @@ fun AddTransactionScreen(
                                 onTypeChanged = { isExpense = it },
                                 amountStr = txAmountStr,
                                 onAmountChanged = { txAmountStr = it },
-                                currencySymbol = currencySymbol,
-                                onNavigateToTransfer = if (onNavigateToTransfer != null) {
-                                    {
-                                        onDismiss()
-                                        onNavigateToTransfer.invoke()
-                                    }
-                                } else null,
+                                currencyCode = currencyCode,
                                 onNext = { if (txAmountStr.toDoubleOrNull()?.isValidAmount() == true) currentStep = 1 }
                             )
                             1 -> Step1CategoryArcWheelScreen(
@@ -415,225 +448,470 @@ fun AddTransactionScreen(
     }
 }
 
-// SLIDE 0: AMOUNT & TYPE (POS/POSTER NUMERIC KEYPAD)
+// Reference design palette for Step 1 (100% clone of Transaction_Entry_UI_cfe05362.html)
+private val TxSurface = Color(0xFFFFFFFF)
+private val TxSubtle = Color(0xFFF4F5F7)
+private val TxInk = Color(0xFF0A0B0D)
+private val TxMuted = Color(0xFF5B616E)
+private val TxBorder = Color(0xFFE5E7EB)
+private val TxCurrencyMuted = Color(0xFFD1D5DB)
+private val TxExpense = Color(0xFFE11D48)
+private val TxIncome = Color(0xFF059669)
+private val TxDisabledText = Color(0xFF9CA3AF)
+
+private enum class RoundingDirection { ASC, DESC }
+
+private fun formatExactTxAmount(raw: String): String {
+    val safeRaw = raw.ifEmpty { "0" }
+    val parts = safeRaw.split(".")
+    val intPart = parts[0].toLongOrNull() ?: 0L
+    val intFormatted = NumberFormat.getNumberInstance(Locale.US).format(intPart)
+    return if (parts.size > 1) "$intFormatted.${parts[1]}" else intFormatted
+}
+
+private fun formatCompactTxAmount(num: Double, direction: RoundingDirection, rawFallback: String): String {
+    val tiers = listOf(
+        1_000_000_000.0 to "B",
+        1_000_000.0 to "M",
+        1_000.0 to "K"
+    )
+    for ((threshold, suffix) in tiers) {
+        if (num >= threshold) {
+            val scaled = num / threshold
+            val factor = 10.0
+            val scaledTen = String.format(Locale.US, "%.6f", scaled * factor).toDouble()
+            val roundedTen = if (direction == RoundingDirection.ASC) ceil(scaledTen) else floor(scaledTen)
+            val finalVal = roundedTen / factor
+
+            if (suffix == "K" && finalVal >= 1000.0) {
+                val mVal = finalVal / 1000.0
+                return if (mVal % 1.0 == 0.0) "${mVal.toLong()}M" else String.format(Locale.US, "%.1fM", mVal)
+            }
+            if (suffix == "M" && finalVal >= 1000.0) {
+                val bVal = finalVal / 1000.0
+                return if (bVal % 1.0 == 0.0) "${bVal.toLong()}B" else String.format(Locale.US, "%.1fB", bVal)
+            }
+
+            val displayNum = if (finalVal % 1.0 == 0.0) {
+                finalVal.toLong().toString()
+            } else {
+                String.format(Locale.US, "%.1f", finalVal)
+            }
+            return "$displayNum$suffix"
+        }
+    }
+    return formatExactTxAmount(rawFallback)
+}
+
+// SLIDE 0: 100% CLONE OF Transaction_Entry_UI_cfe05362.html (Responsive, Zero Toast Alerts)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Step0AmountScreen(
     isExpense: Boolean,
     onTypeChanged: (Boolean) -> Unit,
     amountStr: String,
     onAmountChanged: (String) -> Unit,
-    currencySymbol: String,
-    onNavigateToTransfer: (() -> Unit)? = null,
+    currencyCode: String,
     onNext: () -> Unit
 ) {
-    Column(
+    val plusJakartaFamily = remember {
+        FontFamily(Font(R.font.plus_jakarta_sans))
+    }
+    val rawAmount = amountStr.ifEmpty { "0" }
+    val numericVal = rawAmount.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+
+    var justUsedQuickAdd by remember { mutableStateOf(false) }
+    var showExactDigits by remember { mutableStateOf(false) }
+    var roundingDirection by remember { mutableStateOf(RoundingDirection.ASC) }
+    var digitAnimTrigger by remember { mutableIntStateOf(0) }
+    var isQuickAddAnim by remember { mutableStateOf(false) }
+    var quickAddBump by remember { mutableStateOf(false) }
+
+    LaunchedEffect(quickAddBump) {
+        if (quickAddBump) {
+            delay(135L)
+            quickAddBump = false
+        }
+    }
+
+    val bumpScale by animateFloatAsState(
+        targetValue = if (quickAddBump) 1.04f else 1f,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "TxAmountBump"
+    )
+
+    val activeAccent by animateColorAsState(
+        targetValue = if (isExpense) TxExpense else TxIncome,
+        animationSpec = tween(220),
+        label = "TxAccentColor"
+    )
+
+    // Blinking caret cursor (1.1s step cycle)
+    var caretVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(550L)
+            caretVisible = !caretVisible
+        }
+    }
+
+    val isThousandsOrMore = numericVal >= 1000.0
+    val exactFormatted = remember(rawAmount) { formatExactTxAmount(rawAmount) }
+    val compactFormatted = remember(numericVal, roundingDirection, rawAmount) {
+        formatCompactTxAmount(numericVal, roundingDirection, rawAmount)
+    }
+    val displayString = if (isThousandsOrMore && !showExactDigits) compactFormatted else exactFormatted
+
+    val appendDigit: (String) -> Unit = { digit ->
+        if (justUsedQuickAdd) {
+            val next = numericVal + (digit.toIntOrNull() ?: 0)
+            if (next <= 999_999_999.0) {
+                val formatted = if (next % 1.0 == 0.0) {
+                    next.toLong().toString()
+                } else {
+                    String.format(Locale.US, "%.2f", next)
+                }
+                onAmountChanged(formatted)
+            }
+            justUsedQuickAdd = false
+            isQuickAddAnim = true
+            quickAddBump = true
+            digitAnimTrigger++
+        } else {
+            val next = when {
+                rawAmount == "0" -> digit
+                rawAmount.contains(".") -> {
+                    val dec = rawAmount.substringAfter(".")
+                    if (dec.length >= 2) rawAmount else rawAmount + digit
+                }
+                rawAmount.length >= 9 -> rawAmount
+                else -> rawAmount + digit
+            }
+            if (next != rawAmount) {
+                onAmountChanged(next)
+                isQuickAddAnim = false
+                digitAnimTrigger++
+            }
+        }
+    }
+
+    val appendDecimal: () -> Unit = {
+        justUsedQuickAdd = false
+        if (!rawAmount.contains(".")) {
+            onAmountChanged("$rawAmount.")
+            isQuickAddAnim = false
+            digitAnimTrigger++
+        }
+    }
+
+    val addQuickAmount: (Int) -> Unit = { value ->
+        val next = numericVal + value
+        if (next <= 999_999_999.0) {
+            val formatted = if (next % 1.0 == 0.0) {
+                next.toLong().toString()
+            } else {
+                String.format(Locale.US, "%.2f", next)
+            }
+            onAmountChanged(formatted)
+            justUsedQuickAdd = true
+            isQuickAddAnim = true
+            quickAddBump = true
+            digitAnimTrigger++
+        }
+    }
+
+    val backspace: () -> Unit = {
+        justUsedQuickAdd = false
+        val next = if (rawAmount.length <= 1) "0" else rawAmount.dropLast(1)
+        onAmountChanged(if (next == "0") "" else next)
+    }
+
+    val clearAmount: () -> Unit = {
+        justUsedQuickAdd = false
+        showExactDigits = false
+        onAmountChanged("")
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .background(TxSurface)
     ) {
-        // Expense vs Income Segmented Toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFFE2E8F0))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Button(
-                onClick = { onTypeChanged(true) },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isExpense) PinkPrimary else Color.Transparent,
-                    contentColor = if (isExpense) Color.White else Color(0xFF64748B)
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = if (isExpense) 2.dp else 0.dp),
-                contentPadding = PaddingValues(vertical = 12.dp)
-            ) {
-                Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.expense), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
-
-            Button(
-                onClick = { onTypeChanged(false) },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (!isExpense) Color(0xFF10B981) else Color.Transparent,
-                    contentColor = if (!isExpense) Color.White else Color(0xFF64748B)
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = if (!isExpense) 2.dp else 0.dp),
-                contentPadding = PaddingValues(vertical = 12.dp)
-            ) {
-                Icon(Icons.Default.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.income), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
+        val isCompactH = maxHeight < 620.dp
+        val isTinyW = maxWidth < 340.dp
+        val horizontalPad = if (isTinyW) 14.dp else 20.dp
+        val keyHeight = when {
+            maxHeight < 560.dp -> 48.dp
+            maxHeight < 660.dp -> 52.dp
+            else -> 58.dp
         }
+        val toggleTabWidth = ((maxWidth - horizontalPad * 2 - 12.dp) / 2f).coerceIn(104.dp, 128.dp)
 
-        if (onNavigateToTransfer != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                onClick = onNavigateToTransfer,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = PinkPrimary.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, PinkPrimary.copy(alpha = 0.25f))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 460.dp)
+                .align(Alignment.Center)
+                .padding(horizontal = horizontalPad),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // 1. COMPACT SEGMENTED PILL TOGGLE (Expense / Income with sliding semantic pill)
+            val pillOffsetFraction by animateFloatAsState(
+                targetValue = if (isExpense) 0f else 1f,
+                animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                label = "TxToggleSlide"
+            )
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+            Box(
+                modifier = Modifier
+                    .padding(top = if (isCompactH) 2.dp else 6.dp)
+                    .clip(CircleShape)
+                    .background(TxSubtle)
+                    .border(BorderStroke(1.dp, TxBorder.copy(alpha = 0.7f)), CircleShape)
+                    .padding(4.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                Box(
+                    modifier = Modifier.width(toggleTabWidth * 2)
                 ) {
-                    Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = PinkPrimary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.transfer_between_accounts),
-                        fontWeight = FontWeight.Bold,
-                        color = PinkPrimary,
-                        fontSize = 12.sp
+                    // Sliding background pill
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                val slidePx = toggleTabWidth.toPx() * pillOffsetFraction
+                                val xPx = if (isRtl) -slidePx else slidePx
+                                androidx.compose.ui.unit.IntOffset(xPx.toInt(), 0)
+                            }
+                            .width(toggleTabWidth)
+                            .height(38.dp)
+                            .shadow(elevation = 2.dp, shape = CircleShape, spotColor = activeAccent.copy(alpha = 0.25f))
+                            .clip(CircleShape)
+                            .background(activeAccent)
                     )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TxToggleTab(
+                            label = stringResource(R.string.expense),
+                            icon = Icons.Default.ArrowDownward,
+                            selected = isExpense,
+                            modifier = Modifier
+                                .width(toggleTabWidth)
+                                .height(38.dp)
+                                .testTag("tx_type_expense"),
+                            onClick = { onTypeChanged(true) }
+                        )
+                        TxToggleTab(
+                            label = stringResource(R.string.income),
+                            icon = Icons.Default.ArrowUpward,
+                            selected = !isExpense,
+                            modifier = Modifier
+                                .width(toggleTabWidth)
+                                .height(38.dp)
+                                .testTag("tx_type_income"),
+                            onClick = { onTypeChanged(false) }
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Large Display Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color.White)
-                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(22.dp))
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = if (isExpense) stringResource(R.string.enter_expense_amount) else stringResource(R.string.enter_income_amount),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF94A3B8),
-                letterSpacing = 1.sp
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+            // 2. HERO AMOUNT DISPLAY (Animated digits, blinking caret, muted currency code, responsive fit)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(vertical = if (isCompactH) 6.dp else 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = currencySymbol,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black,
-                    color = if (isExpense) PinkPrimary else Color(0xFF10B981),
-                    modifier = Modifier.padding(end = 8.dp)
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .scale(bumpScale),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val density = LocalDensity.current
+                        val textMeasurer = rememberTextMeasurer()
+                        val availablePx = with(density) { (maxWidth - 12.dp).toPx() }.coerceAtLeast(1f)
 
-                Text(
-                    text = amountStr.ifEmpty { "0" },
-                    fontSize = responsiveTextSize(44f, amountStr.ifEmpty { "0" }, minSp = 28f),
-                    fontWeight = FontWeight.Black,
-                    color = NavyDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.piggyReplayMask()
-                )
-            }
-        }
+                        // Fit font size dynamically from 64sp down to 24sp so digits + caret + code never overflow
+                        val fittedSp = remember(displayString, currencyCode, availablePx, isCompactH) {
+                            val maxSp = if (isCompactH) 52 else 64
+                            val minSp = 24
+                            var size = maxSp
+                            while (size > minSp) {
+                                val currSp = (size * 0.56f).coerceAtLeast(18f)
+                                val amountW = textMeasurer.measure(
+                                    text = displayString,
+                                    style = TextStyle(
+                                        fontFamily = plusJakartaFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = size.sp
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
+                                ).size.width
+                                val currW = textMeasurer.measure(
+                                    text = currencyCode,
+                                    style = TextStyle(
+                                        fontFamily = plusJakartaFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = currSp.sp
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
+                                ).size.width
+                                val extraPx = with(density) { 18.dp.toPx() }
+                                if (amountW + currW + extraPx <= availablePx) break
+                                size -= 2
+                            }
+                            size
+                        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+                        val currencySp = (fittedSp * 0.56f).coerceAtLeast(18f)
+                        val caretHeightDp = (fittedSp * 0.74f).coerceAtLeast(20f).dp
 
-        // Quick Addition Chips
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(50, 100, 200, 500).forEach { addVal ->
-                SuggestionChip(
-                    onClick = {
-                        val curr = amountStr.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
-                        onAmountChanged(String.format(Locale.US, "%.0f", curr + addVal))
-                    },
-                    label = {
-                        Text(
-                            text = "+$addVal",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.piggyReplayMask()
+                        ) {
+                            // Animated per-character digits
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                displayString.forEachIndexed { idx, ch ->
+                                    val shouldAnimate = digitAnimTrigger > 0 &&
+                                        (isQuickAddAnim || idx == displayString.lastIndex)
+                                    AnimatedDigitChar(
+                                        char = ch,
+                                        triggerKey = if (shouldAnimate) digitAnimTrigger else 0,
+                                        delayMillis = if (isQuickAddAnim) idx * 18 else 0,
+                                        fontFamily = plusJakartaFamily,
+                                        fontSizeSp = fittedSp
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            // Blinking caret cursor
+                            Box(
+                                modifier = Modifier
+                                    .width(2.5.dp)
+                                    .height(caretHeightDp)
+                                    .alpha(if (caretVisible) 1f else 0f)
+                                    .clip(CircleShape)
+                                    .background(activeAccent)
+                            )
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            // Large muted currency code
+                            Text(
+                                text = currencyCode,
+                                fontFamily = plusJakartaFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = currencySp.sp,
+                                color = TxCurrencyMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                                letterSpacing = (-0.5).sp
+                            )
+                        }
+                    }
+                }
+
+                // Compact / Exact toggle + Asc / Desc rounding controls (when >= 1,000, zero alerts)
+                if (isThousandsOrMore) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val previewText = if (showExactDigits) {
+                            "$compactFormatted $currencyCode"
+                        } else {
+                            "$exactFormatted $currencyCode"
+                        }
+                        val badgeText = stringResource(
+                            if (showExactDigits) R.string.tx_compact_badge else R.string.tx_exact_badge
                         )
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = Color.White,
-                        labelColor = NavyDark
-                    ),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // POS Style Numeric Keypad (0-9, dot, backspace)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            val keyRows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf(".", "0", "⌫")
-            )
-
-            keyRows.forEach { rowKeys ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowKeys.forEach { key ->
                         Surface(
+                            onClick = { showExactDigits = !showExactDigits },
+                            shape = CircleShape,
+                            color = TxSubtle,
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable {
-                                    when (key) {
-                                        "⌫" -> if (amountStr.isNotEmpty()) onAmountChanged(amountStr.dropLast(1))
-                                        "." -> if (!amountStr.contains(".")) onAmountChanged(if (amountStr.isEmpty()) "0." else "$amountStr.")
-                                        else -> {
-                                            if (amountStr == "0") onAmountChanged(key)
-                                            else onAmountChanged(amountStr + key)
-                                        }
+                                .minimumInteractiveComponentSize()
+                                .testTag("tx_exact_compact_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = previewText,
+                                    color = TxInk,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(TxSurface)
+                                        .border(0.75.dp, TxBorder, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = badgeText.uppercase(Locale.getDefault()),
+                                        color = TxMuted,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        letterSpacing = 0.4.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!showExactDigits) {
+                            Surface(
+                                onClick = {
+                                    roundingDirection = if (roundingDirection == RoundingDirection.ASC) {
+                                        RoundingDirection.DESC
+                                    } else {
+                                        RoundingDirection.ASC
                                     }
                                 },
-                            color = Color.White,
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            shadowElevation = 1.dp
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (key == "⌫") {
-                                    Icon(Icons.Default.Backspace, contentDescription = "Backspace", tint = NavyDark)
-                                } else {
+                                shape = CircleShape,
+                                color = TxSubtle,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("tx_rounding_mode_toggle")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
                                     Text(
-                                        text = key,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NavyDark
+                                        text = if (roundingDirection == RoundingDirection.ASC) "↑" else "↓",
+                                        color = TxMuted,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (roundingDirection == RoundingDirection.ASC) R.string.tx_rounding_asc
+                                            else R.string.tx_rounding_desc
+                                        ),
+                                        color = TxMuted,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -641,27 +919,282 @@ fun Step0AmountScreen(
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            // 3. QUICK AMOUNT CHIPS (+50, +100, +200, +500)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (isCompactH) 8.dp else 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(50, 100, 200, 500).forEach { chipValue ->
+                    TxQuickChip(
+                        label = "+$chipValue",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tx_quick_chip_$chipValue"),
+                        onClick = { addQuickAmount(chipValue) }
+                    )
+                }
+            }
 
-        // Continue Button
-        val isAmountValid = amountStr.toDoubleOrNull()?.isValidAmount() == true
-        Button(
-            onClick = onNext,
-            enabled = isAmountValid,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp)
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isExpense) PinkPrimary else Color(0xFF10B981)
+            // 4. BORDERLESS CLEAN NUMPAD
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (isCompactH) 6.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val keyRows = listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9"),
+                    listOf(".", "0", "⌫")
+                )
+                keyRows.forEach { rowKeys ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        rowKeys.forEach { key ->
+                            TxNumpadKey(
+                                key = key,
+                                fontFamily = plusJakartaFamily,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(keyHeight)
+                                    .testTag(if (key == "⌫") "tx_key_backspace" else "tx_key_$key"),
+                                onClick = {
+                                    when (key) {
+                                        "⌫" -> backspace()
+                                        "." -> appendDecimal()
+                                        else -> appendDigit(key)
+                                    }
+                                },
+                                onLongClick = if (key == "⌫") clearAmount else null
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. PRIMARY PILL CTA FOOTER (High-contrast ink pill when enabled)
+            val isAmountValid = numericVal > 0.0 && numericVal.isValidAmount()
+            val ctaBg by animateColorAsState(
+                targetValue = if (isAmountValid) TxInk else TxSubtle,
+                animationSpec = tween(200),
+                label = "TxCtaBg"
             )
-        ) {
-            Text(stringResource(R.string.next_select_category), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            val ctaContent by animateColorAsState(
+                targetValue = if (isAmountValid) Color.White else TxDisabledText,
+                animationSpec = tween(200),
+                label = "TxCtaContent"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = if (isCompactH) 14.dp else 22.dp)
+            ) {
+                Surface(
+                    onClick = onNext,
+                    enabled = isAmountValid,
+                    shape = CircleShape,
+                    color = ctaBg,
+                    contentColor = ctaContent,
+                    shadowElevation = if (isAmountValid) 6.dp else 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("tx_next_step_button")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.next_select_category),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TxToggleTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) Color.White else TxMuted,
+        animationSpec = tween(200),
+        label = "TxToggleTabText"
+    )
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun AnimatedDigitChar(
+    char: Char,
+    triggerKey: Int,
+    delayMillis: Int,
+    fontFamily: FontFamily,
+    fontSizeSp: Int
+) {
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(triggerKey) {
+        if (triggerKey > 0) {
+            progress.snapTo(0f)
+            if (delayMillis > 0) delay(delayMillis.toLong())
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 180, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+            )
+        }
+    }
+    val p = progress.value
+    Text(
+        text = char.toString(),
+        fontFamily = fontFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = fontSizeSp.sp,
+        color = TxInk,
+        lineHeight = fontSizeSp.sp,
+        letterSpacing = (-1.5).sp,
+        modifier = Modifier.graphicsLayer {
+            alpha = p
+            translationY = (1f - p) * 20f
+            val s = 0.85f + (0.15f * p)
+            scaleX = s
+            scaleY = s
+        }
+    )
+}
+
+@Composable
+private fun TxQuickChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = tween(90),
+        label = "TxChipScale"
+    )
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .scale(scale)
+            .defaultMinSize(minHeight = 40.dp)
+            .clip(CircleShape)
+            .background(if (pressed) Color(0xFFE5E7EB) else TxSubtle)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = TxInk,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TxNumpadKey(
+    key: String,
+    fontFamily: FontFamily,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing),
+        label = "TxKeyScale"
+    )
+    Box(
+        modifier = modifier
+            .scale(scale)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (pressed) TxSubtle else Color.Transparent)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (key == "⌫") {
+            Icon(
+                imageVector = Icons.Outlined.Backspace,
+                contentDescription = stringResource(R.string.clear_all),
+                tint = TxInk,
+                modifier = Modifier.size(23.dp)
+            )
+        } else {
+            Text(
+                text = key,
+                fontFamily = fontFamily,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TxInk
+            )
         }
     }
 }

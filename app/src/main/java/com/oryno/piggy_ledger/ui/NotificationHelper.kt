@@ -36,16 +36,48 @@ class NotificationHelper(private val context: Context) {
             }
             notificationManager.createNotificationChannel(deadlineChannel)
 
-            // General Reminders Channel
+            // Subscriptions & Free Trials Channel (isolated from daily nudges at IMPORTANCE_HIGH)
+            val subscriptionsName = localizedContext.getString(R.string.channel_subscriptions_name)
+            val subscriptionsDesc = localizedContext.getString(R.string.channel_subscriptions_desc)
+            val subscriptionsChannel = NotificationChannel(CHANNEL_SUBSCRIPTIONS_ID, subscriptionsName, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = subscriptionsDesc
+                enableLights(true)
+                lightColor = androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary)
+                enableVibration(true)
+            }
+            notificationManager.createNotificationChannel(subscriptionsChannel)
+
+            // General Reminders Channel (streaks, goals, pause notice)
             val remindersName = localizedContext.getString(R.string.channel_reminders_name)
             val remindersDesc = localizedContext.getString(R.string.channel_reminders_desc)
-            val remindersChannel = NotificationChannel(CHANNEL_REMINDERS_ID, remindersName, NotificationManager.IMPORTANCE_HIGH).apply {
+            val remindersChannel = NotificationChannel(CHANNEL_REMINDERS_ID, remindersName, NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = remindersDesc
                 enableLights(true)
                 lightColor = androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary)
                 enableVibration(true)
             }
             notificationManager.createNotificationChannel(remindersChannel)
+
+            // Daily Motivation Channel (calm IMPORTANCE_DEFAULT, no vibration/LED)
+            val motivationName = localizedContext.getString(R.string.channel_motivation_name)
+            val motivationDesc = localizedContext.getString(R.string.channel_motivation_desc)
+            val motivationChannel = NotificationChannel(CHANNEL_MOTIVATION_ID, motivationName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = motivationDesc
+                enableLights(false)
+                enableVibration(false)
+            }
+            notificationManager.createNotificationChannel(motivationChannel)
+
+            // Account Status Channel (quiet IMPORTANCE_LOW for sign-in/sign-out)
+            val authStatusName = localizedContext.getString(R.string.channel_auth_status_name)
+            val authStatusDesc = localizedContext.getString(R.string.channel_auth_status_desc)
+            val authStatusChannel = NotificationChannel(CHANNEL_AUTH_STATUS_ID, authStatusName, NotificationManager.IMPORTANCE_LOW).apply {
+                description = authStatusDesc
+                enableLights(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
+            notificationManager.createNotificationChannel(authStatusChannel)
 
             // Announcements & Direct Push Channel
             val announcementsName = localizedContext.getString(R.string.channel_announcements_name)
@@ -73,12 +105,20 @@ class NotificationHelper(private val context: Context) {
 
     private fun getMainActivityPendingIntent(
         shortcutAction: String? = null,
-        requestCode: Int = 0
+        requestCode: Int = 0,
+        notifType: String? = null,
+        phraseIndex: Int = -1
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (!shortcutAction.isNullOrBlank()) {
                 putExtra("shortcut_action", shortcutAction)
+            }
+            if (!notifType.isNullOrBlank()) {
+                putExtra(EXTRA_NOTIF_TYPE, notifType)
+            }
+            if (phraseIndex >= 0) {
+                putExtra(EXTRA_PHRASE_INDEX, phraseIndex)
             }
         }
         return PendingIntent.getActivity(
@@ -128,13 +168,24 @@ class NotificationHelper(private val context: Context) {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary))
-                .setContentIntent(getMainActivityPendingIntent("loans", notificationId))
+                .setContentIntent(
+                    getMainActivityPendingIntent(
+                        shortcutAction = "loans",
+                        requestCode = notificationId,
+                        notifType = "deadline_reminder"
+                    )
+                )
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(buildPublicVersion(CHANNEL_DEADLINE_ID, R.drawable.img_app_logo))
 
             notificationManager.notify(notificationId, builder.build())
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordFinancialAlertSent(context)
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
+                context = context,
+                notifType = "deadline_reminder"
+            )
         } catch (e: Throwable) {
             android.util.Log.e("NotificationHelper", "Failed to show deadline notification", e)
         }
@@ -171,10 +222,23 @@ class NotificationHelper(private val context: Context) {
         } catch (_: Throwable) { }
     }
 
-    fun showStreakWarningNotification(daysMissed: Int = com.oryno.piggy_ledger.data.StreakManager.getConsecutiveMissedDays(context)) {
+    fun showStreakWarningNotification(
+        daysMissed: Int = com.oryno.piggy_ledger.data.StreakManager.getConsecutiveMissedDays(context),
+        currentStreak: Int = com.oryno.piggy_ledger.data.StreakManager.getStreak(context),
+        isStartFresh: Boolean = false
+    ) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val title = localizedContext.getString(R.string.notif_streak_warning_title)
-        val message = localizedContext.getString(R.string.notif_streak_warning_msg, daysMissed.coerceAtLeast(1))
+        val title = if (isStartFresh) {
+            localizedContext.getString(R.string.notif_streak_fresh_title)
+        } else {
+            localizedContext.getString(R.string.notif_streak_save_title, currentStreak.coerceAtLeast(2))
+        }
+        val message = if (isStartFresh) {
+            localizedContext.getString(R.string.notif_streak_fresh_msg, daysMissed.coerceAtLeast(2))
+        } else {
+            localizedContext.getString(R.string.notif_streak_save_msg, currentStreak.coerceAtLeast(2))
+        }
+        val notifType = if (isStartFresh) "streak_start_fresh" else "streak_warning"
         val logoBitmap = getAppLogoBitmap()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
@@ -183,9 +247,14 @@ class NotificationHelper(private val context: Context) {
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (isStartFresh) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
             .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary))
-            .setContentIntent(getMainActivityPendingIntent())
+            .setContentIntent(
+                getMainActivityPendingIntent(
+                    requestCode = NOTIF_ID_STREAK,
+                    notifType = notifType
+                )
+            )
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -193,6 +262,10 @@ class NotificationHelper(private val context: Context) {
 
         try {
             notificationManager.notify(NOTIF_ID_STREAK, builder.build())
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
+                context = context,
+                notifType = notifType
+            )
         } catch (_: SecurityException) { }
     }
 
@@ -209,9 +282,14 @@ class NotificationHelper(private val context: Context) {
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setColor(AndroidColor.parseColor("#10B981")) // Emerald Green
-            .setContentIntent(getMainActivityPendingIntent())
+            .setContentIntent(
+                getMainActivityPendingIntent(
+                    requestCode = NOTIF_ID_GOAL,
+                    notifType = "goal_reminder"
+                )
+            )
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -219,15 +297,19 @@ class NotificationHelper(private val context: Context) {
 
         try {
             notificationManager.notify(NOTIF_ID_GOAL, builder.build())
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
+                context = context,
+                notifType = "goal_reminder"
+            )
         } catch (_: SecurityException) { }
     }
 
-    fun showMotivationNotification(quote: String) {
+    fun showMotivationNotification(quote: String, phraseIndex: Int = -1) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val title = localizedContext.getString(R.string.notif_motivation_title)
         val logoBitmap = getAppLogoBitmap()
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_MOTIVATION_ID)
             .setSmallIcon(R.drawable.img_app_logo)
             .apply { if (logoBitmap != null) setLargeIcon(logoBitmap) }
             .setContentTitle(title)
@@ -235,14 +317,60 @@ class NotificationHelper(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(quote))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setColor(AndroidColor.parseColor("#3B82F6")) // Blue
-            .setContentIntent(getMainActivityPendingIntent())
+            .setContentIntent(
+                getMainActivityPendingIntent(
+                    requestCode = NOTIF_ID_MOTIVATION,
+                    notifType = "motivation",
+                    phraseIndex = phraseIndex
+                )
+            )
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(buildPublicVersion(CHANNEL_MOTIVATION_ID, R.drawable.img_app_logo))
+
+        try {
+            notificationManager.notify(NOTIF_ID_MOTIVATION, builder.build())
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
+                context = context,
+                notifType = "motivation",
+                phraseIndex = phraseIndex
+            )
+        } catch (_: SecurityException) { }
+    }
+
+    fun showRemindersPausedNotification() {
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val title = localizedContext.getString(R.string.notif_reminders_paused_title)
+        val message = localizedContext.getString(R.string.notif_reminders_paused_msg)
+        val logoBitmap = getAppLogoBitmap()
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
+            .setSmallIcon(R.drawable.img_app_logo)
+            .apply { if (logoBitmap != null) setLargeIcon(logoBitmap) }
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary))
+            .setContentIntent(
+                getMainActivityPendingIntent(
+                    requestCode = NOTIF_ID_PAUSE,
+                    notifType = "reminders_paused"
+                )
+            )
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
 
         try {
-            notificationManager.notify(NOTIF_ID_MOTIVATION, builder.build())
+            notificationManager.notify(NOTIF_ID_PAUSE, builder.build())
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
+                context = context,
+                notifType = "reminders_paused"
+            )
         } catch (_: SecurityException) { }
     }
 
@@ -252,19 +380,25 @@ class NotificationHelper(private val context: Context) {
         val message = localizedContext.getString(if (isSignedIn) R.string.notif_auth_signin_msg else R.string.notif_auth_signout_msg)
         val logoBitmap = getAppLogoBitmap()
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_AUTH_STATUS_ID)
             .setSmallIcon(R.drawable.img_app_logo)
             .apply { if (logoBitmap != null) setLargeIcon(logoBitmap) }
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
             .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary))
-            .setContentIntent(getMainActivityPendingIntent())
+            .setContentIntent(
+                getMainActivityPendingIntent(
+                    requestCode = NOTIF_ID_AUTH,
+                    notifType = if (isSignedIn) "auth_signin" else "auth_signout"
+                )
+            )
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
+            .setPublicVersion(buildPublicVersion(CHANNEL_AUTH_STATUS_ID, R.drawable.img_app_logo))
 
         try {
             notificationManager.notify(NOTIF_ID_AUTH, builder.build())
@@ -343,8 +477,9 @@ class NotificationHelper(private val context: Context) {
             }
             val logoBitmap = getAppLogoBitmap()
             val notifId = NOTIF_ID_SUBSCRIPTION + (subscriptionId.hashCode() and 0x7FFF)
+            val notifType = if (isTrial) "subscription_trial" else "subscription_due"
 
-            val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
+            val builder = NotificationCompat.Builder(context, CHANNEL_SUBSCRIPTIONS_ID)
                 .setSmallIcon(R.drawable.img_app_logo)
                 .apply { if (logoBitmap != null) setLargeIcon(logoBitmap) }
                 .setContentTitle(title)
@@ -352,13 +487,24 @@ class NotificationHelper(private val context: Context) {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setColor(androidx.core.content.ContextCompat.getColor(context, R.color.pink_primary))
-                .setContentIntent(getMainActivityPendingIntent("subscriptions", notifId))
+                .setContentIntent(
+                    getMainActivityPendingIntent(
+                        shortcutAction = "subscriptions",
+                        requestCode = notifId,
+                        notifType = notifType
+                    )
+                )
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(buildPublicVersion(CHANNEL_REMINDERS_ID, R.drawable.img_app_logo))
+                .setPublicVersion(buildPublicVersion(CHANNEL_SUBSCRIPTIONS_ID, R.drawable.img_app_logo))
 
             notificationManager.notify(notifId, builder.build())
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordFinancialAlertSent(context)
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
+                context = context,
+                notifType = notifType
+            )
         } catch (e: Throwable) {
             android.util.Log.e("NotificationHelper", "Failed to show subscription due notification", e)
         }
@@ -384,14 +530,20 @@ class NotificationHelper(private val context: Context) {
     companion object {
         private val nextTxNotificationId = java.util.concurrent.atomic.AtomicInteger(40_000)
         const val CHANNEL_DEADLINE_ID = "deadline_reminders"
+        const val CHANNEL_SUBSCRIPTIONS_ID = "subscription_reminders"
         const val CHANNEL_REMINDERS_ID = "daily_reminders"
+        const val CHANNEL_MOTIVATION_ID = "daily_motivation"
+        const val CHANNEL_AUTH_STATUS_ID = "account_status"
         const val CHANNEL_ANNOUNCEMENTS_ID = "piggy_announcements"
         const val CHANNEL_APP_UPDATES_ID = "piggy_app_updates"
+        const val EXTRA_NOTIF_TYPE = "notif_type"
+        const val EXTRA_PHRASE_INDEX = "phrase_index"
         const val NOTIF_ID_STREAK = 1001
         const val NOTIF_ID_GOAL = 1002
         const val NOTIF_ID_MOTIVATION = 1003
         const val NOTIF_ID_AUTH = 1004
         const val NOTIF_ID_SUBSCRIPTION = 1005
+        const val NOTIF_ID_PAUSE = 1006
 
         fun getLocalizedContext(context: Context): Context {
             val savedLang = try {
@@ -424,15 +576,26 @@ class NotificationHelper(private val context: Context) {
             return context.createConfigurationContext(config)
         }
 
-        fun getRandomMotivationQuote(context: Context): String {
+        fun getNextMotivationQuote(context: Context): Pair<Int, String> {
             val localizedCtx = getLocalizedContext(context)
             val quotes = localizedCtx.resources.getStringArray(R.array.motivation_notification_phrases)
             if (quotes.isNotEmpty()) {
-                return quotes.random()
+                val chosenIndex = com.oryno.piggy_ledger.service.NotificationEngagementPolicy
+                    .pickMotivationPhraseIndex(context, quotes.size)
+                if (chosenIndex in quotes.indices) {
+                    return chosenIndex to quotes[chosenIndex]
+                }
+                return 0 to quotes[0]
             }
             val fallback = localizedCtx.resources.getStringArray(R.array.streak_statements_happy)
-            return if (fallback.isNotEmpty()) fallback.random() else "Stay on track with Piggy Ledger! 🐷"
+            return if (fallback.isNotEmpty()) {
+                -1 to fallback.random()
+            } else {
+                -1 to "Stay on track with Piggy Ledger! 🐷"
+            }
         }
+
+        fun getRandomMotivationQuote(context: Context): String = getNextMotivationQuote(context).second
 
         internal fun txNotificationTitleRes(actionType: com.oryno.piggy_ledger.service.SmsActionType): Int =
             when (actionType) {

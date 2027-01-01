@@ -96,39 +96,16 @@ fun MyGoalsScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 28.dp, vertical = 96.dp),
+                    .padding(horizontal = 24.dp, vertical = 96.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_no_goals),
-                        contentDescription = null,
-                        modifier = Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    val noGoalsTitle = stringResource(R.string.no_goals_yet)
-                    Text(
-                        text = noGoalsTitle,
-                        fontFamily = plusJakartaFamily,
-                        fontSize = responsiveTitleSize(21f, noGoalsTitle),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = HiveDarkInk,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.start_first_goal),
-                        fontFamily = plusJakartaFamily,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = HiveHintInk,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+                    icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Flag,
+                    title = stringResource(R.string.empty_goals_title),
+                    subtitle = stringResource(R.string.empty_goals_subtitle),
+                    eyebrowText = stringResource(R.string.empty_goals_eyebrow),
+                    accentColor = com.oryno.piggy_ledger.ui.theme.PinkPrimary
+                )
             }
         } else {
             HabitHiveCanvas(

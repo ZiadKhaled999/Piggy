@@ -703,9 +703,20 @@ class AiChatViewModel(
                     )
                 } else {
                     val rawError = failedResultError.message.orEmpty()
-                    val isAuthError = rawError.contains("sign in", ignoreCase = true) ||
-                        rawError.contains("session has expired", ignoreCase = true) ||
-                        rawError.contains("access denied", ignoreCase = true)
+                    val isNetworkError = rawError.contains("offline", ignoreCase = true) ||
+                        rawError.contains("internet", ignoreCase = true) ||
+                        rawError.contains("timed out", ignoreCase = true)
+
+                    val isSessionSyncError = rawError.contains("still syncing", ignoreCase = true) ||
+                        rawError.contains("couldn't verify", ignoreCase = true) ||
+                        rawError.contains("couldn't refresh", ignoreCase = true) ||
+                        rawError.contains("couldn't authorize", ignoreCase = true) ||
+                        rawError.contains("session has expired", ignoreCase = true)
+
+                    val isGenuineSignedOut = !isSessionSyncError &&
+                        rawError.contains("please sign in to your account", ignoreCase = true)
+
+                    val isAuthError = isSessionSyncError || isGenuineSignedOut
 
                     val isQuotaOrBusy = rawError.contains("resource_exhausted", ignoreCase = true) ||
                         rawError.contains("quota", ignoreCase = true) ||
@@ -720,7 +731,37 @@ class AiChatViewModel(
                         rawError.contains("hiccup", ignoreCase = true)
 
                     val (headerTitle, cleanUserError, actionLabel) = when {
-                        isAuthError -> {
+                        isNetworkError -> {
+                            if (isArabic) {
+                                Triple(
+                                    "مشكلة في النت",
+                                    "الاتصال فصل. اتأكد من النت وجرب تاني.",
+                                    "جرب تاني"
+                                )
+                            } else {
+                                Triple(
+                                    "Connection Issue",
+                                    rawError.ifBlank { "Connection failed. Check network connection and try again." },
+                                    "Retry"
+                                )
+                            }
+                        }
+                        isSessionSyncError -> {
+                            if (isArabic) {
+                                Triple(
+                                    "تعذّر التحقق من الجلسة",
+                                    "حسابك مسجّل بالفعل، بس الاتصال بالخادم ما قدرش يتأكد من جلستك دلوقتي. دوس جرب تاني بعد لحظة.",
+                                    "جرب تاني"
+                                )
+                            } else {
+                                Triple(
+                                    "Session Refresh Issue",
+                                    rawError.ifBlank { "Couldn't verify your session with Piggy AI right now. Tap Retry to try again." },
+                                    "Retry"
+                                )
+                            }
+                        }
+                        isGenuineSignedOut -> {
                             if (isArabic) {
                                 Triple(
                                     "سجّل دخول الأول",
@@ -783,6 +824,8 @@ class AiChatViewModel(
                     }
 
                     val errorCategory = when {
+                        isNetworkError -> "network_or_api_error"
+                        isSessionSyncError -> "session_refresh_error"
                         isAuthError -> "auth_error"
                         isQuotaOrBusy -> "rate_limit"
                         isServiceError -> "service_unavailable"

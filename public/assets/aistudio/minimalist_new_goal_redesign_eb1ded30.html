@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>New Goal — Minimalist Redesign</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#FFF1F2',
+                            100: '#FFE4E6',
+                            500: '#F43F5E', // Vibrant coral-red matching original
+                            600: '#E11D48',
+                            700: '#BE123C',
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 20px 40px -15px rgba(15, 23, 42, 0.08)',
+                        'btn': '0 10px 25px -5px rgba(244, 63, 94, 0.4)',
+                        'toggle': '0 2px 8px rgba(15, 23, 42, 0.08)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F1F5F9;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        /* Hide number input arrows */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        /* Smooth height transition for goal type switch */
+        .collapsible-section {
+            transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+        }
+        .pill-slider {
+            transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-0 sm:p-6 text-slate-900">
+
+    <!-- Mobile App Frame Container -->
+    <main class="w-full sm:max-w-[390px] min-h-screen sm:min-h-[820px] bg-white sm:rounded-[40px] sm:shadow-soft sm:border sm:border-slate-200/80 flex flex-col justify-between relative overflow-hidden">
+        
+        <!-- Subtle top ambient glow matching brand color -->
+        <div class="absolute -top-24 -right-24 w-64 h-64 bg-brand-50 rounded-full blur-3xl opacity-70 pointer-events-none"></div>
+
+        <!-- Top Content Wrapper -->
+        <div class="relative z-10 flex flex-col flex-1 px-6 pt-6 sm:pt-8 pb-6">
+            
+            <!-- Navigation Bar -->
+            <header class="flex items-center justify-between mb-6">
+                <button 
+                    type="button" 
+                    aria-label="Go back"
+                    class="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 active:scale-95 transition-all">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+            </header>
+
+            <!-- Hero Heading -->
+            <div class="mb-8">
+                <h1 class="text-[28px] font-bold tracking-tight text-slate-900 leading-tight">New Goal</h1>
+                <p class="text-[15px] text-slate-500 mt-1.5">What’s the big plan?</p>
+            </div>
+
+            <!-- Goal Form -->
+            <form id="goalForm" class="flex flex-col flex-1 gap-7" onsubmit="handleSubmit(event)">
+                
+                <!-- 1. Segmented Control: Goal Type -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Goal Type</label>
+                    <div class="relative bg-slate-100/90 p-1 rounded-2xl flex items-center select-none">
+                        <!-- Sliding White Pill -->
+                        <div id="pillSlider" class="pill-slider absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] bg-white rounded-xl shadow-toggle"></div>
+                        
+                        <button 
+                            type="button" 
+                            id="btnTarget"
+                            onclick="setGoalType('target')"
+                            class="relative z-10 w-1/2 py-2.5 text-sm font-semibold rounded-xl transition-colors text-slate-900">
+                            Target Goal
+                        </button>
+                        <button 
+                            type="button" 
+                            id="btnOpen"
+                            onclick="setGoalType('open')"
+                            class="relative z-10 w-1/2 py-2.5 text-sm font-medium rounded-xl transition-colors text-slate-500 hover:text-slate-700">
+                            Open Savings
+                        </button>
+                    </div>
+                    <!-- Dynamic helper caption -->
+                    <p id="goalTypeCaption" class="text-xs text-slate-500 mt-2.5 pl-1 transition-opacity">
+                        Save toward a specific target amount with clear progress tracking.
+                    </p>
+                </div>
+
+                <!-- 2. Goal Name Input -->
+                <div>
+                    <label for="goalName" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">What are you saving for?</label>
+                    <div class="relative group">
+                        <input 
+                            type="text" 
+                            id="goalName" 
+                            placeholder="e.g. Summer Trip, New Laptop" 
+                            autocomplete="off"
+                            required
+                            class="w-full px-4 py-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl text-[15px] font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition-all">
+                    </div>
+                    <!-- Quick Preset Chips -->
+                    <div class="flex flex-wrap gap-2 mt-3">
+                        <button type="button" onclick="setPreset('Emergency Fund')" class="px-3 py-1.5 text-xs font-medium bg-slate-50 hover:bg-brand-50 hover:text-brand-600 text-slate-600 rounded-full border border-slate-200/70 transition-colors">
+                            Emergency
+                        </button>
+                        <button type="button" onclick="setPreset('Travel')" class="px-3 py-1.5 text-xs font-medium bg-slate-50 hover:bg-brand-50 hover:text-brand-600 text-slate-600 rounded-full border border-slate-200/70 transition-colors">
+                            Travel
+                        </button>
+                        <button type="button" onclick="setPreset('New Home')" class="px-3 py-1.5 text-xs font-medium bg-slate-50 hover:bg-brand-50 hover:text-brand-600 text-slate-600 rounded-full border border-slate-200/70 transition-colors">
+                            New Home
+                        </button>
+                        <button type="button" onclick="setPreset('Car')" class="px-3 py-1.5 text-xs font-medium bg-slate-50 hover:bg-brand-50 hover:text-brand-600 text-slate-600 rounded-full border border-slate-200/70 transition-colors">
+                            Car
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. Target Amount Section (Collapses when 'Open Savings' is selected) -->
+                <div id="amountSection" class="collapsible-section max-h-60 opacity-100">
+                    <label for="goalAmount" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Target Amount</label>
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-4 focus-within:bg-white focus-within:border-brand-500 focus-within:ring-4 focus-within:ring-brand-500/10 transition-all">
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-sm font-bold text-slate-400 tracking-wide">EGP</span>
+                            <input 
+                                type="number" 
+                                id="goalAmount" 
+                                placeholder="0" 
+                                min="1"
+                                step="any"
+                                class="w-full bg-transparent text-3xl font-bold text-slate-900 placeholder:text-slate-300 focus:outline-none tracking-tight">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alternative Info Box for Open Savings (Hidden by default) -->
+                <div id="openSavingsInfo" class="hidden bg-brand-50/70 border border-brand-100 rounded-2xl p-4">
+                    <p class="text-sm font-semibold text-slate-900">Flexible Saving</p>
+                    <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">Deposit any amount whenever you want with no cap or deadline.</p>
+                </div>
+
+                <!-- Spacer to push CTA button to bottom -->
+                <div class="flex-1"></div>
+
+                <!-- Primary Action Button -->
+                <div class="pt-2">
+                    <button 
+                        type="submit"
+                        class="w-full py-4 bg-brand-500 hover:bg-brand-600 active:scale-[0.98] text-white text-[15px] font-semibold rounded-2xl shadow-btn transition-all flex items-center justify-center gap-2">
+                        <span>Let’s Get Saving!</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/>
+                        </svg>
+                    </button>
+                    <!-- Fake Home Indicator for Mobile Preview -->
+                    <div class="hidden sm:flex justify-center mt-6">
+                        <div class="w-28 h-1 bg-slate-200 rounded-full"></div>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Custom Success Toast Notification (Replaces alert) -->
+        <div id="toast" class="absolute top-6 left-6 right-6 bg-slate-900 text-white px-4 py-3.5 rounded-2xl shadow-xl flex items-center gap-3 transform -translate-y-24 opacity-0 transition-all duration-300 z-50">
+            <div class="w-7 h-7 rounded-full bg-brand-500 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+                <p id="toastTitle" class="text-sm font-semibold truncate">Goal Created!</p>
+                <p id="toastMsg" class="text-xs text-slate-300 truncate">You're all set to start saving.</p>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        let currentType = 'target';
+
+        // Toggle between Target Goal and Open Savings
+        function setGoalType(type) {
+            currentType = type;
+            const slider = document.getElementById('pillSlider');
+            const btnTarget = document.getElementById('btnTarget');
+            const btnOpen = document.getElementById('btnOpen');
+            const amountSection = document.getElementById('amountSection');
+            const openInfo = document.getElementById('openSavingsInfo');
+            const caption = document.getElementById('goalTypeCaption');
+            const amountInput = document.getElementById('goalAmount');
+
+            if (type === 'target') {
+                slider.style.transform = 'translateX(0%)';
+                btnTarget.className = 'relative z-10 w-1/2 py-2.5 text-sm font-semibold rounded-xl transition-colors text-slate-900';
+                btnOpen.className = 'relative z-10 w-1/2 py-2.5 text-sm font-medium rounded-xl transition-colors text-slate-500 hover:text-slate-700';
+                
+                amountSection.classList.remove('max-h-0', 'opacity-0', 'pointer-events-none');
+                amountSection.classList.add('max-h-60', 'opacity-100');
+                openInfo.classList.add('hidden');
+                caption.textContent = 'Save toward a specific target amount with clear progress tracking.';
+                amountInput.setAttribute('required', 'true');
+            } else {
+                slider.style.transform = 'translateX(100%)';
+                btnOpen.className = 'relative z-10 w-1/2 py-2.5 text-sm font-semibold rounded-xl transition-colors text-slate-900';
+                btnTarget.className = 'relative z-10 w-1/2 py-2.5 text-sm font-medium rounded-xl transition-colors text-slate-500 hover:text-slate-700';
+                
+                amountSection.classList.remove('max-h-60', 'opacity-100');
+                amountSection.classList.add('max-h-0', 'opacity-0', 'pointer-events-none');
+                openInfo.classList.remove('hidden');
+                caption.textContent = 'Save freely with no target limit or fixed deadline.';
+                amountInput.removeAttribute('required');
+            }
+        }
+
+        // Fill goal name from preset chip
+        function setPreset(name) {
+            const input = document.getElementById('goalName');
+            input.value = name;
+            input.focus();
+        }
+
+        // Handle form submit with custom toast feedback
+        function handleSubmit(e) {
+            e.preventDefault();
+            const name = document.getElementById('goalName').value.trim();
+            const amount = document.getElementById('goalAmount').value;
+            
+            const toast = document.getElementById('toast');
+            const toastTitle = document.getElementById('toastTitle');
+            const toastMsg = document.getElementById('toastMsg');
+
+            toastTitle.textContent = `"${name}" created!`;
+            if (currentType === 'target' && amount) {
+                const formatted = Number(amount).toLocaleString();
+                toastMsg.textContent = `Target set to EGP ${formatted}.`;
+            } else {
+                toastMsg.textContent = `Open savings goal ready.`;
+            }
+
+            // Show toast
+            toast.classList.remove('-translate-y-24', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            // Hide toast after 3.2s
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('-translate-y-24', 'opacity-0');
+            }, 3200);
+        }
+    </script>
+</body>
+</html>

@@ -251,6 +251,7 @@ class MainActivity : AppCompatActivity() {
     if (!activeShortcutAction.isNullOrBlank()) {
         PiggyAnalytics.trackEvent("app_shortcut_launched", mapOf("shortcut_action" to (activeShortcutAction ?: ""), "source" to "cold_start"))
     }
+    trackNotificationAttributionFromIntent(intent, source = "cold_start")
 
     // Play in-app updates: best-effort, deferred past the first frame.
     // Play Core throws on devices without Play (emulators, sideloads, some OEM ROMs).
@@ -600,6 +601,10 @@ class MainActivity : AppCompatActivity() {
 
 override fun onResume() {
         super.onResume()
+        // Track app open for 7-day notification inactivity cutoff & same-day suppression
+        try {
+            com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordAppOpen(applicationContext)
+        } catch (_: Exception) { }
         // Reset auth if we've been gone too long
         checkLockStatus()
         
@@ -747,6 +752,21 @@ override fun onResume() {
           activeShortcutAction = it
           PiggyAnalytics.trackEvent("app_shortcut_launched", mapOf("shortcut_action" to it, "source" to "new_intent"))
       }
+      trackNotificationAttributionFromIntent(intent, source = "new_intent")
+  }
+
+  private fun trackNotificationAttributionFromIntent(launchIntent: Intent?, source: String) {
+      if (launchIntent == null) return
+      val notifType = launchIntent.getStringExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_NOTIF_TYPE)
+          ?.takeIf { it.isNotBlank() } ?: return
+      val phraseIndex = launchIntent.getIntExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_PHRASE_INDEX, -1)
+      com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationOpened(
+          notifType = notifType,
+          phraseIndex = phraseIndex,
+          source = source
+      )
+      launchIntent.removeExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_NOTIF_TYPE)
+      launchIntent.removeExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_PHRASE_INDEX)
   }
 
   companion object {

@@ -12,8 +12,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
@@ -48,8 +53,13 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.clerk.api.Clerk
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
+import java.util.Calendar
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -79,7 +89,13 @@ fun DashboardScreen(
     onNavigateToServicesHub: () -> Unit = {},
     onNavigateToTransfer: () -> Unit = {},
     onNavigateToSubscriptions: () -> Unit = {},
-    onNavigateToWealth: () -> Unit = {}
+    onNavigateToWealth: () -> Unit = {},
+    onOpenCardStyle: (String?) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    pullNestedScrollConnection: NestedScrollConnection? = null,
+    onTopSectionHeightChanged: (Float) -> Unit = {},
+    aiPullProgress: Float = 0f,
+    aiPullPastThreshold: Boolean = false
 ) {
     val context = LocalContext.current
     val streakCount by viewModel.streakCount.collectAsStateWithLifecycle()
@@ -189,13 +205,30 @@ fun DashboardScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFFF4F6F9))) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (pullNestedScrollConnection != null) {
+                        Modifier.nestedScroll(pullNestedScrollConnection)
+                    } else {
+                        Modifier
+                    }
+                )
                 .statusBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = PaddingValues(bottom = 100.dp)
         ) {
             item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { size ->
+                            if (size.height > 0) {
+                                onTopSectionHeightChanged(size.height.toFloat())
+                            }
+                        }
+                ) {
                 // Header Profile & Menu Button
                 Row(
                     modifier = Modifier
@@ -316,13 +349,39 @@ fun DashboardScreen(
                         .padding(bottom = 24.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    var currentHour by remember {
+                        mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+                    }
+                    DisposableEffect(lifecycleOwner) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_RESUME) {
+                                currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                    }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(60_000L)
+                            val updatedHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                            if (updatedHour != currentHour) {
+                                currentHour = updatedHour
+                            }
+                        }
+                    }
+                    val greetingResId = remember(currentHour) {
+                        resolveGreetingResId(currentHour)
+                    }
                     Column {
                         Text(
-                            text = stringResource(R.string.welcome_back),
+                            text = stringResource(greetingResId),
                             fontSize = 13.sp,
                             color = TextLight,
                             fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.5.sp
+                            letterSpacing = 0.5.sp,
+                            modifier = Modifier.testTag("dashboard_greeting_text")
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -336,10 +395,7 @@ fun DashboardScreen(
                         )
                     }
                 }
-            }
-
-            // 1. My Wallet Widget (Glass Virtual Card)
-            item {
+                // 1. My Wallet Widget (Glass Virtual Card)
                 VirtualCardsWidget(
                     totalBalance = totalBalance, 
                     accounts = accounts, 
@@ -349,31 +405,9 @@ fun DashboardScreen(
                     isPrivacyMode = isPrivacyMode,
                     appCurrency = appCurrency,
                     onTogglePrivacy = { viewModel.togglePrivacyMode(context) },
-                    onUpdateAccountColor = { acc, newColorHex ->
-                        if (acc != null) {
-                            viewModel.updateAccount(acc.copy(icon_color = newColorHex, updatedAt = System.currentTimeMillis()))
-                        } else {
-                            val linkableCount = accounts.count { !it.isSystemAccount && !it.is_deleted }
-                            if (viewModel.canAddAccount(linkableCount)) {
-                                val defaultAccount = com.oryno.piggy_ledger.data.Account(
-                                    name = "Main Wallet",
-                                    type = com.oryno.piggy_ledger.data.AccountType.CASH,
-                                    icon_color = newColorHex,
-                                    currency = appCurrency.ifBlank { "EGP" },
-                                    starting_balance = totalBalance,
-                                    current_balance = totalBalance
-                                )
-                                viewModel.addAccount(defaultAccount)
-                            } else {
-                                viewModel.openPaywall(
-                                    startFeatureId = com.oryno.piggy_ledger.ui.paywall.PaywallFeatureIds.UNLIMITED_ACCOUNTS,
-                                    reason = com.oryno.piggy_ledger.ui.paywall.PaywallReason.LIMIT_REACHED,
-                                    limitContext = context.getString(R.string.pw_limit_accounts, linkableCount)
-                                )
-                            }
-                        }
-                    }
+                    onOpenCardStyle = onOpenCardStyle
                 )
+                }
             }
 
             // 1.5 Services & Features Hub (Swipable Cards: Subscriptions, Wealth)
@@ -1101,7 +1135,7 @@ fun VirtualCardsWidget(
     isPrivacyMode: Boolean = false,
     appCurrency: String = "USD",
     onTogglePrivacy: () -> Unit = {},
-    onUpdateAccountColor: (com.oryno.piggy_ledger.data.Account?, String) -> Unit = { _, _ -> }
+    onOpenCardStyle: (String?) -> Unit = {}
 ) {
     val initialIndex = remember(accounts, selectedAccountId) {
         val foundIdx = accounts.indexOfFirst { it.id == selectedAccountId }
@@ -1117,7 +1151,6 @@ fun VirtualCardsWidget(
     }
 
     var isCardIdVisible by remember { mutableStateOf(true) }
-    var showColorPickerSheet by remember { mutableStateOf(false) }
 
     val safeIndex = if (accounts.isNotEmpty()) currentIndex % accounts.size else 0
     val activeAccount = accounts.getOrNull(safeIndex)
@@ -1258,19 +1291,20 @@ fun VirtualCardsWidget(
                                     )
                                 }
 
-                                // Brush Button (ALWAYS visible for 1 account or more)
+                                // Brush Button (opens dedicated Choose Card Style screen)
                                 IconButton(
                                     onClick = {
                                         PiggyAnalytics.trackDashboardAction("virtual_card_color_opened")
-                                        showColorPickerSheet = true
+                                        onOpenCardStyle(activeAccount?.id)
                                     },
                                     modifier = Modifier
                                         .background(Color.White.copy(alpha = 0.2f), CircleShape)
                                         .size(32.dp)
+                                        .testTag("dashboard_card_style_btn")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Brush,
-                                        contentDescription = "Customize Card Color",
+                                        contentDescription = "Customize Card Style",
                                         tint = Color.White,
                                         modifier = Modifier.size(17.dp)
                                     )
@@ -1388,24 +1422,6 @@ fun VirtualCardsWidget(
             }
         }
     }
-
-    if (showColorPickerSheet) {
-        CardColorPickerBottomSheet(
-            account = activeAccount,
-            onDismiss = {
-                PiggyAnalytics.trackDashboardAction("virtual_card_color_dismissed")
-                showColorPickerSheet = false
-            },
-            onSelectColor = { selectedColorHex ->
-                PiggyAnalytics.trackDashboardAction(
-                    "virtual_card_color_selected",
-                    mapOf("has_existing_account" to (activeAccount != null))
-                )
-                onUpdateAccountColor(activeAccount, selectedColorHex)
-                showColorPickerSheet = false
-            }
-        )
-    }
 }
 
 @Composable
@@ -1429,19 +1445,19 @@ fun GoalsHorizontalList(
         }
     }
     if (uncompletedGoals.isEmpty()) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable {
+        com.oryno.piggy_ledger.ui.components.MinimalEmptyBannerCard(
+            icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Flag,
+            title = stringResource(R.string.empty_goals_banner_title),
+            subtitle = stringResource(R.string.empty_goals_banner_subtitle),
+            accentColor = PinkPrimary,
+            onClick = {
                 PiggyAnalytics.trackDashboardAction("goals_card_clicked", mapOf("has_goals" to false))
                 onClick()
             },
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.no_goals_set), color = TextLight, fontSize = 14.sp)
-            }
-        }
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .testTag("dashboard_empty_goals_card")
+        )
     } else {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -1649,3 +1665,12 @@ fun StreakBadgePill(
         }
     }
 }
+
+internal fun resolveGreetingResId(hourOfDay: Int): Int = when (hourOfDay) {
+    in 5..11 -> R.string.greeting_morning
+    in 12..16 -> R.string.greeting_afternoon
+    in 17..20 -> R.string.greeting_evening
+    in 21..23 -> R.string.greeting_night
+    else -> R.string.greeting_late_night
+}
+

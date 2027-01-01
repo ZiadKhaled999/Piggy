@@ -459,46 +459,17 @@ internal fun LoansEmptyStateCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Color(0xFFF8FAFC).copy(alpha = 0.7f),
+        color = Color.White,
         shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, LoanBorderColor)
+        border = BorderStroke(1.dp, Color(0xFFEAEFF5))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 44.dp, horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .background(Color.White, CircleShape)
-                    .border(1.dp, LoanBorderColor, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.HelpOutline,
-                    contentDescription = null,
-                    tint = Color(0xFF94A3B8),
-                    modifier = Modifier.size(30.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.no_records_found),
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF334155),
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.log_lent_borrowed_desc),
-                color = LoanSlateTextColor,
-                textAlign = TextAlign.Center,
-                fontSize = 12.5.sp
-            )
-        }
+        com.oryno.piggy_ledger.ui.components.MinimalEmptyState(
+            icon = com.oryno.piggy_ledger.ui.components.MinimalEmptyIcons.Verified,
+            title = stringResource(R.string.empty_loans_title),
+            subtitle = stringResource(R.string.empty_loans_subtitle),
+            accentColor = Color(0xFF0F766E),
+            compact = true,
+            modifier = Modifier.padding(vertical = 12.dp)
+        )
     }
 }

@@ -54,23 +54,6 @@
         android:fillColor="#64748B"
         android:pathData="M40,100 h34 a2,2 0 0,1 2,2 v0.5 a2,2 0 0,1 -2,2 h-34 a2,2 0 0,1 -2,-2 v-0.5 a2,2 0 0,1 2,-2 Z" />
 
-    <!-- Darker Gray Concentric Unfilled Tracks -->
-    <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#CBD5E1"
-        android:strokeWidth="12"
-        android:pathData="M148,92 a72,72 0 1,1 100,-62" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#CBD5E1"
-        android:strokeWidth="12"
-        android:pathData="M163,92 a57,57 0 1,1 86,-47" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#CBD5E1"
-        android:strokeWidth="12"
-        android:pathData="M178,92 a42,42 0 1,1 70,-32" />
-
     <!-- Colored Progress Arcs (Yellow Outer, Green Middle, Red Inner) -->
     <path
         android:fillColor="@android:color/transparent"

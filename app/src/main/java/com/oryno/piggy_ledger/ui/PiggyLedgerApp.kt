@@ -1748,8 +1748,6 @@ fun DrawerSettingsContent(
     val userFullName = authUserName.ifBlank { "User" }
     val userEmail = authUserEmail.ifBlank { "user@example.com" }
 
-    val context = LocalContext.current
-
     val responsive = rememberResponsiveSpec()
     val drawerWidth = if (responsive.isTablet) 300.dp else (responsive.width * 0.72f).coerceIn(200.dp, 280.dp)
     val isCompactW = drawerWidth < 235.dp
@@ -1927,20 +1925,6 @@ fun DrawerSettingsContent(
                         onClick = {
                             onClose()
                             appNavController.navigate(Screen.Settings(SettingsMode.RATING.name))
-                        }
-                    ),
-                    DrawerMenuItem(
-                        title = stringResource(R.string.share_app),
-                        analyticsKey = "share_app",
-                        onClick = {
-                            onClose()
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, "Check out Piggy Ledger! https://play.google.com/store/apps/details?id=com.oryno.piggy_ledger")
-                                type = "text/plain"
-                            }
-                            val shareIntent = Intent.createChooser(sendIntent, null)
-                            context.startActivity(shareIntent)
                         }
                     ),
                     DrawerMenuItem(

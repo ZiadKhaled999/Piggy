@@ -327,8 +327,14 @@ fun NotificationParserSettingsView(
                             .clip(RoundedCornerShape(16.dp))
                             .clickable(enabled = hasAccess) {
                                 scope.launch {
-                                    if (checked) prefs.removePackage(app.packageName)
-                                    else prefs.addPackage(app.packageName)
+                                    if (checked) {
+                                        prefs.removePackage(app.packageName)
+                                    } else {
+                                        prefs.addPackage(app.packageName)
+                                        if (!enabled) {
+                                            prefs.setEnabled(true)
+                                        }
+                                    }
                                 }
                             }
                             .testTag("watch_app_${app.packageName}"),

@@ -1,7 +1,10 @@
 package com.oryno.piggy_ledger.service
 
 import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -19,6 +22,9 @@ class BankNotificationListenerService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val seenKeys = object : LinkedHashMap<String, String>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 200
+    }
+    private val recentContentTimestamps = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 200
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -67,10 +73,17 @@ class BankNotificationListenerService : NotificationListenerService() {
 
                 val contentHash = fullText.hashCode().toString()
                 val derivedId = "$key|$contentHash|$postTime"
+                val rapidKey = "$pkg|$contentHash"
+                val now = System.currentTimeMillis()
 
                 synchronized(seenKeys) {
                     if (seenKeys.containsKey(derivedId)) return@launch
+                    val lastSeenAt = recentContentTimestamps[rapidKey]
+                    if (lastSeenAt != null && (now - lastSeenAt) < RAPID_REPOST_COOLDOWN_MS) {
+                        return@launch
+                    }
                     seenKeys[derivedId] = contentHash
+                    recentContentTimestamps[rapidKey] = now
                 }
 
                 val appLabel = resolveAppLabel(pkg)
@@ -115,7 +128,20 @@ class BankNotificationListenerService : NotificationListenerService() {
     }
 
     companion object {
+        private const val RAPID_REPOST_COOLDOWN_MS = 120_000L
         private val bareNumberRegex = Regex("""(?<![EGP$€£₹₦₺]\s{0,2})\b\d{4,8}\b""")
+
+        fun requestRebind(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    requestRebind(
+                        ComponentName(context.applicationContext, BankNotificationListenerService::class.java)
+                    )
+                } catch (t: Throwable) {
+                    Log.d("BankNotifListener", "requestRebind skipped: ${t.message}")
+                }
+            }
+        }
 
         internal fun buildNotificationText(
             title: String,

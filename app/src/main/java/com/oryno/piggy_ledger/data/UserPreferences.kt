@@ -101,6 +101,7 @@ class UserPreferences(private val context: Context) {
         val SELECTED_APP_ICON = stringPreferencesKey("selected_app_icon")
         val MONTHLY_BUDGET = doublePreferencesKey("monthly_budget")
         val CATEGORY_LIMITS_JSON = stringPreferencesKey("category_limits_json")
+        val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
 
         fun getSavedAppLanguageSync(context: Context): String? {
             return try {
@@ -334,6 +335,14 @@ class UserPreferences(private val context: Context) {
         prefs[CATEGORY_LIMITS_JSON] ?: "{}"
     }
 
+    val customCategoriesJson: Flow<String> = safeData.map { prefs ->
+        prefs[CUSTOM_CATEGORIES_JSON] ?: "[]"
+    }
+
+    val customCategories: Flow<List<CustomCategoryRecord>> = safeData.map { prefs ->
+        CustomCategoryStorage.decode(prefs[CUSTOM_CATEGORIES_JSON])
+    }
+
     suspend fun incrementAiMessagesCount() {
         context.dataStore.edit { prefs ->
             val current = prefs[AI_MESSAGES_COUNT] ?: 0
@@ -548,6 +557,31 @@ class UserPreferences(private val context: Context) {
     suspend fun saveCategoryLimitsJson(json: String) {
         context.dataStore.edit { prefs ->
             prefs[CATEGORY_LIMITS_JSON] = json
+        }
+    }
+
+    suspend fun addCustomCategory(record: CustomCategoryRecord) {
+        context.dataStore.edit { prefs ->
+            val current = CustomCategoryStorage.decode(prefs[CUSTOM_CATEGORIES_JSON]).toMutableList()
+            val cleanName = record.name.trim()
+            if (cleanName.isBlank()) return@edit
+            val cleanKey = record.key.trim().ifBlank { CustomCategoryStorage.normalizeCustomKey(cleanName) }
+            val existingIdx = current.indexOfFirst { it.key.equals(cleanKey, ignoreCase = true) }
+            val sanitized = record.copy(key = cleanKey, name = cleanName)
+            if (existingIdx >= 0) {
+                current[existingIdx] = sanitized
+            } else {
+                current.add(0, sanitized)
+            }
+            prefs[CUSTOM_CATEGORIES_JSON] = CustomCategoryStorage.encode(current)
+        }
+    }
+
+    suspend fun getCustomCategoriesSnapshot(): List<CustomCategoryRecord> {
+        return try {
+            customCategories.first()
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

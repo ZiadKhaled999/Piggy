@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -71,6 +72,7 @@ fun AllTransactionsScreen(
     val accounts by viewModel.userAccounts.collectAsState()
     val allTransactions by viewModel.allAccountTransactions.collectAsState()
     val appCurrency by viewModel.appCurrency.collectAsState()
+    val customCategories by viewModel.customCategories.collectAsState()
     val isPrivacyMode by viewModel.isPrivacyModeEnabled.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
@@ -545,6 +547,7 @@ fun AllTransactionsScreen(
                     MinimalTransactionRow(
                         tx = tx,
                         accounts = accounts,
+                        customCategories = customCategories,
                         appCurrency = appCurrency,
                         isPrivacyMode = isPrivacyMode,
                         onClick = { selectedTxForDetails = tx }
@@ -715,11 +718,11 @@ fun AllTransactionsScreen(
                         onClick = { selectedCategoryKey = null },
                         label = { Text(stringResource(R.string.type_all)) }
                     )
-                    categoriesList.filter { it.key != "cat_transfer" && it.key != "transfer" }.forEach { cat ->
+                    CategoryRegistry.mergeCategories(customCategories, includeTransfer = false).forEach { cat ->
                         FilterChip(
                             selected = selectedCategoryKey == cat.key,
                             onClick = { selectedCategoryKey = cat.key },
-                            label = { Text(resolveCategoryDisplayName(cat.key)) }
+                            label = { Text(resolveCategoryDisplayNameWithCustom(cat.key, customCategories)) }
                         )
                     }
                 }
@@ -745,6 +748,8 @@ fun AllTransactionsScreen(
     }
 
     // TRANSACTION DETAILS BOTTOM SHEET
+    var showCategoryPickerSheet by remember { mutableStateOf(false) }
+
     selectedTxForDetails?.let { tx ->
         val formattedDateOnly = remember(tx.timestamp) {
             SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
@@ -756,25 +761,15 @@ fun AllTransactionsScreen(
         }
 
         val isParsed = tx.merchant.contains("|")
-        val (txTitle, txIcon, txSubtext) = if (isParsed) {
+        val rawCategoryKey = if (isParsed) tx.merchant.substringBefore("|") else ""
+        val (txTitle, txIcon, txCategoryDisplay) = if (isParsed) {
             val parts = tx.merchant.split("|", limit = 2)
             val key = parts[0]
             val desc = parts.getOrNull(1) ?: ""
-
-            val localizedCatName = resolveCategoryDisplayName(key)
-            val cleaned = cleanCategoryKey(key)
-            val cat = categoriesList.find {
-                it.key.equals(key, ignoreCase = true) ||
-                    it.key.equals("cat_$cleaned", ignoreCase = true) ||
-                    cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
-            }
-            val icon = when {
-                cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
-                else -> cat?.icon ?: Icons.Default.Category
-            }
+            val localizedCatName = resolveCategoryDisplayNameWithCustom(key, customCategories)
+            val icon = CategoryRegistry.resolveIcon(key, customCategories)
             val title = if (desc.isNotBlank()) desc else localizedCatName
-            val sub = if (desc.isNotBlank()) localizedCatName else ""
-            Triple(title, icon, sub)
+            Triple(title, icon, localizedCatName)
         } else {
             val legacyMeta = getCategoryAndIconForMerchant(tx.merchant)
             Triple(tx.merchant, legacyMeta.second, legacyMeta.first)
@@ -847,8 +842,39 @@ fun AllTransactionsScreen(
                 ) {
                     DetailRow(label = "Title", value = txTitle, maskValue = true)
 
-                    if (txSubtext.isNotBlank()) {
-                        DetailRow(label = "Category", value = txSubtext)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showCategoryPickerSheet = true }
+                            .testTag("tx_detail_change_category"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.detail_label_category),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextLight
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = txCategoryDisplay.ifBlank { stringResource(R.string.category_other) },
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PinkPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.change_category_title),
+                                tint = PinkPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
 
                     if (txAccount != null) {
@@ -900,6 +926,26 @@ fun AllTransactionsScreen(
                 }
             }
         }
+
+        if (showCategoryPickerSheet) {
+            TransactionCategoryPickerSheet(
+                currentCategoryKey = rawCategoryKey,
+                customCategories = customCategories,
+                onCategorySelected = { chosenKey ->
+                    viewModel.updateAccountTransactionCategory(tx, chosenKey)
+                    val cleanMerchant = if (tx.merchant.contains("|")) {
+                        tx.merchant.substringAfter("|").trim()
+                    } else {
+                        tx.merchant.trim()
+                    }
+                    selectedTxForDetails = tx.copy(
+                        merchant = "$chosenKey|${cleanMerchant.ifBlank { "Transaction" }}"
+                    )
+                    showCategoryPickerSheet = false
+                },
+                onDismiss = { showCategoryPickerSheet = false }
+            )
+        }
     }
 }
 
@@ -934,6 +980,7 @@ private fun MinimalFilterPill(
 private fun MinimalTransactionRow(
     tx: AccountTransaction,
     accounts: List<Account>,
+    customCategories: List<com.oryno.piggy_ledger.data.CustomCategoryRecord>,
     appCurrency: String,
     isPrivacyMode: Boolean,
     onClick: () -> Unit
@@ -947,17 +994,8 @@ private fun MinimalTransactionRow(
         val parts = tx.merchant.split("|", limit = 2)
         val key = parts[0]
         val desc = parts.getOrNull(1) ?: ""
-        val localizedCatName = resolveCategoryDisplayName(key)
-        val cleaned = cleanCategoryKey(key)
-        val cat = categoriesList.find {
-            it.key.equals(key, ignoreCase = true) ||
-                it.key.equals("cat_$cleaned", ignoreCase = true) ||
-                cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
-        }
-        val icon = when {
-            cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
-            else -> cat?.icon ?: Icons.Default.Category
-        }
+        val localizedCatName = resolveCategoryDisplayNameWithCustom(key, customCategories)
+        val icon = CategoryRegistry.resolveIcon(key, customCategories)
         Triple(localizedCatName, icon, desc)
     } else {
         val legacyMeta = getCategoryAndIconForMerchant(tx.merchant)

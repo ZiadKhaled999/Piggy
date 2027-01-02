@@ -24,7 +24,8 @@ object SmsParser {
         val body = convertArabicDigitsAndSymbols(rawBody)
 
         // ===== AMOUNT EXTRACTION (PRIORITIZED) =====
-        val currencyTokens = """\bEGP\b|\bLE\b|L\.E\.|\bUSD\b|\$|\bEUR\b|€|\bGBP\b|£|₩|\bAED\b|\bSAR\b|\bKWD\b|\bQAR\b|\bBHD\b|\bOMR\b|\bCAD\b|\bAUD\b|\bCHF\b|\bTRY\b|₺|\bNGN\b|₦|\bINR\b|₹|ج\.م|جم|جنيه|جنيها|جنيهًا|ريال|درهم|دينار"""
+        val alphaCurrencies = """EGP|LE|USD|EUR|GBP|AED|SAR|KWD|QAR|BHD|OMR|CAD|AUD|CHF|TRY|NGN|INR"""
+        val currencyTokens = """(?:\b(?:$alphaCurrencies)(?=\b|\d)|(?<=\d)(?:$alphaCurrencies)\b)|L\.E\.|\$|€|£|₩|₺|₦|₹|ج\.م|جم|جنيه|جنيها|جنيهًا|ريال|درهم|دينار"""
         val numGroup = """(?!01\d{7,}|00\d{8,})([\d,،]+(?:\.\d{1,2})?)"""
         val txKeywords = """amount|paid|spent|charged|purchase|pay|debited|credited|transfer|sent|received|withdrawn|payment|سداد|دفع|دفعت|مبلغ|بمبلغ|بقيمة|قيمة|تحويل|تم تحويل|استقبلت|استلام|تم استلام|خصم|تم خصم|حركة خصم|سحب|تم سحب|شراء|إيداع|ايداع"""
 

@@ -1931,7 +1931,7 @@
     <string name="source_logged_app_notification">Parsed App Notification</string>
     <string name="source_logged_manual">Manual Entry</string>
     <string name="permissions_notif_listener_title">App Notification Access</string>
-    <string name="permissions_notif_listener_desc">Optional: read push alerts from banking and wallet apps</string>
+    <string name="permissions_notif_listener_desc">Reads transaction push alerts from banking and wallet apps automatically.</string>
     <string name="contact_logs_count">%1$d logs</string>
     <string name="contact_logs_badge">%1$d LOGS</string>
     <string name="all_settled_label">SETTLED</string>
@@ -2720,4 +2720,10 @@
     <string name="streak_celeb_subtitle_record">You just set a personal best. That consistency is paying off.</string>
     <string name="streak_celeb_subtitle_daily">Another day checked off. Keep your momentum rolling tomorrow.</string>
     <string name="streak_celeb_next_cta">Next</string>
+
+    <!-- Transaction Category Editing -->
+    <string name="change_category_title">Change Category</string>
+    <string name="change_category_subtitle">Pick a category to organize this transaction and teach smart detection.</string>
+    <string name="detail_tap_to_change">Tap to change</string>
+    <string name="detail_label_category">Category</string>
 </resources>

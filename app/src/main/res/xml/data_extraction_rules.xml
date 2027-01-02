@@ -28,6 +28,7 @@
         <!-- Refetchable downloads: safest to re-download instead of restoring -->
         <exclude domain="file" path="mascots/" />
         <exclude domain="file" path="piggy_remote_config_cache.json" />
+        <exclude domain="file" path="parser_memory.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="androidx.work.workdb" />
@@ -44,5 +45,6 @@
         <exclude domain="sharedpref" path="piggy_fcm_prefs.xml" />
         <exclude domain="file" path="mascots/" />
         <exclude domain="file" path="piggy_remote_config_cache.json" />
+        <exclude domain="file" path="parser_memory.json" />
     </device-transfer>
 </data-extraction-rules>

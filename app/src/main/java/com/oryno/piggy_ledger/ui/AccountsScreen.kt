@@ -175,6 +175,7 @@ fun AccountsScreen(
     }
 
     val appCurrency by viewModel.appCurrency.collectAsState()
+    val customCategories by viewModel.customCategories.collectAsState()
     val displayCurrency = selectedAccount?.currency ?: appCurrency
     val currencySymbol = getCurrencySymbol(displayCurrency)
     val accountCurrencyMap = remember(accounts) { accounts.associate { it.id to it.currency } }
@@ -714,7 +715,9 @@ fun AccountsScreen(
                     val categoryLimits by viewModel.categoryLimits.collectAsState()
                     var categoryForLimitDialog by remember { mutableStateOf<TransactionCategory?>(null) }
 
-                    val categories = remember { categoriesList.filter { it.key != "transfer" && it.key != "cat_transfer" } }
+                    val categories = remember(customCategories) {
+                        CategoryRegistry.mergeCategories(customCategories, includeTransfer = false)
+                    }
                     val virtualCount = 30000
                     val initialPage = remember(categories.size) {
                         if (categories.isNotEmpty()) {
@@ -746,7 +749,7 @@ fun AccountsScreen(
                         val cleanedKey = cleanCategoryKey(cat.key)
                         val spent = categorySpentMap[cleanedKey] ?: 0.0
                         val limit = categoryLimits[cleanedKey]
-                        val categoryName = resolveCategoryDisplayName(cat.key)
+                        val categoryName = resolveCategoryDisplayNameWithCustom(cat.key, customCategories)
 
                         val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                         val scale = 0.96f + (1f - 0.96f) * (1f - abs(pageOffset).coerceIn(0f, 1f))
@@ -845,7 +848,7 @@ fun AccountsScreen(
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 Text(
-                                    text = "${stringResource(R.string.set_spend_limit)}: ${resolveCategoryDisplayName(catToEdit.key)}",
+                                    text = "${stringResource(R.string.set_spend_limit)}: ${resolveCategoryDisplayNameWithCustom(catToEdit.key, customCategories)}",
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = NavyDark
@@ -969,18 +972,9 @@ fun AccountsScreen(
                                 val key = parts[0]
                                 val desc = parts.getOrNull(1) ?: ""
                                 
-                                val localizedCatName = resolveCategoryDisplayName(key)
-                                val cleaned = cleanCategoryKey(key)
-                                val cat = categoriesList.find { 
-                                    it.key.equals(key, ignoreCase = true) || 
-                                    it.key.equals("cat_$cleaned", ignoreCase = true) ||
-                                    cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
-                                }
-                                val icon = when {
-                                    cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
-                                    else -> cat?.icon ?: Icons.Default.Category
-                                }
-                                
+                                val localizedCatName = resolveCategoryDisplayNameWithCustom(key, customCategories)
+                                val icon = CategoryRegistry.resolveIcon(key, customCategories)
+
                                 Triple(localizedCatName, icon, desc)
                             } else {
                                 val legacyMeta = getCategoryAndIconForMerchant(tx.merchant)
@@ -1411,6 +1405,8 @@ fun AccountsScreen(
     }
 
     // TRANSACTION DETAILS BOTTOM SHEET
+    var showCategoryPickerSheet by remember { mutableStateOf(false) }
+
     selectedTxForDetails?.let { tx ->
         val formattedDateOnly = remember(tx.timestamp) {
             SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
@@ -1423,27 +1419,15 @@ fun AccountsScreen(
 
         // Parse category and description
         val isParsed = tx.merchant.contains("|")
-        val (txTitle, txIcon, txSubtext) = if (isParsed) {
+        val rawCategoryKey = if (isParsed) tx.merchant.substringBefore("|") else ""
+        val (txTitle, txIcon, txCategoryDisplay) = if (isParsed) {
             val parts = tx.merchant.split("|", limit = 2)
             val key = parts[0]
             val desc = parts.getOrNull(1) ?: ""
-            
-            val localizedCatName = resolveCategoryDisplayName(key)
-            val cleaned = cleanCategoryKey(key)
-            val cat = categoriesList.find { 
-                it.key.equals(key, ignoreCase = true) || 
-                it.key.equals("cat_$cleaned", ignoreCase = true) ||
-                cleanCategoryKey(it.key).equals(cleaned, ignoreCase = true)
-            }
-            val icon = when {
-                cleaned.equals("loans", ignoreCase = true) -> Icons.Default.Payments
-                else -> cat?.icon ?: Icons.Default.Category
-            }
-            
+            val localizedCatName = resolveCategoryDisplayNameWithCustom(key, customCategories)
+            val icon = CategoryRegistry.resolveIcon(key, customCategories)
             val title = if (desc.isNotBlank()) desc else localizedCatName
-            val sub = if (desc.isNotBlank()) localizedCatName else ""
-            
-            Triple(title, icon, sub)
+            Triple(title, icon, localizedCatName)
         } else {
             val legacyMeta = getCategoryAndIconForMerchant(tx.merchant)
             Triple(tx.merchant, legacyMeta.second, legacyMeta.first)
@@ -1515,11 +1499,39 @@ fun AccountsScreen(
                         maskValue = true
                     )
 
-                    if (txSubtext.isNotBlank()) {
-                        DetailRow(
-                            label = "Category",
-                            value = txSubtext
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showCategoryPickerSheet = true }
+                            .testTag("tx_detail_change_category"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.detail_label_category),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextLight
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = txCategoryDisplay.ifBlank { stringResource(R.string.category_other) },
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PinkPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.change_category_title),
+                                tint = PinkPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
 
                     if (txAccount != null) {
@@ -1570,7 +1582,27 @@ fun AccountsScreen(
                     Text(stringResource(R.string.close), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
-            }
+        }
+
+        if (showCategoryPickerSheet) {
+            TransactionCategoryPickerSheet(
+                currentCategoryKey = rawCategoryKey,
+                customCategories = customCategories,
+                onCategorySelected = { chosenKey ->
+                    viewModel.updateAccountTransactionCategory(tx, chosenKey)
+                    val cleanMerchant = if (tx.merchant.contains("|")) {
+                        tx.merchant.substringAfter("|").trim()
+                    } else {
+                        tx.merchant.trim()
+                    }
+                    selectedTxForDetails = tx.copy(
+                        merchant = "$chosenKey|${cleanMerchant.ifBlank { "Transaction" }}"
+                    )
+                    showCategoryPickerSheet = false
+                },
+                onDismiss = { showCategoryPickerSheet = false }
+            )
+        }
         }
     }
 }

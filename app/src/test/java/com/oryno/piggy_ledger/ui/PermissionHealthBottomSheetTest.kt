@@ -82,4 +82,27 @@ class PermissionHealthBottomSheetTest {
             .performClick()
         assertEquals(1, dismissClicked)
     }
+
+    @Test
+    fun permissionBottomSheet_missingNotificationAccess_showsGrantMissingButton() {
+        composeRule.setContent {
+            PiggyLedgerTheme {
+                PermissionHealthBottomSheet(
+                    hasSms = true,
+                    hasNotification = true,
+                    hasNotificationAccess = false,
+                    hasContacts = false,
+                    hasMic = false,
+                    onRefreshPermissions = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("permission_grant_missing_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
 }

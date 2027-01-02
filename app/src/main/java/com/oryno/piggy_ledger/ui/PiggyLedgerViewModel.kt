@@ -659,6 +659,21 @@ class PiggyLedgerViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5000), 0
     )
 
+    val customCategories: StateFlow<List<com.oryno.piggy_ledger.data.CustomCategoryRecord>> =
+        userPreferences.customCategoriesJson.map { raw ->
+            com.oryno.piggy_ledger.data.CustomCategoryStorage.decode(raw)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun addCustomCategory(record: com.oryno.piggy_ledger.data.CustomCategoryRecord) {
+        viewModelScope.launch {
+            userPreferences.addCustomCategory(record)
+            PiggyAnalytics.trackEvent(
+                "custom_category_created",
+                mapOf("category_key" to record.key)
+            )
+        }
+    }
+
     fun setPremiumStatus(isPremium: Boolean, expectedSessionEpoch: Long? = UserPreferences.authSessionEpoch.get()) {
         viewModelScope.launch {
             if (UserPreferences.isWriteBlockedForSession(expectedSessionEpoch)) return@launch
@@ -1935,6 +1950,18 @@ class PiggyLedgerViewModel(
         viewModelScope.launch {
             repository.deletePendingTransaction(pendingId)
             PiggyAnalytics.trackEvent("pending_transaction_deleted", mapOf("pending_id" to pendingId))
+        }
+    }
+
+    fun updateAccountTransactionCategory(tx: AccountTransaction, newCategoryKey: String) {
+        viewModelScope.launch {
+            val updated = repository.updateAccountTransactionCategory(tx, newCategoryKey)
+            if (updated) {
+                PiggyAnalytics.trackEvent(
+                    "transaction_category_updated",
+                    mapOf("category_key" to newCategoryKey)
+                )
+            }
         }
     }
 

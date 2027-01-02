@@ -209,7 +209,10 @@ fun AddTransactionScreen(
     var applyInstaPayFee by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    val allCategories = remember { mutableStateListOf<TransactionCategory>().apply { addAll(categoriesList.filter { it.key != "cat_transfer" && it.key != "transfer" }) } }
+    val customCategories by viewModel.customCategories.collectAsState()
+    val allCategories = remember(customCategories) {
+        CategoryRegistry.mergeCategories(customCategories, includeTransfer = false)
+    }
     var showCreateCategorySheet by remember { mutableStateOf(false) }
     var showCategoryPaywallSheet by remember { mutableStateOf(false) }
 
@@ -425,7 +428,13 @@ fun AddTransactionScreen(
         CreateCustomCategoryBottomSheet(
             onDismiss = { showCreateCategorySheet = false },
             onCategoryCreated = { newCat ->
-                allCategories.add(0, newCat)
+                viewModel.addCustomCategory(
+                    com.oryno.piggy_ledger.data.CustomCategoryRecord(
+                        key = newCat.key,
+                        name = newCat.customName ?: newCat.key,
+                        iconName = CategoryRegistry.nameForIcon(newCat.icon)
+                    )
+                )
                 selectedCategory = newCat
                 showCreateCategorySheet = false
             }
@@ -1794,15 +1803,9 @@ fun CreateCustomCategoryBottomSheet(
     var categoryName by remember { mutableStateOf("") }
     var selectedIcon by remember { mutableStateOf<ImageVector>(Icons.Default.Star) }
 
-    val iconList = listOf(
-        Icons.Default.ShoppingCart, Icons.Default.Store, Icons.Default.ShoppingBag, Icons.Default.LocalOffer,
-        Icons.Default.Restaurant, Icons.Default.LocalCafe, Icons.Default.Fastfood, Icons.Default.Liquor, Icons.Default.BakeryDining,
-        Icons.Default.DirectionsCar, Icons.Default.Flight, Icons.Default.DirectionsBus, Icons.Default.Train, Icons.Default.Commute,
-        Icons.Default.Movie, Icons.Default.SportsEsports, Icons.Default.MusicNote, Icons.Default.Brush, Icons.Default.CameraAlt, Icons.Default.FitnessCenter,
-        Icons.Default.Favorite, Icons.Default.Spa, Icons.Default.MedicalServices, Icons.Default.LocalPharmacy, Icons.Default.Pets,
-        Icons.Default.Home, Icons.Default.Lightbulb, Icons.Default.Computer, Icons.Default.Smartphone, Icons.Default.Tv, Icons.Default.Wifi,
-        Icons.Default.AccountBalance, Icons.Default.CreditCard, Icons.Default.Work, Icons.Default.School, Icons.Default.TrendingUp, Icons.Default.Payments
-    )
+    val iconList = remember {
+        CategoryRegistry.customCategoryIconEntries.map { it.second }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1952,10 +1955,11 @@ fun CreateCustomCategoryBottomSheet(
 
                         Button(
                             onClick = {
-                                val cleanKey = "custom_${categoryName.trim().lowercase().replace(" ", "_")}"
+                                val trimmedName = categoryName.trim()
+                                val cleanKey = com.oryno.piggy_ledger.data.CustomCategoryStorage.normalizeCustomKey(trimmedName)
                                 val newCat = TransactionCategory(
                                     key = cleanKey,
-                                    customName = categoryName.trim(),
+                                    customName = trimmedName,
                                     icon = selectedIcon
                                 )
                                 onCategoryCreated(newCat)

@@ -137,6 +137,43 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
         triggerSync()
     }
+
+    suspend fun updateAccountTransactionCategory(
+        tx: AccountTransaction,
+        newCategoryKey: String
+    ): Boolean {
+        val cleanCategoryKey = newCategoryKey.trim().ifBlank { return false }
+        val previousCategoryKey = if (tx.merchant.contains("|")) {
+            tx.merchant.substringBefore("|").trim()
+        } else {
+            null
+        }
+        val cleanMerchant = if (tx.merchant.contains("|")) {
+            tx.merchant.substringAfter("|").trim()
+        } else {
+            tx.merchant.trim()
+        }
+        val displayMerchant = cleanMerchant.ifBlank { "Transaction" }
+        val formattedMerchant = "$cleanCategoryKey|$displayMerchant"
+
+        val updated = dao.updateAccountTransactionCategory(tx.id, formattedMerchant)
+        if (updated) {
+            val memory = com.oryno.piggy_ledger.service.ParserMemoryManager.getInstance(context)
+            memory.markTransactionUserEdited(tx.id)
+            memory.recordMerchantRule(
+                rawMerchant = displayMerchant,
+                categoryKey = cleanCategoryKey,
+                direction = if (tx.amount > 0) "income" else "expense",
+                actionType = "MANUAL_CATEGORY",
+                source = com.oryno.piggy_ledger.service.MerchantCategoryEntry.SOURCE_USER_OVERRIDE,
+                previousCategoryKey = previousCategoryKey
+            )
+            com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
+            com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
+            triggerSync()
+        }
+        return updated
+    }
     suspend fun markLoanAsPaid(id: String, accountId: String? = null) {
         val user = com.clerk.api.Clerk.userFlow.value
         val userId = user?.id ?: "local_user"
@@ -249,10 +286,39 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         triggerSync()
     }
     suspend fun deletePendingTransaction(id: String) {
+        val pending = dao.getPendingTransactionById(id)
+        var isDuplicateDiscard = !pending?.duplicateGroupId.isNullOrBlank()
+        if (pending != null && !isDuplicateDiscard) {
+            val windowMs = 30L * 60L * 1000L
+            val recent = dao.getRecentRowsForDedup(pending.timestamp - windowMs)
+            val absPending = kotlin.math.abs(pending.amount)
+            val pendingIsIncome = pending.amount > 0
+            isDuplicateDiscard = recent.any { row ->
+                row.id != pending.id &&
+                    kotlin.math.abs(row.timestamp - pending.timestamp) <= windowMs && (
+                    (!pending.reference.isNullOrBlank() && pending.reference == row.reference) || (
+                        row.table == "account_transactions" &&
+                            absPending > 0.0 &&
+                            kotlin.math.abs(kotlin.math.abs(row.amount) - absPending) < 0.01 &&
+                            row.isIncome == pendingIsIncome
+                        )
+                    )
+            }
+        }
         dao.deletePendingTransactionById(id)
         triggerSync()
+        if (pending != null && pending.raw_sms_body.isNotBlank()) {
+            com.oryno.piggy_ledger.service.ParserMemoryManager.getInstance(context)
+                .recordPendingDiscard(
+                    senderOrPackage = pending.notificationPackage ?: pending.sender,
+                    rawBody = pending.raw_sms_body,
+                    sourceChannel = pending.source,
+                    isDuplicateDiscard = isDuplicateDiscard
+                )
+        }
     }
     suspend fun resolvePendingTransaction(pendingId: String, accountId: String): Boolean {
+        val pending = dao.getPendingTransactionById(pendingId)
         val fallbackCurrency = try {
             UserPreferences(context).appCurrency.first()
         } catch (_: Exception) {
@@ -260,6 +326,14 @@ class PiggyLedgerRepository(private val dao: PiggyLedgerDao, private val context
         }.ifBlank { "EGP" }
         val resolved = dao.resolvePendingTransaction(pendingId, accountId, fallbackCurrency)
         if (resolved) {
+            if (pending != null && pending.raw_sms_body.isNotBlank()) {
+                com.oryno.piggy_ledger.service.ParserMemoryManager.getInstance(context)
+                    .recordPendingAccepted(
+                        senderOrPackage = pending.notificationPackage ?: pending.sender,
+                        rawBody = pending.raw_sms_body,
+                        sourceChannel = pending.source
+                    )
+            }
             triggerSync()
         }
         return resolved

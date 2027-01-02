@@ -29,4 +29,5 @@
     <!-- Refetchable downloads: safest to re-download instead of restoring -->
     <exclude domain="file" path="mascots/" />
     <exclude domain="file" path="piggy_remote_config_cache.json" />
+    <exclude domain="file" path="parser_memory.json" />
 </full-backup-content>

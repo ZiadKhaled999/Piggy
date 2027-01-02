@@ -126,7 +126,7 @@ fun PermissionHealthChecker() {
 
     var isManuallyClosed by remember { mutableStateOf(false) }
 
-    val isCriticalGranted = hasSms && hasNotification
+    val isCriticalGranted = hasSms && hasNotification && hasNotificationAccess
 
     // Lifecycle observer to re-check permissions every time app is resumed (e.g. from Settings or on launch)
     DisposableEffect(lifecycleOwner) {
@@ -181,7 +181,7 @@ fun PermissionHealthBottomSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val isCriticalGranted = hasSms && hasNotification
+    val isCriticalGranted = hasSms && hasNotification && hasNotificationAccess
 
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
@@ -369,13 +369,13 @@ fun PermissionHealthBottomSheet(
 
                     HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
 
-                    // 2b. App Notification Access (Optional)
+                    // 2b. App Notification Access (Required)
                     PermissionToggleRow(
                         icon = Icons.Default.NotificationsActive,
                         title = stringResource(R.string.permissions_notif_listener_title),
                         subtitle = stringResource(R.string.permissions_notif_listener_desc),
                         isChecked = hasNotificationAccess,
-                        isRequired = false,
+                        isRequired = true,
                         isCompactWidth = isCompactWidth,
                         isExtraCompactWidth = isExtraCompactWidth,
                         onToggle = {
@@ -468,6 +468,8 @@ fun PermissionHealthBottomSheet(
                                 } else {
                                     PermissionUtils.openNotificationSettings(context)
                                 }
+                            } else if (!hasNotificationAccess) {
+                                openNotificationAccessSettings(context)
                             }
                         },
                         modifier = Modifier

@@ -39,16 +39,33 @@ object TransactionIngestor {
                 return@withContext
             }
 
+            val memory = ParserMemoryManager.getInstance(context)
+            val promoSenderKey = notificationPackage ?: senderLabel
+            if (memory.isConfirmedPromo(promoSenderKey, rawBody)) {
+                Log.d("TransactionIngestor", "Ignoring 3rd-discard confirmed promo pattern")
+                return@withContext
+            }
+
             val parsed = SmsParser.parse(rawBody)
             val amount = parsed.amount
-            val merchant = parsed.merchant
             val isIncome = parsed.isIncome
             val actionType = parsed.actionType
+
+            val cachedMerchantRule = memory.lookupMerchantRule(parsed.merchant)
+            val cleanParsedMerchant = parsed.merchant.substringAfter("|").trim()
+            val merchant = if (cachedMerchantRule != null && cleanParsedMerchant.isNotBlank()) {
+                "${cachedMerchantRule.categoryKey}|$cleanParsedMerchant"
+            } else {
+                parsed.merchant
+            }
+            val shouldRunAiForTx = cachedMerchantRule == null ||
+                cachedMerchantRule.source != MerchantCategoryEntry.SOURCE_USER_OVERRIDE ||
+                amount == 0.0
 
             Log.d(
                 "TransactionIngestor",
                 "Ingesting $source — pkg=$notificationPackage, parsed=${amount != 0.0}, " +
-                    "income=$isIncome, action=$actionType"
+                    "income=$isIncome, action=$actionType, cachedCat=${cachedMerchantRule?.categoryKey}"
             )
 
             val dao = PiggyLedgerDatabase.getInstance(context).piggyLedgerDao()
@@ -60,19 +77,28 @@ object TransactionIngestor {
                     return@withContext
                 }
                 val activeUserId = resolveActiveUserId()
-                dao.insertPendingTransaction(
-                    PendingTransaction(
-                        userId = activeUserId,
-                        amount = 0.0,
-                        merchant = merchant,
-                        raw_sms_body = rawBody,
-                        sender = senderLabel,
-                        source = source,
-                        notificationPackage = notificationPackage,
-                        sourceKey = sourceKey,
-                        reference = parsed.reference,
-                        needsReview = true
-                    )
+                val pending = PendingTransaction(
+                    userId = activeUserId,
+                    amount = 0.0,
+                    merchant = merchant,
+                    raw_sms_body = rawBody,
+                    sender = senderLabel,
+                    source = source,
+                    notificationPackage = notificationPackage,
+                    sourceKey = sourceKey,
+                    reference = parsed.reference,
+                    needsReview = true
+                )
+                dao.insertPendingTransaction(pending)
+                TransactionAiEnrichmentWorker.enqueue(
+                    context = context,
+                    rowId = pending.id,
+                    targetTable = TransactionAiEnrichmentWorker.TABLE_PENDING_TX,
+                    senderLabel = senderLabel,
+                    rawBody = rawBody,
+                    source = source,
+                    notificationPackage = notificationPackage,
+                    regexParsed = parsed
                 )
                 SyncWorker.scheduleOneTime(context)
                 showUnparsedNotification(context, senderLabel)
@@ -114,21 +140,20 @@ object TransactionIngestor {
                 }
 
                 DuplicateDetector.Action.INSERT_FLAGGED -> {
-                    dao.insertPendingTransactionReturningId(
-                        PendingTransaction(
-                            userId = activeUserId,
-                            amount = if (isIncome) amount else -amount,
-                            merchant = merchant,
-                            raw_sms_body = rawBody,
-                            sender = senderLabel,
-                            source = source,
-                            notificationPackage = notificationPackage,
-                            sourceKey = sourceKey,
-                            reference = parsed.reference,
-                            needsReview = true,
-                            duplicateGroupId = dedup.groupId
-                        )
+                    val flaggedPending = PendingTransaction(
+                        userId = activeUserId,
+                        amount = if (isIncome) amount else -amount,
+                        merchant = merchant,
+                        raw_sms_body = rawBody,
+                        sender = senderLabel,
+                        source = source,
+                        notificationPackage = notificationPackage,
+                        sourceKey = sourceKey,
+                        reference = parsed.reference,
+                        needsReview = true,
+                        duplicateGroupId = dedup.groupId
                     )
+                    dao.insertPendingTransactionReturningId(flaggedPending)
                     if (dedup.matchedTable == "pending_transactions") {
                         dedup.matchedRowId?.let { existingId ->
                             dao.flagPendingDuplicate(existingId, dedup.groupId)
@@ -165,6 +190,18 @@ object TransactionIngestor {
                             dao.flagPendingDuplicate(matchedId, dedup.groupId ?: matchedId)
                             return@withContext
                         }
+                        if (shouldRunAiForTx) {
+                            TransactionAiEnrichmentWorker.enqueue(
+                                context = context,
+                                rowId = mergedTxId,
+                                targetTable = TransactionAiEnrichmentWorker.TABLE_ACCOUNT_TX,
+                                senderLabel = senderLabel,
+                                rawBody = rawBody,
+                                source = source,
+                                notificationPackage = notificationPackage,
+                                regexParsed = parsed
+                            )
+                        }
                         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)
                         com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(context)
                         SyncWorker.scheduleOneTime(context)
@@ -199,24 +236,35 @@ object TransactionIngestor {
                     accountCurrency
                 )
                 if (convertedAmount == null) {
-                    dao.insertPendingTransaction(
-                        PendingTransaction(
-                            userId = activeUserId,
-                            amount = if (isIncome) amount else -amount,
-                            merchant = merchant,
-                            raw_sms_body = rawBody,
-                            sender = senderLabel,
+                    val pending = PendingTransaction(
+                        userId = activeUserId,
+                        amount = if (isIncome) amount else -amount,
+                        merchant = merchant,
+                        raw_sms_body = rawBody,
+                        sender = senderLabel,
+                        source = source,
+                        notificationPackage = notificationPackage,
+                        sourceKey = sourceKey,
+                        reference = parsed.reference,
+                        needsReview = true
+                    )
+                    dao.insertPendingTransaction(pending)
+                    if (shouldRunAiForTx) {
+                        TransactionAiEnrichmentWorker.enqueue(
+                            context = context,
+                            rowId = pending.id,
+                            targetTable = TransactionAiEnrichmentWorker.TABLE_PENDING_TX,
+                            senderLabel = senderLabel,
+                            rawBody = rawBody,
                             source = source,
                             notificationPackage = notificationPackage,
-                            sourceKey = sourceKey,
-                            reference = parsed.reference,
-                            needsReview = true
+                            regexParsed = parsed
                         )
-                    )
+                    }
                     SyncWorker.scheduleOneTime(context)
                     return@withContext
                 }
-                dao.processSmsTransaction(
+                val createdTxId = dao.processSmsTransaction(
                     accountId = matchedAccount.id,
                     amount = convertedAmount,
                     merchant = merchant,
@@ -227,6 +275,19 @@ object TransactionIngestor {
                     reference = parsed.reference,
                     userId = activeUserId
                 )
+
+                if (createdTxId != null && shouldRunAiForTx) {
+                    TransactionAiEnrichmentWorker.enqueue(
+                        context = context,
+                        rowId = createdTxId,
+                        targetTable = TransactionAiEnrichmentWorker.TABLE_ACCOUNT_TX,
+                        senderLabel = senderLabel,
+                        rawBody = rawBody,
+                        source = source,
+                        notificationPackage = notificationPackage,
+                        regexParsed = parsed
+                    )
+                }
 
                 try {
                     NotificationHelper(context).showTransactionProcessedNotification(
@@ -243,19 +304,30 @@ object TransactionIngestor {
                 SyncWorker.scheduleOneTime(context)
             } else {
                 Log.d("TransactionIngestor", "No account match → pending")
-                dao.insertPendingTransaction(
-                    PendingTransaction(
-                        userId = activeUserId,
-                        amount = if (isIncome) amount else -amount,
-                        merchant = merchant,
-                        raw_sms_body = rawBody,
-                        sender = senderLabel,
+                val pending = PendingTransaction(
+                    userId = activeUserId,
+                    amount = if (isIncome) amount else -amount,
+                    merchant = merchant,
+                    raw_sms_body = rawBody,
+                    sender = senderLabel,
+                    source = source,
+                    notificationPackage = notificationPackage,
+                    sourceKey = sourceKey,
+                    reference = parsed.reference
+                )
+                dao.insertPendingTransaction(pending)
+                if (shouldRunAiForTx) {
+                    TransactionAiEnrichmentWorker.enqueue(
+                        context = context,
+                        rowId = pending.id,
+                        targetTable = TransactionAiEnrichmentWorker.TABLE_PENDING_TX,
+                        senderLabel = senderLabel,
+                        rawBody = rawBody,
                         source = source,
                         notificationPackage = notificationPackage,
-                        sourceKey = sourceKey,
-                        reference = parsed.reference
+                        regexParsed = parsed
                     )
-                )
+                }
                 SyncWorker.scheduleOneTime(context)
             }
         }

@@ -310,6 +310,9 @@ interface PiggyLedgerDao {
     @Query("SELECT * FROM account_transactions WHERE is_deleted = 0 ORDER BY timestamp DESC")
     fun getAllAccountTransactions(): Flow<List<AccountTransaction>>
 
+    @Query("SELECT * FROM account_transactions WHERE id = :id")
+    suspend fun getAccountTransactionById(id: String): AccountTransaction?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAccountTransaction(transaction: AccountTransaction)
 
@@ -892,6 +895,123 @@ interface PiggyLedgerDao {
         return newTransaction.id
     }
 
+    @androidx.room.Transaction
+    suspend fun updateAccountTransactionCategory(
+        txId: String,
+        newMerchant: String,
+        updatedAt: Long = System.currentTimeMillis()
+    ): Boolean {
+        val tx = getAccountTransactionById(txId) ?: return false
+        if (tx.is_deleted) return false
+        insertAccountTransaction(
+            tx.copy(
+                merchant = newMerchant,
+                updatedAt = updatedAt,
+                isSynced = false
+            )
+        )
+        return true
+    }
+
+    @androidx.room.Transaction
+    suspend fun applyAiEnrichmentToAccountTransaction(
+        txId: String,
+        newMerchant: String,
+        newSignedAmount: Double? = null,
+        updatedAt: Long = System.currentTimeMillis()
+    ): Boolean {
+        val tx = getAccountTransactionById(txId) ?: return false
+        if (tx.is_deleted) return false
+
+        val resolvedAmount = if (newSignedAmount != null && newSignedAmount.isFinite() && newSignedAmount != 0.0) {
+            newSignedAmount
+        } else {
+            tx.amount
+        }
+
+        val delta = resolvedAmount - tx.amount
+        if (kotlin.math.abs(delta) > 0.0001) {
+            val account = getAccountById(tx.account_id) ?: return false
+            val newBalance = account.current_balance + delta
+            val newAvailable = if (account.type == AccountType.CARD && account.available_credit != null) {
+                account.available_credit + delta
+            } else {
+                account.available_credit
+            }
+            updateAccount(
+                account.copy(
+                    current_balance = newBalance,
+                    available_credit = newAvailable,
+                    isSynced = false,
+                    updatedAt = updatedAt
+                )
+            )
+        }
+
+        insertAccountTransaction(
+            tx.copy(
+                merchant = newMerchant,
+                amount = resolvedAmount,
+                updatedAt = updatedAt,
+                isSynced = false
+            )
+        )
+        return true
+    }
+
+    @androidx.room.Transaction
+    suspend fun moveAccountTransactionToPendingForReview(
+        txId: String,
+        rawSmsBody: String,
+        senderLabel: String,
+        notificationPackage: String?,
+        needsReview: Boolean = true,
+        updatedAt: Long = System.currentTimeMillis()
+    ): String? {
+        val tx = getAccountTransactionById(txId) ?: return null
+        if (tx.is_deleted) return null
+
+        val account = getAccountById(tx.account_id)
+        if (account != null) {
+            val newBalance = account.current_balance - tx.amount
+            val newAvailable = if (account.type == AccountType.CARD && account.available_credit != null) {
+                account.available_credit - tx.amount
+            } else {
+                account.available_credit
+            }
+            updateAccount(
+                account.copy(
+                    current_balance = newBalance,
+                    available_credit = newAvailable,
+                    isSynced = false,
+                    updatedAt = updatedAt
+                )
+            )
+        }
+
+        deleteAccountTransactionById(tx.id, updatedAt)
+
+        val pending = PendingTransaction(
+            userId = tx.userId,
+            amount = tx.amount,
+            merchant = tx.merchant,
+            raw_sms_body = rawSmsBody,
+            sender = senderLabel,
+            timestamp = tx.timestamp,
+            createdAt = updatedAt,
+            updatedAt = updatedAt,
+            isSynced = false,
+            is_deleted = false,
+            source = tx.source,
+            notificationPackage = notificationPackage,
+            sourceKey = tx.sourceKey,
+            reference = tx.reference,
+            needsReview = needsReview
+        )
+        insertPendingTransaction(pending)
+        return pending.id
+    }
+
 
     @Query("UPDATE goals SET is_deleted = 1, isSynced = 0, updatedAt = :updatedAt WHERE id = :id")
     suspend fun deleteGoalById(id: String, updatedAt: Long = System.currentTimeMillis())
@@ -1061,6 +1181,33 @@ interface PiggyLedgerDao {
 
     @Query("UPDATE pending_transactions SET is_deleted = 1, isSynced = 0, updatedAt = :updatedAt WHERE id = :id")
     suspend fun deletePendingTransactionById(id: String, updatedAt: Long = System.currentTimeMillis())
+
+    @androidx.room.Transaction
+    suspend fun updatePendingTransactionAfterAi(
+        pendingId: String,
+        newMerchant: String,
+        newSignedAmount: Double? = null,
+        needsReview: Boolean? = null,
+        updatedAt: Long = System.currentTimeMillis()
+    ): Boolean {
+        val pending = getPendingTransactionById(pendingId) ?: return false
+        if (pending.is_deleted) return false
+        val resolvedAmount = if (newSignedAmount != null && newSignedAmount.isFinite() && newSignedAmount != 0.0) {
+            newSignedAmount
+        } else {
+            pending.amount
+        }
+        insertPendingTransaction(
+            pending.copy(
+                merchant = newMerchant,
+                amount = resolvedAmount,
+                needsReview = needsReview ?: pending.needsReview,
+                isSynced = false,
+                updatedAt = updatedAt
+            )
+        )
+        return true
+    }
 
     @Query("DELETE FROM pending_transactions")
     suspend fun clearPendingTransactions()

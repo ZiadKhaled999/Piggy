@@ -465,7 +465,8 @@ data class GroqRequest(
     val temperature: Double? = 0.6,
     @SerialName("max_tokens") val maxTokens: Int? = 1024,
     @SerialName("top_p") val topP: Double? = 0.95,
-    val stream: Boolean = false
+    val stream: Boolean = false,
+    @SerialName("response_format") val responseFormat: ResponseFormat? = null
 )
 
 @Serializable

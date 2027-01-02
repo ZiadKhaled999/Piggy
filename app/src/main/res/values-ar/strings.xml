@@ -1898,7 +1898,7 @@
     <string name="source_logged_app_notification">تم التسجيل من إشعار تطبيق</string>
     <string name="source_logged_manual">إدخال يدوي</string>
     <string name="permissions_notif_listener_title">الوصول لإشعارات التطبيقات</string>
-    <string name="permissions_notif_listener_desc">اختياري: قراءة إشعارات تطبيقات البنوك والمحافظ</string>
+    <string name="permissions_notif_listener_desc">يقرأ إشعارات المعاملات من تطبيقات البنوك والمحافظ الإلكترونية تلقائياً.</string>
     <string name="contact_logs_count">%1$d سجلات</string>
     <string name="contact_logs_badge">%1$d سجلات</string>
     <string name="all_settled_label">تمت التسوية</string>
@@ -2675,4 +2675,10 @@
     <string name="streak_celeb_subtitle_record">حققت أفضل رقم لك. الاستمرارية بتعمل فرق.</string>
     <string name="streak_celeb_subtitle_daily">يوم جديد اتسجل بنجاح. خلينا نكمّل بكرة.</string>
     <string name="streak_celeb_next_cta">التالي</string>
+
+    <!-- Transaction Category Editing -->
+    <string name="change_category_title">تغيير التصنيف</string>
+    <string name="change_category_subtitle">اختر التصنيف المناسب لهذه المعاملة لتدريب التصنيف التلقائي.</string>
+    <string name="detail_tap_to_change">اضغط للتغيير</string>
+    <string name="detail_label_category">التصنيف</string>
 </resources>

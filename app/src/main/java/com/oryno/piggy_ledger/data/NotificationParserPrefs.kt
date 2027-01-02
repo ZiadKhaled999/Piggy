@@ -61,6 +61,9 @@ class NotificationParserPrefs(private val context: Context) {
 
     suspend fun setEnabled(value: Boolean) {
         context.dataStore.edit { it[ENABLED] = value }
+        if (value) {
+            com.oryno.piggy_ledger.service.BankNotificationListenerService.requestRebind(context)
+        }
     }
 
     suspend fun setWatchedPackages(packages: Set<String>) {
@@ -131,6 +134,9 @@ class NotificationParserPrefs(private val context: Context) {
             }
 
             prefs[PACKAGE_ACCOUNTS] = encodePackageAccounts(map)
+        }
+        if (autoEnableIfAccessGranted && !packageName.isNullOrBlank()) {
+            com.oryno.piggy_ledger.service.BankNotificationListenerService.requestRebind(context)
         }
     }
 

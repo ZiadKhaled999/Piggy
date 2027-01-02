@@ -50,7 +50,8 @@ class AuthWelcomeShowcaseTest {
         composeRule.onNodeWithTag("auth_hero_slogan").assertDoesNotExist()
 
         composeRule.onNodeWithText(context.getString(R.string.auth_hero_single_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.auth_hero_single_subtitle)).assertIsDisplayed()
+        composeRule.onNodeWithTag("auth_hero_subtitle").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.auth_hero_single_subtitle)).assertDoesNotExist()
 
         composeRule.onNodeWithTag("auth_welcome_get_started_button").performClick()
         assertEquals(1, getStartedClicks)
@@ -73,7 +74,7 @@ class AuthWelcomeShowcaseTest {
         composeRule.onNodeWithTag("auth_brand_header").assertIsDisplayed()
         composeRule.onNodeWithTag("auth_hero_slogan").assertDoesNotExist()
         composeRule.onNodeWithTag("auth_hero_title").assertIsDisplayed()
-        composeRule.onNodeWithTag("auth_hero_subtitle").assertIsDisplayed()
+        composeRule.onNodeWithTag("auth_hero_subtitle").assertDoesNotExist()
         composeRule.onNodeWithTag("auth_welcome_get_started_button").assertIsDisplayed()
     }
 }

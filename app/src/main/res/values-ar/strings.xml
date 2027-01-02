@@ -1309,10 +1309,13 @@
     <string name="auth_error_generic">فشلت المصادقة. يرجى المحاولة مجدداً.</string>
     <string name="achievements_title">الإنجازات</string>
     <string name="streak_days_format">سلسلة %1$d يوم!</string>
-    <string name="streak_sub_week_of_wins">أسبوع كامل من الإنجاز! حافظ على توهج الشعلة 🔥</string>
+    <string name="streak_sub_week_of_wins">إنجاز متواصل! استمر بنفس الحماس</string>
     <string name="streak_sub_keep_consistency">استمرارية رائعة! واصل تسجيل مصاريفك يومياً</string>
     <string name="streak_sub_start_today">ابدأ سلسلتك اليوم بتسجيل معاملة أو تحديث سجلك المالي!</string>
     <string name="streak_legend_active">نشطة</string>
+    <string name="streak_legend_completed">مكتمل</string>
+    <string name="streak_legend_today">اليوم</string>
+    <string name="streak_legend_upcoming">قادم</string>
     <string name="streak_legend_longest_days">🏆 %1$d يوم</string>
     <string name="streak_share_btn">مشاركة سلسلتي</string>
     <string name="streak_share_modal_title">مشاركة إنجازك وسلسلتك</string>

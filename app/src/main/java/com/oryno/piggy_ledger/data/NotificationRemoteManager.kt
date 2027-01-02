@@ -396,10 +396,20 @@ object NotificationRemoteManager {
     }
 
     fun showFcmNotification(context: Context, item: NotificationItem) {
+        if (item.type.equals("silent_sync", ignoreCase = true)) return
+
         // Ensure all notification channels exist before notifying
         NotificationHelper(context)
 
         val itemId = stableId(item)
+        val sentAt = System.currentTimeMillis()
+        val campaignType = item.type.trim().lowercase(Locale.ROOT).ifBlank { "announcement" }
+        val channelId = if (campaignType == "app_update") {
+            NotificationHelper.CHANNEL_APP_UPDATES_ID
+        } else {
+            NotificationHelper.CHANNEL_ANNOUNCEMENTS_ID
+        }
+
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -408,6 +418,14 @@ object NotificationRemoteManager {
             if (!item.deepLink.isNullOrBlank()) {
                 putExtra("deep_link", item.deepLink)
             }
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.attachTelemetryExtras(
+                intent = this,
+                notifId = itemId,
+                source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_FCM,
+                type = campaignType,
+                sentAt = sentAt,
+                channelId = channelId
+            )
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -415,12 +433,14 @@ object NotificationRemoteManager {
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-
-        val channelId = if (item.type.equals("app_update", ignoreCase = true)) {
-            NotificationHelper.CHANNEL_APP_UPDATES_ID
-        } else {
-            NotificationHelper.CHANNEL_ANNOUNCEMENTS_ID
-        }
+        val dismissIntent = com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+            context = context,
+            requestCode = itemId.hashCode(),
+            notifId = itemId,
+            source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_FCM,
+            type = campaignType,
+            channelId = channelId
+        )
 
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val largeIcon = try {
@@ -449,9 +469,18 @@ object NotificationRemoteManager {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setContentIntent(pendingIntent)
+            .setDeleteIntent(dismissIntent)
 
         try {
             NotificationManagerCompat.from(context).notify(itemId.hashCode(), builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordFcmSent(
+                context = context,
+                itemId = itemId,
+                type = campaignType,
+                channelId = channelId,
+                hasDeepLink = !item.deepLink.isNullOrBlank(),
+                nowMillis = sentAt
+            )
             Log.d(TAG, "Displayed FCM notification [$channelId]: ${item.title}")
         } catch (e: SecurityException) {
             Log.w(TAG, "Missing notification permission", e)

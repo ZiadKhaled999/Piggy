@@ -28,6 +28,7 @@ import com.clerk.api.user.update
 import com.oryno.piggy_ledger.R
 import com.oryno.piggy_ledger.ui.PiggyLedgerViewModel
 import com.oryno.piggy_ledger.ui.extractClerkBirthDate
+import com.oryno.piggy_ledger.ui.extractClerkCreatedAtMillis
 import com.oryno.piggy_ledger.ui.extractClerkPhone
 import com.oryno.piggy_ledger.ui.photoeditor.PhotoEditorBitmapEngine
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
@@ -296,7 +297,8 @@ internal suspend fun saveAuthProfileToClerkAndComplete(
             photoUrl = photoUrl,
             clerkUserId = clerkUserId,
             phone = resolvedPhone,
-            birthDate = resolvedBirthDate
+            birthDate = resolvedBirthDate,
+            createdAtMillis = extractClerkCreatedAtMillis(refreshed)
         )
         viewModel.triggerCloudSync()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

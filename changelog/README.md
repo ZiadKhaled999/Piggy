@@ -6,6 +6,82 @@ Every entry uses three tags: **`[New]`**, **`[Improved]`**, and **`[Fixed]`**.
 
 ---
 
+## 4.4.22.2027.01.01
+
+- **[Improved]** Restored a sleek obsidian-black **Drawer** backdrop (`#090A0F` → `#13151E`) with translucent dark glass grouped cards, crisp white text, and rose **Sign Out** button while preserving compact small-screen drawer sizing.
+
+### Edge cases to test
+- Open the side drawer in EN and AR across standard and compact viewports: confirm high-contrast white labels on dark glass cards and clean shadow separation behind the scaled dashboard screen.
+
+See [`2027-01-01_drawer_black_theme_restored.md`](2027-01-01_drawer_black_theme_restored.md) for full details.
+
+---
+
+## 4.4.21.2027.01.01
+
+- **[Improved]** Gave the **Drawer** backdrop a soft, RTL-aware pink mist over a warm off-white base and added crisp neutral gray outlines (`SlateSubtle`) around the drawer group cards, profile avatar, and the scaled dashboard card edge.
+
+### Edge cases to test
+- Open the side drawer in EN and AR: confirm the soft pink mist is clearly visible across the drawer without hurting card readability, and both the drawer card borders and the scaled screen border appear in crisp gray.
+
+See [`2027-01-01_drawer_pink_mist_and_gray_borders.md`](2027-01-01_drawer_pink_mist_and_gray_borders.md) for full details.
+
+---
+
+## 4.4.20.2027.01.01
+
+- **[Improved]** Removed the hero subtitle on the **Auth Welcome** screen (`AuthWelcomeShowcase`) and reduced the height of the lower white section so more of the pink aurora remains visible.
+
+### Edge cases to test
+- Open the Auth welcome screen on standard and compact (`320dp × 580dp`) phones in EN/AR to confirm no subtitle appears and the lower white area cleanly frames the hero title and **Get Started** button.
+
+See [`2027-01-01_auth_welcome_compact_white_section.md`](2027-01-01_auth_welcome_compact_white_section.md) for full details.
+
+---
+
+## 4.4.19.2027.01.01
+
+- **[Improved]** Restyled the **Drawer** backdrop to warm off-white (`#F8F7F3` → `#F0EEE8`) with pure-white grouped cards, dark slate text, soft rose **Sign Out** button, and GPU shadow separation behind the scaled screen.
+- **[Improved]** Made **FloatingNavBar** fonts, icons, capsule radii, and paddings adapt fluidly on smaller devices (`320–365dp`, short `< 640dp` heights, and large system font scales) without clipping.
+
+### Edge cases to test
+- Open the drawer and verify off-white surface contrast, readable dark text, and smooth GPU shadow under the scaled main screen.
+- Tap every tab (**Home**, **Goals**, **Loans**, **Banks**, **Insights**, **AI**) on narrow/short devices in EN/AR to confirm clean sizing and zero truncation.
+
+See [`2027-01-01_off_white_drawer_and_responsive_navbar.md`](2027-01-01_off_white_drawer_and_responsive_navbar.md) for full details.
+
+---
+
+## 4.4.18.2027.01.01
+
+- **[Improved]** Updated **Today** cells in the **Streak** calendar to use a dashed orange circle matching the legend, changed the **Upcoming** footer dot to a solid gray border only, and made the footer row responsive for smaller screens.
+- **[Improved]** Updated the **Goals Hive** layout so uncompleted goals always appear first in the primary columns while completed target goals cluster contiguously next to each other on the right.
+
+### Edge cases to test
+- **Today** cell shows a dashed orange ring when unlogged and matches the legend icon.
+- **Upcoming** dot shows a solid gray border only with no clipping on narrow screens (EN/AR).
+- Mixed active and completed goals keep active goals first and group all completed goals together in one adjacent cluster.
+
+See [`2027-01-01_streak_today_ring_and_hive_completed_grouping.md`](2027-01-01_streak_today_ring_and_hive_completed_grouping.md) for full details.
+
+---
+
+## 4.4.17.2027.01.01
+
+- **[New]** Added privacy-safe PostHog telemetry (`notification_sent`, `notification_tapped`, `notification_dismissed`, `notification_converted`, `notification_permission_changed`) for local reminders, FCM pushes, and in-app inbox opens via `NotificationAnalytics` and `NotificationDismissReceiver` — zero changes to scheduling, channels, cooldowns, eligibility, or copy.
+- **[Improved]** Refreshed the **Streak / Achievements** screen to fit on one viewport without scrolling, removed the `"A week of wins!"` subtitle and extra fire emoji, and arranged **Missed / Frozen / Active** across row 1 with **Longest** full-width below.
+- **[New]** Added the bottom calendar dot legend (**Completed**, dashed-ring **Today**, **Upcoming**) beneath a hairline divider inside the calendar card (English & Arabic).
+- **[Improved]** Anchored streak calendar missed-day calculations to the user's server-side Clerk `createdAt` sign-up date so days prior to joining show as normal days.
+
+### Edge cases to test
+- Push tap, swipe dismiss, and in-app inbox open emit `notification_tapped` / `notification_dismissed` with the right `source` and `open_surface`.
+- Logging an entry or paying a loan/subscription within 2 hours emits `notification_converted` once (`tap` or `2h_window`).
+- Streak calendar fits on one screen without scrolling and never marks pre-signup days as missed.
+
+See [`2027-01-01_notif_posthog_telemetry_and_streak_screen.md`](2027-01-01_notif_posthog_telemetry_and_streak_screen.md) for full details.
+
+---
+
 ## 4.4.16.2027.01.01
 
 - **[Improved]** Collapsed the `18:00`, `19:00`, and `20:00` reminders into one priority-gated `20:00` **Evening Check-In** dispatcher (at most one notification per day: deadline → streak → goal → motivation) and added a **7-day inactivity pause** that keeps loan and subscription alerts active.

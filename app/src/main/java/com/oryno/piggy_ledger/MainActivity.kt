@@ -605,6 +605,10 @@ override fun onResume() {
         try {
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordAppOpen(applicationContext)
         } catch (_: Exception) { }
+        // Emit notification_permission_changed only when global or channel state differs from last snapshot
+        try {
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.checkAndEmitPermissionChanges(applicationContext)
+        } catch (_: Exception) { }
         // Reset auth if we've been gone too long
         checkLockStatus()
         
@@ -758,15 +762,53 @@ override fun onResume() {
   private fun trackNotificationAttributionFromIntent(launchIntent: Intent?, source: String) {
       if (launchIntent == null) return
       val notifType = launchIntent.getStringExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_NOTIF_TYPE)
-          ?.takeIf { it.isNotBlank() } ?: return
-      val phraseIndex = launchIntent.getIntExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_PHRASE_INDEX, -1)
-      com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationOpened(
-          notifType = notifType,
-          phraseIndex = phraseIndex,
-          source = source
-      )
-      launchIntent.removeExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_NOTIF_TYPE)
-      launchIntent.removeExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_PHRASE_INDEX)
+          ?.takeIf { it.isNotBlank() }
+      if (notifType != null) {
+          val phraseIndex = launchIntent.getIntExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_PHRASE_INDEX, -1)
+          com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationOpened(
+              notifType = notifType,
+              phraseIndex = phraseIndex,
+              source = source
+          )
+          launchIntent.removeExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_NOTIF_TYPE)
+          launchIntent.removeExtra(com.oryno.piggy_ledger.ui.NotificationHelper.EXTRA_PHRASE_INDEX)
+      }
+
+      val analyticsNotifId = launchIntent.getStringExtra(
+          com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_NOTIF_ID
+      )?.takeIf { it.isNotBlank() }
+      if (analyticsNotifId != null) {
+          val analyticsSource = launchIntent.getStringExtra(
+              com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_SOURCE
+          )?.takeIf { it.isNotBlank() } ?: com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL
+          val analyticsType = launchIntent.getStringExtra(
+              com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_NOTIF_TYPE
+          )?.takeIf { it.isNotBlank() } ?: notifType ?: "unknown"
+          val analyticsPhraseId = launchIntent.getStringExtra(
+              com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_PHRASE_ID
+          )?.takeIf { it.isNotBlank() }
+          val analyticsSentAt = launchIntent.getLongExtra(
+              com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_SENT_AT,
+              0L
+          )
+          try {
+              com.oryno.piggy_ledger.analytics.NotificationAnalytics.emitTapped(
+                  context = applicationContext,
+                  notifId = analyticsNotifId,
+                  source = analyticsSource,
+                  type = analyticsType,
+                  phraseId = analyticsPhraseId,
+                  sentAt = analyticsSentAt,
+                  openSurface = com.oryno.piggy_ledger.analytics.NotificationAnalytics.OPEN_SURFACE_PUSH
+              )
+          } catch (_: Exception) { }
+          launchIntent.removeExtra(com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_NOTIF_ID)
+          launchIntent.removeExtra(com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_SOURCE)
+          launchIntent.removeExtra(com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_NOTIF_TYPE)
+          launchIntent.removeExtra(com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_PHRASE_ID)
+          launchIntent.removeExtra(com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_SENT_AT)
+          launchIntent.removeExtra(com.oryno.piggy_ledger.analytics.NotificationAnalytics.EXTRA_CHANNEL_ID)
+      }
   }
 
   companion object {

@@ -235,6 +235,14 @@ fun NotificationsScreen(
                                 NotificationRemoteManager.markAsRead(context, item.id)
                                 readIds = readIds + item.id
                             }
+                            com.oryno.piggy_ledger.analytics.NotificationAnalytics.emitTapped(
+                                context = context,
+                                notifId = item.id,
+                                source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_FCM,
+                                type = item.type.ifBlank { "announcement" },
+                                sentAt = item.createdAt,
+                                openSurface = com.oryno.piggy_ledger.analytics.NotificationAnalytics.OPEN_SURFACE_INBOX
+                            )
                             selectedNotification = item
                             showBottomSheet = true
                         }

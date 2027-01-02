@@ -116,7 +116,8 @@ fun AuthScreen(
                 photoUrl = photoUrl,
                 clerkUserId = clerkUserId,
                 phone = phone,
-                birthDate = birthDate
+                birthDate = birthDate,
+                createdAtMillis = extractClerkCreatedAtMillis(user)
             )
             viewModel.triggerCloudSync()
             scope.launch(kotlinx.coroutines.Dispatchers.IO) {

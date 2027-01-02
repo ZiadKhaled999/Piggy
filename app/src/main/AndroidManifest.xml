@@ -255,6 +255,11 @@
             android:name=".service.SubscriptionAlarmReceiver"
             android:exported="false" />
 
+        <!-- Notification Dismiss Receiver for PostHog telemetry -->
+        <receiver
+            android:name=".service.NotificationDismissReceiver"
+            android:exported="false" />
+
         <!-- FileProvider for sharing generated streak images -->
         <provider
             android:name="androidx.core.content.FileProvider"

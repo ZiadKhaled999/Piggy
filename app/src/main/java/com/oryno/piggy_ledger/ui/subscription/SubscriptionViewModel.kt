@@ -489,6 +489,12 @@ class SubscriptionViewModel(
                     HeatmapWidgetProvider.triggerUpdate(activeCtx)
                     com.oryno.piggy_ledger.widget.FinancialRingsWidgetProvider.triggerUpdate(activeCtx)
                     SyncWorker.scheduleOneTime(activeCtx)
+                    try {
+                        com.oryno.piggy_ledger.analytics.NotificationAnalytics.checkAndEmitConversion(
+                            activeCtx,
+                            "subscription_paid"
+                        )
+                    } catch (_: Exception) { }
                 }
                 PostHog.capture(
                     event = "subscription_paid",

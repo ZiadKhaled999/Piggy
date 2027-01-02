@@ -1360,10 +1360,13 @@
     <string name="auth_error_generic">Authentication failed. Please try again.</string>
     <string name="achievements_title">Achievements</string>
     <string name="streak_days_format">%1$d-Day Streak!</string>
-    <string name="streak_sub_week_of_wins">A week of wins! Let\'s keep that flame alive 🔥</string>
+    <string name="streak_sub_week_of_wins">Great streak momentum! Keep going</string>
     <string name="streak_sub_keep_consistency">Great consistency! Keep logging your finances daily</string>
     <string name="streak_sub_start_today">Start your streak today by logging a transaction or updating your ledger!</string>
     <string name="streak_legend_active">Streak</string>
+    <string name="streak_legend_completed">Completed</string>
+    <string name="streak_legend_today">Today</string>
+    <string name="streak_legend_upcoming">Upcoming</string>
     <string name="streak_legend_longest_days">🏆 %1$d d</string>
     <string name="streak_share_btn">Share My Streak</string>
     <string name="streak_share_modal_title">Share your streak</string>

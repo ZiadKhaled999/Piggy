@@ -210,10 +210,18 @@ fun distributeGoalsIntoHoneycomb(
     val slotOrder = listOf(0, 0, 1, 1, 2, 2, -1, -1, 3, 3, -2, -2)
     val buckets = linkedMapOf<Int, MutableList<HiveNode>>()
 
-    goals.forEachIndexed { index, goal ->
+    data class PreparedGoal(
+        val goal: Goal,
+        val saved: Double,
+        val isOpen: Boolean,
+        val pct: Int,
+        val progressRatio: Float,
+        val isTargetCompleted: Boolean
+    )
+
+    val prepared = goals.map { goal ->
         val saved = savedByGoal[goal.id] ?: 0.0
         val isOpen = goal.targetAmount <= 0.0
-        val targetCap = if (isOpen) null else goal.targetAmount
         val pct = if (!isOpen && goal.targetAmount > 0.0) {
             ((saved / goal.targetAmount) * 100.0).toInt().coerceIn(0, 999)
         } else {
@@ -225,55 +233,77 @@ fun distributeGoalsIntoHoneycomb(
             if (saved > 0.0) 1f else 0f
         }
         val isTargetCompleted = !isOpen && goal.targetAmount > 0.0 && saved >= goal.targetAmount
-        val completed = isTargetCompleted || (isOpen && saved > 0.0)
+        PreparedGoal(
+            goal = goal,
+            saved = saved,
+            isOpen = isOpen,
+            pct = pct,
+            progressRatio = progressRatio,
+            isTargetCompleted = isTargetCompleted
+        )
+    }
 
-        val (gradient, subColor) = if (isTargetCompleted) {
+    val (completedGoals, uncompletedGoals) = prepared.partition { it.isTargetCompleted }
+
+    fun buildHiveNode(item: PreparedGoal, paletteIndex: Int): HiveNode {
+        val goal = item.goal
+        val targetCap = if (item.isOpen) null else goal.targetAmount
+        val completed = item.isTargetCompleted || (item.isOpen && item.saved > 0.0)
+        val (gradient, subColor) = if (item.isTargetCompleted) {
             CompletedHivePalette.gradient to CompletedHivePalette.subColor
         } else {
-            generateAutoHivePalette(goal, saved, index)
+            generateAutoHivePalette(goal, item.saved, paletteIndex)
         }
         val radiusScale = when {
-            index == 0 -> 1.05f
-            saved <= 0.0 && index > 1 -> 0.88f
-            index % 2 == 1 -> 0.98f
+            !item.isTargetCompleted && paletteIndex == 0 -> 1.05f
+            item.saved <= 0.0 && paletteIndex > 1 -> 0.88f
+            paletteIndex % 2 == 1 -> 0.98f
             else -> 0.96f
         }
-
         val subtitle = when {
-            isTargetCompleted -> completedDoneLabel
-            isOpen -> openSavingsLabel
-            else -> "$pct% • $appCurrency ${formatAmountShort(goal.targetAmount)}"
+            item.isTargetCompleted -> completedDoneLabel
+            item.isOpen -> openSavingsLabel
+            else -> "${item.pct}% • $appCurrency ${formatAmountShort(goal.targetAmount)}"
         }
         val maskedSubtitle = when {
-            isTargetCompleted -> completedDoneLabel
-            isOpen -> openSavingsLabel
+            item.isTargetCompleted -> completedDoneLabel
+            item.isOpen -> openSavingsLabel
             else -> "••% • $appCurrency ••••"
         }
-
-        val node = HiveNode(
+        return HiveNode(
             goalId = goal.id,
             title = goal.name,
-            savedAmount = saved,
+            savedAmount = item.saved,
             targetCap = targetCap,
-            isOpenSavings = isOpen,
+            isOpenSavings = item.isOpen,
             currencyCode = appCurrency,
             subtitle = subtitle,
             maskedSubtitle = maskedSubtitle,
-            targetProgressRatio = progressRatio,
+            targetProgressRatio = item.progressRatio,
             completed = completed,
-            isTargetCompleted = isTargetCompleted,
+            isTargetCompleted = item.isTargetCompleted,
             radiusScale = radiusScale,
             gradient = gradient,
             subColor = subColor
         )
+    }
 
+    // 1. Place uncompleted goals first so they dominate the primary visible area (col 0, col 1, ...)
+    uncompletedGoals.forEachIndexed { index, item ->
         val colIdx = if (index < slotOrder.size) {
             slotOrder[index]
         } else {
             val cycle = listOf(0, 1, 2, -1, 3, -2)
             cycle[(index - slotOrder.size) % cycle.size]
         }
-        buckets.getOrPut(colIdx) { mutableListOf() }.add(node)
+        buckets.getOrPut(colIdx) { mutableListOf() }.add(buildHiveNode(item, index))
+    }
+
+    // 2. Gather all completed goals next to each other in one contiguous cluster on the right
+    val completedStartCol = (buckets.keys.maxOrNull() ?: -1) + 1
+    completedGoals.forEachIndexed { cIdx, item ->
+        val colIdx = completedStartCol + (cIdx / 2)
+        buckets.getOrPut(colIdx) { mutableListOf() }.add(buildHiveNode(item, cIdx))
     }
 
     return buckets.entries

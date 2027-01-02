@@ -21,6 +21,7 @@ object StreakManager {
     private const val PREFS_NAME = "piggy_streak_prefs"
     private const val KEY_ACTION_DATES = "action_dates"
     private const val KEY_PENDING_WELCOME_SHEET = "pending_streak_welcome_sheet"
+    private const val KEY_SIGNUP_DATE_STR = "signup_date_str"
     private val streakScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _streakUpdates = MutableStateFlow(0)
@@ -52,6 +53,51 @@ object StreakManager {
 
     private fun notifyStreakChanged() {
         _streakUpdates.update { it + 1 }
+    }
+
+    fun recordSignupTimestamp(context: Context, epochMillis: Long) {
+        if (epochMillis <= 0L) return
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(epochMillis))
+        setSignupDateIfEarlier(context, dateStr)
+    }
+
+    fun setSignupDateIfEarlier(context: Context, dateStr: String) {
+        if (dateStr.length != 10) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getString(KEY_SIGNUP_DATE_STR, null)?.takeIf { it.length == 10 }
+        if (existing == null || dateStr < existing) {
+            prefs.edit().putString(KEY_SIGNUP_DATE_STR, dateStr).apply()
+            notifyStreakChanged()
+        }
+    }
+
+    internal fun computeEffectiveSignupDateStr(
+        storedSignupDateStr: String?,
+        actionDates: Set<String>
+    ): String? {
+        val validStored = storedSignupDateStr?.takeIf { it.length == 10 }
+        val earliestAction = actionDates.filter { it.length == 10 }.minOrNull()
+        return listOfNotNull(validStored, earliestAction).minOrNull()
+    }
+
+    internal fun shouldMarkDayMissed(
+        cellDateStr: String,
+        todayStr: String,
+        effectiveSignupDateStr: String?,
+        isCompleted: Boolean,
+        isFrozen: Boolean
+    ): Boolean {
+        if (isCompleted || isFrozen) return false
+        if (cellDateStr >= todayStr) return false
+        if (effectiveSignupDateStr == null) return false
+        return cellDateStr >= effectiveSignupDateStr
+    }
+
+    fun getEffectiveSignupDateStr(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val stored = prefs.getString(KEY_SIGNUP_DATE_STR, null)
+        val dates = prefs.getStringSet(KEY_ACTION_DATES, emptySet()) ?: emptySet()
+        return computeEffectiveSignupDateStr(stored, dates)
     }
 
     fun recordAction(context: Context) {
@@ -193,6 +239,7 @@ object StreakManager {
     fun getConsecutiveMissedDays(context: Context): Int {
         val dates = getActionDates(context)
         if (dates.isEmpty()) return 0
+        val effectiveSignupDateStr = getEffectiveSignupDateStr(context)
         
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val currentDay = Calendar.getInstance()
@@ -201,6 +248,9 @@ object StreakManager {
         while (true) {
             val dateStr = dateFormat.format(currentDay.time)
             if (dates.contains(dateStr)) {
+                break
+            }
+            if (effectiveSignupDateStr != null && dateStr < effectiveSignupDateStr) {
                 break
             }
             missed++

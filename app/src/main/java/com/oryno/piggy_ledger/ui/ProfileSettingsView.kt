@@ -174,6 +174,72 @@ internal fun extractClerkBirthDate(user: User?): String {
     }
 }
 
+internal fun extractClerkCreatedAtMillis(user: User?): Long? {
+    if (user == null) return null
+    val raw = try {
+        val method = user.javaClass.methods.firstOrNull {
+            it.parameterCount == 0 && (it.name == "getCreatedAt" || it.name == "createdAt")
+        }
+        method?.invoke(user) ?: run {
+            val field = user.javaClass.declaredFields.firstOrNull { it.name == "createdAt" }
+            field?.isAccessible = true
+            field?.get(user)
+        }
+    } catch (_: Exception) {
+        null
+    } ?: return null
+
+    return parseCreatedAtValue(raw)
+}
+
+internal fun parseCreatedAtValue(raw: Any): Long? {
+    return when (raw) {
+        is Long -> if (raw in 1L..9_999_999_999L) raw * 1000L else raw.takeIf { it > 0L }
+        is Int -> raw.toLong().takeIf { it > 0L }?.let { if (it <= 9_999_999_999L) it * 1000L else it }
+        is Number -> {
+            val v = raw.toLong()
+            if (v in 1L..9_999_999_999L) v * 1000L else v.takeIf { it > 0L }
+        }
+        is java.util.Date -> raw.time.takeIf { it > 0L }
+        is String -> {
+            val trimmed = raw.trim()
+            trimmed.toLongOrNull()?.let { num ->
+                return if (num in 1L..9_999_999_999L) num * 1000L else num.takeIf { it > 0L }
+            }
+            val isoPatterns = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd"
+            )
+            for (pattern in isoPatterns) {
+                try {
+                    val fmt = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                        timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    }
+                    val parsed = fmt.parse(trimmed.take(pattern.length.coerceAtMost(trimmed.length)))
+                    if (parsed != null && parsed.time > 0L) return parsed.time
+                } catch (_: Exception) {
+                    // Try next pattern
+                }
+            }
+            null
+        }
+        else -> {
+            // Support java.time.Instant without importing API 26-only symbol directly in a way that fails older lint
+            try {
+                if (raw.javaClass.name == "java.time.Instant") {
+                    raw.javaClass.getMethod("toEpochMilli").invoke(raw) as? Long
+                } else {
+                    raw.javaClass.getMethod("toEpochMilliseconds").invoke(raw) as? Long
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
+
 private fun extractClerkFailureMessage(context: Context, result: ClerkResult.Failure<*>): String {
     val errorResponse = result.error as? ClerkErrorResponse
     val clerkError = errorResponse?.errors?.firstOrNull()

@@ -919,11 +919,12 @@ fun MainContainer(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .testTag("drawer_backdrop")
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        NavyDark,
-                        Color(0xFF1E1B4B)
+                        Color(0xFF090A0F),
+                        Color(0xFF13151E)
                     )
                 )
             )
@@ -1003,6 +1004,9 @@ fun MainContainer(
                     translationX = if (isRtl) -(p * drawerWidthPx) else (p * drawerWidthPx)
                     rotationY = if (isRtl) p * 8f else -p * 8f
                     cameraDistance = 16f * density.density
+                    shadowElevation = if (p > 0.002f) (24f * density.density * p) else 0f
+                    ambientShadowColor = Color.Black.copy(alpha = 0.30f)
+                    spotShadowColor = Color.Black.copy(alpha = 0.40f)
                     shape = drawerCardShape
                     clip = p > 0.002f
                 }
@@ -1314,6 +1318,154 @@ fun DeadlineInAppAlert(
     }
 }
 
+internal data class NavBarResponsiveMetrics(
+    val outerHorizontalPad: androidx.compose.ui.unit.Dp,
+    val pillInnerHorizontalPad: androidx.compose.ui.unit.Dp,
+    val pillInnerVerticalPad: androidx.compose.ui.unit.Dp,
+    val pillCornerRadius: androidx.compose.ui.unit.Dp,
+    val bottomPadding: androidx.compose.ui.unit.Dp,
+    val topPadding: androidx.compose.ui.unit.Dp,
+    val itemSpacing: androidx.compose.ui.unit.Dp,
+    val selectedHorizontalPad: androidx.compose.ui.unit.Dp,
+    val unselectedHorizontalPad: androidx.compose.ui.unit.Dp,
+    val itemVerticalPad: androidx.compose.ui.unit.Dp,
+    val iconSize: androidx.compose.ui.unit.Dp,
+    val labelStartPad: androidx.compose.ui.unit.Dp,
+    val baseFontSp: Float,
+    val maxLabelWidth: androidx.compose.ui.unit.Dp,
+    val maxAllowedFontScale: Float
+)
+
+internal fun computeNavBarMetrics(
+    availableWidthDp: Float,
+    screenHeightDp: Float,
+    isTablet: Boolean
+): NavBarResponsiveMetrics {
+    val isUltraCompact = availableWidthDp < 335f
+    val isTiny = availableWidthDp < 365f
+    val isCompact = availableWidthDp < 410f
+    val isWide = availableWidthDp >= 520f
+    val isCompactHeight = screenHeightDp < 640f
+
+    val outerHorizontalPad = when {
+        isTablet -> 24.dp
+        isUltraCompact -> 4.dp
+        isTiny -> 6.dp
+        isCompact -> 8.dp
+        else -> 12.dp
+    }
+    val pillInnerHorizontalPad = when {
+        isUltraCompact -> 3.dp
+        isTiny -> 4.dp
+        isCompact -> 5.dp
+        else -> 6.dp
+    }
+    val pillInnerVerticalPad = when {
+        isUltraCompact || isCompactHeight -> 3.dp
+        isTiny -> 4.dp
+        else -> 6.dp
+    }
+    val pillCornerRadius = when {
+        isUltraCompact -> 26.dp
+        isTiny -> 28.dp
+        isCompact -> 30.dp
+        else -> 32.dp
+    }
+    val bottomPadding = when {
+        isUltraCompact || isCompactHeight -> 6.dp
+        isTiny -> 9.dp
+        isCompact -> 12.dp
+        else -> 14.dp
+    }
+    val topPadding = if (isUltraCompact || isCompactHeight) 4.dp else 8.dp
+    val itemSpacing = when {
+        isTiny -> 1.dp
+        isWide -> 3.dp
+        else -> 2.dp
+    }
+    val selectedHorizontalPad = when {
+        isUltraCompact -> 7.dp
+        isTiny -> 9.dp
+        isCompact -> 11.dp
+        isWide -> 16.dp
+        else -> 13.dp
+    }
+    val unselectedHorizontalPad = when {
+        isUltraCompact -> 2.dp
+        isTiny -> 2.5.dp
+        else -> 4.dp
+    }
+    val itemVerticalPad = if (isTiny || isCompactHeight) 6.dp else 10.dp
+    val iconSize = when {
+        isUltraCompact -> 17.dp
+        isTiny -> 18.dp
+        isCompact -> 20.dp
+        isWide -> 23.dp
+        else -> 21.dp
+    }
+    val labelStartPad = when {
+        isUltraCompact -> 3.dp
+        isTiny -> 4.dp
+        isCompact -> 5.dp
+        else -> 6.dp
+    }
+    val baseFontSp = when {
+        isUltraCompact -> 9.8f
+        isTiny -> 10.6f
+        isCompact -> 11.6f
+        isWide -> 13.5f
+        else -> 12.5f
+    }
+    val maxLabelWidth = when {
+        isUltraCompact -> 54.dp
+        isTiny -> 64.dp
+        isCompact -> 76.dp
+        isWide -> 112.dp
+        else -> 90.dp
+    }
+    val maxAllowedFontScale = when {
+        isTiny -> 1.08f
+        isCompact -> 1.15f
+        else -> 1.25f
+    }
+
+    return NavBarResponsiveMetrics(
+        outerHorizontalPad = outerHorizontalPad,
+        pillInnerHorizontalPad = pillInnerHorizontalPad,
+        pillInnerVerticalPad = pillInnerVerticalPad,
+        pillCornerRadius = pillCornerRadius,
+        bottomPadding = bottomPadding,
+        topPadding = topPadding,
+        itemSpacing = itemSpacing,
+        selectedHorizontalPad = selectedHorizontalPad,
+        unselectedHorizontalPad = unselectedHorizontalPad,
+        itemVerticalPad = itemVerticalPad,
+        iconSize = iconSize,
+        labelStartPad = labelStartPad,
+        baseFontSp = baseFontSp,
+        maxLabelWidth = maxLabelWidth,
+        maxAllowedFontScale = maxAllowedFontScale
+    )
+}
+
+internal fun computeNavBarItemFontSp(
+    metrics: NavBarResponsiveMetrics,
+    labelLength: Int,
+    fontScale: Float
+): Float {
+    val lengthAdjustment = when {
+        labelLength >= 8 && metrics.baseFontSp <= 11f -> 0.90f
+        labelLength >= 8 && metrics.baseFontSp <= 12f -> 0.94f
+        else -> 1f
+    }
+    val adjusted = metrics.baseFontSp * lengthAdjustment
+    return if (fontScale > metrics.maxAllowedFontScale && fontScale > 0f) {
+        adjusted * (metrics.maxAllowedFontScale / fontScale)
+    } else {
+        adjusted
+    }
+}
+
 @Composable
 fun FloatingNavBar(
     navController: NavHostController,
@@ -1347,10 +1499,16 @@ fun FloatingNavBar(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter
     ) {
-        val availableWidth = maxWidth
-        val isTiny = availableWidth < 350.dp
-        val isCompact = availableWidth < 400.dp
-        val isWide = availableWidth >= 520.dp
+        val metrics = remember(maxWidth, responsive.height, responsive.isTablet) {
+            computeNavBarMetrics(
+                availableWidthDp = maxWidth.value,
+                screenHeightDp = responsive.height.value,
+                isTablet = responsive.isTablet
+            )
+        }
+        val pillShape = remember(metrics.pillCornerRadius) {
+            RoundedCornerShape(metrics.pillCornerRadius)
+        }
 
         if (!responsive.isTablet) {
             Box(
@@ -1369,29 +1527,22 @@ fun FloatingNavBar(
             )
         }
 
-        val outerHorizontalPad = when {
-            responsive.isTablet -> 24.dp
-            isTiny -> 6.dp
-            isCompact -> 8.dp
-            else -> 12.dp
-        }
-
         Row(
             modifier = Modifier
                 .then(
                     if (responsive.isTablet) Modifier.widthIn(max = 620.dp).fillMaxWidth()
                     else Modifier.fillMaxWidth()
                 )
-                .padding(horizontal = outerHorizontalPad)
+                .padding(horizontal = metrics.outerHorizontalPad)
                 .navigationBarsPadding()
-                .padding(bottom = if (isTiny) 10.dp else 14.dp, top = 8.dp)
+                .padding(bottom = metrics.bottomPadding, top = metrics.topPadding)
                 .shadow(
                     elevation = 16.dp,
-                    shape = RoundedCornerShape(32.dp),
+                    shape = pillShape,
                     ambientColor = Color(0xFF0F172A).copy(alpha = 0.14f),
                     spotColor = Color(0xFF2563EB).copy(alpha = 0.18f)
                 )
-                .clip(RoundedCornerShape(32.dp))
+                .clip(pillShape)
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
@@ -1411,11 +1562,11 @@ fun FloatingNavBar(
                             )
                         )
                     ),
-                    RoundedCornerShape(32.dp)
+                    pillShape
                 )
                 .padding(
-                    horizontal = if (isTiny) 4.dp else 6.dp,
-                    vertical = if (isTiny) 5.dp else 6.dp
+                    horizontal = metrics.pillInnerHorizontalPad,
+                    vertical = metrics.pillInnerVerticalPad
                 )
                 .animateContentSize(
                     animationSpec = spring(
@@ -1423,7 +1574,7 @@ fun FloatingNavBar(
                         stiffness = Spring.StiffnessMediumLow
                     )
                 ),
-            horizontalArrangement = Arrangement.spacedBy(if (isTiny) 1.dp else 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(metrics.itemSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { item ->
@@ -1433,9 +1584,7 @@ fun FloatingNavBar(
                 NavBarItem(
                     item = item,
                     isSelected = isSelected,
-                    isTiny = isTiny,
-                    isCompact = isCompact,
-                    isWide = isWide,
+                    metrics = metrics,
                     modifier = if (isSelected) Modifier else Modifier.weight(1f),
                     onClick = {
                         if (item.isActionOnly) {
@@ -1460,16 +1609,15 @@ data class NavItem(
 )
 
 @Composable
-fun NavBarItem(
+internal fun NavBarItem(
     item: NavItem,
     isSelected: Boolean,
-    isTiny: Boolean = false,
-    isCompact: Boolean = false,
-    isWide: Boolean = false,
+    metrics: NavBarResponsiveMetrics,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val density = LocalDensity.current
     val bgColor by animateColorAsState(
         targetValue = if (isSelected) PinkPrimary else Color.Transparent,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
@@ -1481,30 +1629,13 @@ fun NavBarItem(
         label = "NavItemTintColor"
     )
 
-    val horizontalPad = when {
-        isSelected && isTiny -> 9.dp
-        isSelected && isCompact -> 11.dp
-        isSelected && isWide -> 16.dp
-        isSelected -> 13.dp
-        else -> 4.dp
-    }
-    val iconSize = when {
-        isTiny -> 19.dp
-        isCompact -> 20.dp
-        isWide -> 23.dp
-        else -> 21.dp
-    }
-    val fontSize = when {
-        isTiny -> 11.sp
-        isCompact -> 12.sp
-        isWide -> 13.5.sp
-        else -> 12.5.sp
-    }
-    val maxLabelWidth = when {
-        isTiny -> 56.dp
-        isCompact -> 72.dp
-        isWide -> 110.dp
-        else -> 88.dp
+    val horizontalPad = if (isSelected) metrics.selectedHorizontalPad else metrics.unselectedHorizontalPad
+    val itemFontSp = remember(metrics, item.label.length, density.fontScale) {
+        computeNavBarItemFontSp(
+            metrics = metrics,
+            labelLength = item.label.length,
+            fontScale = density.fontScale
+        )
     }
 
     Row(
@@ -1517,7 +1648,7 @@ fun NavBarItem(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = horizontalPad, vertical = 10.dp)
+            .padding(horizontal = horizontalPad, vertical = metrics.itemVerticalPad)
             .testTag(if (item.isActionOnly) "nav_ai_fab" else "nav_tab_${item.analyticsKey}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -1526,7 +1657,7 @@ fun NavBarItem(
             painter = painterResource(id = item.icon),
             contentDescription = item.label,
             tint = tintColor,
-            modifier = Modifier.size(iconSize)
+            modifier = Modifier.size(metrics.iconSize)
         )
         AnimatedVisibility(
             visible = isSelected,
@@ -1542,14 +1673,14 @@ fun NavBarItem(
             Text(
                 text = item.label,
                 color = Color.White,
-                fontSize = fontSize,
+                fontSize = itemFontSp.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .padding(start = if (isTiny) 4.dp else 6.dp)
-                    .widthIn(max = maxLabelWidth)
+                    .padding(start = metrics.labelStartPad)
+                    .widthIn(max = metrics.maxLabelWidth)
             )
         }
     }
@@ -1622,8 +1753,8 @@ fun DrawerSettingsContent(
                         modifier = Modifier
                             .size(avatarSize)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.15f))
-                            .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                             .clickable(onClick = navigateToProfile)
                             .testTag("drawer_profile_image"),
                         contentAlignment = Alignment.Center
@@ -1655,7 +1786,7 @@ fun DrawerSettingsContent(
                         )
                         Text(
                             text = userEmail,
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = Color.White.copy(alpha = 0.65f),
                             fontSize = profileEmailSize,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -1827,7 +1958,8 @@ fun DrawerSettingsContent(
                         onSignOutClick()
                     },
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White.copy(alpha = 0.1f)
+                color = Color.White.copy(alpha = 0.09f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
             ) {
                 Box(
                     modifier = Modifier
@@ -1837,7 +1969,7 @@ fun DrawerSettingsContent(
                 ) {
                     Text(
                         text = stringResource(R.string.auth_sign_out),
-                        color = PinkPrimary,
+                        color = Color(0xFFFB7185),
                         fontSize = signOutFontSize,
                         fontWeight = FontWeight.Bold
                     )
@@ -1867,10 +1999,10 @@ private fun DrawerMenuGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(Color.White.copy(alpha = 0.065f))
+            .background(Color.White.copy(alpha = 0.08f))
             .border(
-                width = 0.75.dp,
-                color = Color.White.copy(alpha = 0.09f),
+                width = 1.dp,
+                color = Color.White.copy(alpha = 0.12f),
                 shape = cardShape
             )
     ) {
@@ -1891,7 +2023,7 @@ private fun DrawerMenuGroupCard(
             ) {
                 Text(
                     text = item.title,
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = Color.White.copy(alpha = 0.92f),
                     fontSize = menuFontSize,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -1919,7 +2051,7 @@ private fun DrawerMenuGroupCard(
             if (index < items.lastIndex) {
                 HorizontalDivider(
                     thickness = 0.5.dp,
-                    color = Color.White.copy(alpha = 0.07f),
+                    color = Color.White.copy(alpha = 0.08f),
                     modifier = Modifier.padding(horizontal = 14.dp)
                 )
             }

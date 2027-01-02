@@ -662,10 +662,23 @@ class PiggyLedgerViewModel(
         }
     }
 
-    fun setAuthUser(email: String, name: String, photoUrl: String, clerkUserId: String = "", phone: String = "", birthDate: String = "") {
+    fun setAuthUser(
+        email: String,
+        name: String,
+        photoUrl: String,
+        clerkUserId: String = "",
+        phone: String = "",
+        birthDate: String = "",
+        createdAtMillis: Long? = null
+    ) {
         viewModelScope.launch {
             val sessionEpoch = UserPreferences.bumpAuthSessionEpoch()
             userPreferences.saveAuthentication(true, email, name, photoUrl, phone, birthDate, userId = clerkUserId)
+            val resolvedCreatedAt = createdAtMillis
+                ?: extractClerkCreatedAtMillis(com.clerk.api.Clerk.userFlow.value)
+            if (resolvedCreatedAt != null && resolvedCreatedAt > 0L) {
+                com.oryno.piggy_ledger.data.StreakManager.recordSignupTimestamp(context, resolvedCreatedAt)
+            }
             val distinctId = email.ifBlank { clerkUserId }
             val personProps = mutableMapOf<String, Any>(
                 "has_phone" to phone.isNotBlank(),
@@ -1385,6 +1398,12 @@ class PiggyLedgerViewModel(
                     "source" to source
                 )
             )
+            try {
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.checkAndEmitConversion(
+                    context,
+                    "account_transaction_added"
+                )
+            } catch (_: Exception) { }
             recordStreakAction()
         }
     }
@@ -1605,6 +1624,12 @@ class PiggyLedgerViewModel(
                     "has_note" to note.isNotBlank()
                 )
             )
+            try {
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.checkAndEmitConversion(
+                    context,
+                    "goal_transaction_added"
+                )
+            } catch (_: Exception) { }
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
@@ -1681,6 +1706,12 @@ class PiggyLedgerViewModel(
                     "has_account" to !accountId.isNullOrBlank()
                 )
             )
+            try {
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.checkAndEmitConversion(
+                    context,
+                    "loan_payment_added"
+                )
+            } catch (_: Exception) { }
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)
@@ -1726,6 +1757,12 @@ class PiggyLedgerViewModel(
                 "loan_paid",
                 mapOf("loan_id" to id, "has_account" to !accountId.isNullOrBlank())
             )
+            try {
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.checkAndEmitConversion(
+                    context,
+                    "loan_paid"
+                )
+            } catch (_: Exception) { }
             recordStreakAction()
             com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
             com.oryno.piggy_ledger.widget.GoalsWidgetProvider.triggerUpdate(context)

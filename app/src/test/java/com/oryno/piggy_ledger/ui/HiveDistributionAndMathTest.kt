@@ -77,6 +77,51 @@ class HiveDistributionAndMathTest {
     }
 
     @Test
+    fun distributeGoalsIntoHoneycomb_prioritizesUncompletedAndGroupsCompletedTogether() {
+        val goals = listOf(
+            Goal(id = "c1", name = "Done 1", targetAmount = 1000.0),
+            Goal(id = "u1", name = "Active 1", targetAmount = 5000.0),
+            Goal(id = "c2", name = "Done 2", targetAmount = 1000.0),
+            Goal(id = "u2", name = "Active 2", targetAmount = 5000.0),
+            Goal(id = "u3", name = "Open Active", targetAmount = 0.0),
+            Goal(id = "c3", name = "Done 3", targetAmount = 1000.0),
+            Goal(id = "u4", name = "Active 4", targetAmount = 5000.0)
+        )
+        val txs = listOf(
+            Transaction(id = "t1", goalId = "c1", amount = 1000.0, note = "done", timestamp = 1L),
+            Transaction(id = "t2", goalId = "c2", amount = 1200.0, note = "done", timestamp = 2L),
+            Transaction(id = "t3", goalId = "c3", amount = 1000.0, note = "done", timestamp = 3L),
+            Transaction(id = "t4", goalId = "u3", amount = 500.0, note = "open", timestamp = 4L)
+        )
+
+        val columns = distributeGoalsIntoHoneycomb(
+            goals = goals,
+            allTransactions = txs,
+            appCurrency = "USD",
+            openSavingsLabel = "Open Savings",
+            completedDoneLabel = "100% DONE"
+        )
+
+        val col0 = columns.first { it.colIndex == 0 }
+        val col1 = columns.first { it.colIndex == 1 }
+        val col2 = columns.first { it.colIndex == 2 }
+        val col3 = columns.first { it.colIndex == 3 }
+
+        // Primary columns (0 and 1) show only uncompleted goals first
+        assertTrue(col0.hexes.none { it.isTargetCompleted })
+        assertTrue(col1.hexes.none { it.isTargetCompleted })
+        assertEquals(listOf("u1", "u2"), col0.hexes.map { it.goalId })
+        assertEquals(listOf("u3", "u4"), col1.hexes.map { it.goalId })
+
+        // Completed goals cluster contiguously right next to each other (col 2 & col 3)
+        assertEquals(listOf("c1", "c2"), col2.hexes.map { it.goalId })
+        assertEquals(listOf("c3"), col3.hexes.map { it.goalId })
+        assertTrue(col2.hexes.all { it.isTargetCompleted })
+        assertTrue(col3.hexes.all { it.isTargetCompleted })
+        assertTrue(columns.none { it.colIndex < 0 })
+    }
+
+    @Test
     fun distributeGoalsIntoHoneycomb_handlesEmptyAndLargeGoalSets() {
         assertTrue(distributeGoalsIntoHoneycomb(emptyList(), emptyList(), "EGP", "Open Savings").isEmpty())
 

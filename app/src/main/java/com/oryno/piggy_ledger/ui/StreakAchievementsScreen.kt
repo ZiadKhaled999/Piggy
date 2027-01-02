@@ -3,6 +3,7 @@ package com.oryno.piggy_ledger.ui
 import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,8 +37,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,44 +99,80 @@ fun StreakAchievementsScreen(
         label = "FlameScale"
     )
 
-    val configuration = LocalConfiguration.current
-    val isCompact = configuration.screenWidthDp < 360
+    val effectiveSignupDateStr = remember(currentStreak, streakUpdateTick) {
+        StreakManager.getEffectiveSignupDateStr(context)
+    }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF8FAFC))
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
+        val availH = maxHeight
+        val isCompact = maxWidth < 360.dp
+        val needsScrollFallback = availH < 600.dp
+
+        // Scale vertical elements smoothly so everything fits on one viewport without scrolling
+        val flameContainerSize = when {
+            availH < 680.dp -> 100.dp
+            availH < 760.dp -> 118.dp
+            availH < 840.dp -> 136.dp
+            else -> 156.dp
+        }
+        val sectionGap = when {
+            availH < 700.dp -> 6.dp
+            availH < 780.dp -> 8.dp
+            else -> 12.dp
+        }
+        val rowHeight = when {
+            availH < 700.dp -> 32.dp
+            availH < 780.dp -> 35.dp
+            availH < 860.dp -> 38.dp
+            else -> 40.dp
+        }
+        val rowSpacing = if (availH < 760.dp) 4.dp else 6.dp
+        val calendarPadV = if (availH < 740.dp) 10.dp else 12.dp
+        val shareBtnHeight = if (availH < 720.dp) 48.dp else 52.dp
+
+        val columnModifier = Modifier
+            .fillMaxSize()
+            .let { if (needsScrollFallback) it.verticalScroll(rememberScrollState()) else it }
+            .padding(horizontal = if (isCompact) 10.dp else 14.dp)
+            .padding(top = 6.dp, bottom = if (availH < 700.dp) 10.dp else 16.dp)
+
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isCompact) 8.dp else 12.dp)
-                .padding(bottom = 40.dp),
+            modifier = columnModifier,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                    .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier
-                        .size(40.dp)
-                        .background(Color.White, CircleShape)
-                        .border(1.dp, Color(0xFFE2E8F0), CircleShape)
+                        .size(48.dp)
+                        .testTag("streak_back_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.back_icon),
-                        tint = Color(0xFF0F172A),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(Color.White, CircleShape)
+                            .border(1.dp, Color(0xFFE2E8F0), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_icon),
+                            tint = Color(0xFF0F172A),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 val achievementsTitle = stringResource(R.string.achievements_title)
@@ -145,21 +186,21 @@ fun StreakAchievementsScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 40.dp)
+                        .padding(end = 48.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(sectionGap))
 
             // Hero Flame Artwork with Glow
             Box(
-                modifier = Modifier.size(190.dp),
+                modifier = Modifier.size(flameContainerSize),
                 contentAlignment = Alignment.Center
             ) {
                 // Glow layer 1
                 Box(
                     modifier = Modifier
-                        .size(170.dp)
+                        .size(flameContainerSize * 0.90f)
                         .scale(flameScale)
                         .background(
                             Brush.radialGradient(
@@ -176,7 +217,7 @@ fun StreakAchievementsScreen(
                 // Glow layer 2
                 Box(
                     modifier = Modifier
-                        .size(120.dp)
+                        .size(flameContainerSize * 0.64f)
                         .scale(flameScale * 0.98f)
                         .background(
                             Brush.radialGradient(
@@ -196,27 +237,27 @@ fun StreakAchievementsScreen(
                         composition = composition,
                         progress = { lottieProgress },
                         modifier = Modifier
-                            .size(180.dp)
+                            .size(flameContainerSize * 0.95f)
                             .scale(flameScale)
                     )
                 } else {
                     Text(
                         text = "🔥",
-                        fontSize = 96.sp,
+                        fontSize = if (availH < 700.dp) 64.sp else 80.sp,
                         modifier = Modifier.scale(flameScale)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(if (availH < 720.dp) 4.dp else 8.dp))
 
-            // Streak Title
+            // Streak Title (no "A week of wins!" subtitle or extra fire emoji)
             Text(
                 text = stringResource(R.string.streak_days_format, currentStreak),
                 fontSize = responsiveTextSize(
-                    baseSp = 30f,
+                    baseSp = if (availH < 720.dp) 26f else 30f,
                     text = stringResource(R.string.streak_days_format, currentStreak),
-                    minSp = 22f
+                    minSp = 21f
                 ),
                 fontWeight = FontWeight.Black,
                 color = Color(0xFF0F172A),
@@ -226,104 +267,140 @@ fun StreakAchievementsScreen(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(sectionGap))
 
-            // Motivational Subtitle
-            Text(
-                text = if (currentStreak >= 7) stringResource(R.string.streak_sub_week_of_wins)
-                else if (currentStreak > 0) stringResource(R.string.streak_sub_keep_consistency)
-                else stringResource(R.string.streak_sub_start_today),
-                fontSize = 14.sp,
-                color = Color(0xFF64748B),
-                textAlign = TextAlign.Center,
-                lineHeight = 20.sp,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Top Details & Legend Bar (Border removed for seamless design, fully responsive)
+            // Top Details & Legend Card:
+            // Row 1 (full width): Missed | Frozen | Active
+            // Row 2 (full width): Longest
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("streak_legend_card"),
+                shape = RoundedCornerShape(18.dp),
                 color = Color.White
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = if (isCompact) 8.dp else 12.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Streak Active
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.streak),
-                            contentDescription = null,
-                            modifier = Modifier.size(if (isCompact) 18.dp else 20.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            text = stringResource(R.string.streak_legend_active),
-                            fontSize = if (isCompact) 11.sp else 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF334155)
-                        )
-                    }
-
-                    // Streak Freezed
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.streak_frozen),
-                            contentDescription = null,
-                            modifier = Modifier.size(if (isCompact) 18.dp else 20.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            text = stringResource(R.string.streak_legend_frozen),
-                            fontSize = if (isCompact) 11.sp else 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0284C7)
-                        )
-                    }
-
-                    // Streak Missed
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.streak_missed),
-                            contentDescription = null,
-                            modifier = Modifier.size(if (isCompact) 18.dp else 20.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            text = stringResource(R.string.streak_legend_missed),
-                            fontSize = if (isCompact) 11.sp else 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFE11D48)
-                        )
-                    }
-
-                    // Longest Streak (Compact Top Badge, border removed)
-                    Surface(
-                        color = Color(0xFFFFF7ED),
-                        shape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (isCompact) 8.dp else 14.dp,
+                                vertical = if (availH < 720.dp) 8.dp else 10.dp
+                            ),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Missed
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = stringResource(R.string.streak_legend_longest_days, longestStreak),
-                                fontSize = if (isCompact) 11.sp else 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFC2410C)
+                            Image(
+                                painter = painterResource(id = R.drawable.streak_missed),
+                                contentDescription = null,
+                                modifier = Modifier.size(if (isCompact) 17.dp else 19.dp)
                             )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.streak_legend_missed),
+                                fontSize = if (isCompact) 11.sp else 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFE11D48),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Frozen
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.streak_frozen),
+                                contentDescription = null,
+                                modifier = Modifier.size(if (isCompact) 17.dp else 19.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.streak_legend_frozen),
+                                fontSize = if (isCompact) 11.sp else 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0284C7),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Active
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.streak),
+                                contentDescription = null,
+                                modifier = Modifier.size(if (isCompact) 17.dp else 19.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.streak_legend_active),
+                                fontSize = if (isCompact) 11.sp else 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF334155),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = Color(0xFFF1F5F9),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+
+                    // Longest Streak — full width row below
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (isCompact) 10.dp else 14.dp,
+                                vertical = if (availH < 720.dp) 7.dp else 9.dp
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFFFFF7ED),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp, horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.streak_legend_longest_days, longestStreak),
+                                    fontSize = if (isCompact) 12.sp else 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFC2410C),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(sectionGap))
 
             // Monthly Streak Calendar Grid (Border removed, full-width responsive canvas)
             Surface(
@@ -334,7 +411,7 @@ fun StreakAchievementsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = if (isCompact) 8.dp else 14.dp, vertical = 16.dp)
+                        .padding(horizontal = if (isCompact) 8.dp else 14.dp, vertical = calendarPadV)
                 ) {
                     val monthNameFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
                     val monthTitle = monthNameFormat.format(displayCalendar.time)
@@ -344,7 +421,9 @@ fun StreakAchievementsScreen(
                             displayCalendar.get(Calendar.MONTH) == todayCal.get(Calendar.MONTH)
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -354,11 +433,13 @@ fun StreakAchievementsScreen(
                                 nextCal.add(Calendar.MONTH, -1)
                                 displayCalendar = nextCal
                             },
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("streak_prev_month_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.back_icon),
                                 tint = Color(0xFF0F172A),
                                 modifier = Modifier.size(22.dp)
                             )
@@ -367,10 +448,12 @@ fun StreakAchievementsScreen(
                         Text(
                             text = monthTitle,
                             color = Color(0xFF0F172A),
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         )
 
                         IconButton(
@@ -382,7 +465,9 @@ fun StreakAchievementsScreen(
                                 }
                             },
                             enabled = !isCurrentMonth,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("streak_next_month_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -393,7 +478,7 @@ fun StreakAchievementsScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(if (availH < 720.dp) 6.dp else 10.dp))
 
                     // Day Name Headers (Mon - Sun, balanced across 7 columns)
                     val daysOfWeek = if (Locale.getDefault().language.startsWith("ar")) {
@@ -409,7 +494,7 @@ fun StreakAchievementsScreen(
                             Text(
                                 text = dayLabel,
                                 color = Color(0xFF94A3B8),
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.weight(1f)
@@ -417,7 +502,7 @@ fun StreakAchievementsScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(if (availH < 720.dp) 4.dp else 8.dp))
 
                     // Month days computation
                     val cal = displayCalendar.clone() as Calendar
@@ -428,7 +513,9 @@ fun StreakAchievementsScreen(
 
                     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
                     val todayStr = dateFormat.format(Calendar.getInstance().time)
-                    val actionDates = remember(currentStreak) { StreakManager.getActionDates(context) }
+                    val actionDates = remember(currentStreak, streakUpdateTick) {
+                        StreakManager.getActionDates(context)
+                    }
 
                     val totalGridCells = maxDays + offset
                     val numRows = (totalGridCells + 6) / 7
@@ -451,14 +538,19 @@ fun StreakAchievementsScreen(
                             val isCompleted = actionDates.contains(cellDateStr)
                             val isFrozen = frozenDates.contains(cellDateStr)
                             val isToday = cellDateStr == todayStr
-                            val isPast = cellDateStr < todayStr
-                            val isMissed = isPast && !isCompleted && !isFrozen
+                            val isMissed = StreakManager.shouldMarkDayMissed(
+                                cellDateStr = cellDateStr,
+                                todayStr = todayStr,
+                                effectiveSignupDateStr = effectiveSignupDateStr,
+                                isCompleted = isCompleted,
+                                isFrozen = isFrozen
+                            )
                             LocalDayCell(dayNum, isCompleted, isFrozen, isToday, isMissed)
                         }
                     }
 
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(rowSpacing)
                     ) {
                         for (rowIndex in 0 until numRows) {
                             val rowCells = (0 until 7).map { colIndex ->
@@ -488,12 +580,12 @@ fun StreakAchievementsScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .height(rowHeight)
                             ) {
                                 val colWidth = maxWidth / 7
-                                val cellSize = minOf(colWidth * 0.88f, 38.dp)
+                                val cellSize = minOf(colWidth * 0.86f, rowHeight - 2.dp, 36.dp)
 
-                                // Background pills for streak segments (contiguous days connected, clean borderless highlight)
+                                // Background pills for streak segments
                                 streakSegments.forEach { (startCol, endCol) ->
                                     val pillWidth = colWidth * (endCol - startCol) + cellSize
                                     val startOffset = colWidth * startCol + (colWidth - cellSize) / 2
@@ -510,7 +602,7 @@ fun StreakAchievementsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(44.dp),
+                                        .height(rowHeight),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     for (colIndex in 0 until 7) {
@@ -518,7 +610,7 @@ fun StreakAchievementsScreen(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(44.dp),
+                                                .height(rowHeight),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (cell != null) {
@@ -527,7 +619,7 @@ fun StreakAchievementsScreen(
                                                         Image(
                                                             painter = painterResource(id = R.drawable.streak),
                                                             contentDescription = stringResource(R.string.streak_active_label),
-                                                            modifier = Modifier.size(minOf(cellSize * 0.88f, 34.dp))
+                                                            modifier = Modifier.size(minOf(cellSize * 0.88f, 32.dp))
                                                         )
                                                     }
                                                     cell.isFrozen -> {
@@ -540,7 +632,7 @@ fun StreakAchievementsScreen(
                                                             Image(
                                                                 painter = painterResource(id = R.drawable.streak_frozen),
                                                                 contentDescription = stringResource(R.string.streak_frozen_label),
-                                                                modifier = Modifier.size(minOf(cellSize * 0.78f, 30.dp))
+                                                                modifier = Modifier.size(minOf(cellSize * 0.78f, 28.dp))
                                                             )
                                                         }
                                                     }
@@ -554,29 +646,45 @@ fun StreakAchievementsScreen(
                                                             Image(
                                                                 painter = painterResource(id = R.drawable.streak_missed),
                                                                 contentDescription = stringResource(R.string.streak_missed_label),
-                                                                modifier = Modifier.size(minOf(cellSize * 0.75f, 28.dp))
+                                                                modifier = Modifier.size(minOf(cellSize * 0.75f, 26.dp))
                                                             )
                                                         }
                                                     }
                                                     else -> {
+                                                        val todayRingColor = Color(0xFFFF5518)
                                                         Box(
                                                             modifier = Modifier
                                                                 .size(cellSize)
                                                                 .background(
                                                                     if (cell.isToday) Color(0xFFFFF7ED) else Color(0xFFF8FAFC),
                                                                     CircleShape
-                                                                )
-                                                                .then(
-                                                                    if (cell.isToday) Modifier.border(2.dp, Color(0xFFFF7A00), CircleShape)
-                                                                    else Modifier
                                                                 ),
                                                             contentAlignment = Alignment.Center
                                                         ) {
+                                                            if (cell.isToday) {
+                                                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                                                    val strokePx = if (isCompact) 1.7.dp.toPx() else 2.dp.toPx()
+                                                                    val dashPx = if (isCompact) 3.4.dp.toPx() else 4.dp.toPx()
+                                                                    val gapPx = if (isCompact) 3.0.dp.toPx() else 3.4.dp.toPx()
+                                                                    drawCircle(
+                                                                        color = todayRingColor,
+                                                                        radius = (size.minDimension - strokePx) / 2f,
+                                                                        style = Stroke(
+                                                                            width = strokePx,
+                                                                            cap = StrokeCap.Round,
+                                                                            pathEffect = PathEffect.dashPathEffect(
+                                                                                intervals = floatArrayOf(dashPx, gapPx),
+                                                                                phase = 0f
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                }
+                                                            }
                                                             Text(
                                                                 text = "${cell.dayNum}",
-                                                                fontSize = if (isCompact) 11.sp else 13.sp,
+                                                                fontSize = if (isCompact) 11.sp else 12.sp,
                                                                 fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Medium,
-                                                                color = if (cell.isToday) Color(0xFFFF7A00) else Color(0xFF94A3B8)
+                                                                color = if (cell.isToday) todayRingColor else Color(0xFF94A3B8)
                                                             )
                                                         }
                                                     }
@@ -588,10 +696,123 @@ fun StreakAchievementsScreen(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(if (availH < 740.dp) 10.dp else 14.dp))
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = Color(0xFFF1F5F9)
+                    )
+
+                    Spacer(modifier = Modifier.height(if (availH < 740.dp) 10.dp else 12.dp))
+
+                    // Bottom calendar dot legend (Completed · Today · Upcoming)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isCompact) 0.dp else 4.dp)
+                            .testTag("streak_calendar_footer_legend"),
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val dotSize = if (isCompact) 10.dp else 12.dp
+                        val labelGap = if (isCompact) 4.dp else 6.dp
+                        val labelFontSize = if (isCompact) 11.sp else 13.sp
+                        val completedColor = Color(0xFFFF5518)
+                        val upcomingBorderColor = Color(0xFF94A3B8)
+                        val labelColor = Color(0xFF64748B)
+
+                        // Completed
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(dotSize)
+                                    .background(completedColor, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(labelGap))
+                            Text(
+                                text = stringResource(R.string.streak_legend_completed),
+                                fontSize = labelFontSize,
+                                fontWeight = FontWeight.Normal,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Today (dashed orange ring)
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Canvas(modifier = Modifier.size(dotSize)) {
+                                val strokePx = if (isCompact) 1.5.dp.toPx() else 1.8.dp.toPx()
+                                drawCircle(
+                                    color = completedColor,
+                                    radius = (size.minDimension - strokePx) / 2f,
+                                    style = Stroke(
+                                        width = strokePx,
+                                        cap = StrokeCap.Round,
+                                        pathEffect = PathEffect.dashPathEffect(
+                                            intervals = floatArrayOf(
+                                                if (isCompact) 2.2.dp.toPx() else 2.8.dp.toPx(),
+                                                if (isCompact) 2.2.dp.toPx() else 2.6.dp.toPx()
+                                            ),
+                                            phase = 0f
+                                        )
+                                    )
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(labelGap))
+                            Text(
+                                text = stringResource(R.string.streak_legend_today),
+                                fontSize = labelFontSize,
+                                fontWeight = FontWeight.Normal,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Upcoming (solid gray border only)
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(dotSize)
+                                    .border(
+                                        width = if (isCompact) 1.4.dp else 1.6.dp,
+                                        color = upcomingBorderColor,
+                                        shape = CircleShape
+                                    )
+                            )
+                            Spacer(modifier = Modifier.width(labelGap))
+                            Text(
+                                text = stringResource(R.string.streak_legend_upcoming),
+                                fontSize = labelFontSize,
+                                fontWeight = FontWeight.Normal,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            if (needsScrollFallback) {
+                Spacer(modifier = Modifier.height(16.dp))
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
 
             // Share My Streak Button
             Button(
@@ -601,7 +822,8 @@ fun StreakAchievementsScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(shareBtnHeight)
+                    .testTag("streak_share_button"),
                 shape = RoundedCornerShape(32.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFEC4899),
@@ -615,12 +837,12 @@ fun StreakAchievementsScreen(
                 Icon(
                     imageVector = Icons.Default.Share,
                     contentDescription = stringResource(R.string.streak_share_btn),
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.streak_share_btn),
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

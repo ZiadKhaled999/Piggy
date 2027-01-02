@@ -119,10 +119,10 @@ fun AuthWelcomeShowcase(
             val h = rootHeightPx
             val titleY = heroTitleTopY
             if (h > 0f && titleY != null) {
-                val gapAboveHeadingPx = with(density) { 4.dp.toPx() }
-                ((titleY - rootTopY - gapAboveHeadingPx) / h).coerceIn(0.48f, 0.84f)
+                val gapAboveHeadingPx = with(density) { 2.dp.toPx() }
+                ((titleY - rootTopY - gapAboveHeadingPx) / h).coerceIn(0.62f, 0.90f)
             } else {
-                0.68f
+                0.78f
             }
         }
     }
@@ -150,7 +150,7 @@ fun AuthWelcomeShowcase(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(vertical = if (isCompactHeight) 14.dp else 20.dp),
+                .padding(vertical = if (isCompactHeight) 10.dp else 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val horizontalPad = if (isCompactWidth) 18.dp else 24.dp
@@ -183,7 +183,7 @@ fun AuthWelcomeShowcase(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(0.58f))
+            Spacer(modifier = Modifier.weight(0.62f))
 
             // Interactive 3D Cylindrical Wheel Text & Icon Reveal anchored on screen edge (LTR/RTL)
             CylindricalFeatureWheel(
@@ -192,9 +192,9 @@ fun AuthWelcomeShowcase(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.weight(0.42f))
+            Spacer(modifier = Modifier.weight(0.38f))
 
-            // Lower third hero copy over white + smoky pink thermal floor
+            // Compact lower white section with hero heading + Get Started pill
             Column(
                 modifier = Modifier
                     .padding(horizontal = horizontalPad)
@@ -211,16 +211,6 @@ fun AuthWelcomeShowcase(
                     isCompactWidth -> 34.sp
                     isWideScreen -> 44.sp
                     else -> 38.sp
-                }
-                val subtitleSize = when {
-                    isCompactWidth -> 14.5.sp
-                    isWideScreen -> 17.sp
-                    else -> 15.5.sp
-                }
-                val subtitleLineHeight = when {
-                    isCompactWidth -> 21.sp
-                    isWideScreen -> 25.sp
-                    else -> 23.sp
                 }
 
                 val entranceEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
@@ -254,24 +244,11 @@ fun AuthWelcomeShowcase(
                                 }
                                 .testTag("auth_hero_title")
                         )
-
-                        Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
-
-                        // Bold Crisp Motivating Subtitle
-                        Text(
-                            text = stringResource(R.string.auth_hero_single_subtitle),
-                            color = Color(0xFF334155),
-                            fontSize = subtitleSize,
-                            lineHeight = subtitleLineHeight,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("auth_hero_subtitle")
-                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (isCompactHeight) 16.dp else 24.dp))
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 12.dp else 16.dp))
 
             // Single Get Started Pill Button (opens Sign Up / Sign In bottom sheet)
             val buttonHeight = if (isCompactHeight) 54.dp else 58.dp
@@ -317,7 +294,7 @@ fun AuthWelcomeShowcase(
 @Composable
 fun PinkStromalBackground(
     modifier: Modifier = Modifier,
-    whiteSolidFraction: Float = 0.68f
+    whiteSolidFraction: Float = 0.78f
 ) {
     val transition = rememberInfiniteTransition(label = "pinkStromalTransition")
 
@@ -503,10 +480,10 @@ fun PinkStromalBackground(
             }
         }
 
-        // White misty transition ending ~4dp above the hero heading so thermal pink fills the upper ~2/3
-        val solidStart = whiteSolidFraction.coerceIn(0.48f, 0.84f)
-        val fadeBand = (76.dp.toPx() / h.coerceAtLeast(1f)).coerceIn(0.06f, 0.16f)
-        val transparentEnd = (solidStart - fadeBand).coerceAtLeast(0.35f)
+        // Compact white misty transition starting just above the hero heading
+        val solidStart = whiteSolidFraction.coerceIn(0.62f, 0.90f)
+        val fadeBand = (46.dp.toPx() / h.coerceAtLeast(1f)).coerceIn(0.04f, 0.10f)
+        val transparentEnd = (solidStart - fadeBand).coerceAtLeast(0.50f)
         val midBlushStop = (transparentEnd + (solidStart - transparentEnd) * 0.52f)
         val nearWhiteStop = (transparentEnd + (solidStart - transparentEnd) * 0.85f)
 
@@ -523,10 +500,12 @@ fun PinkStromalBackground(
             )
         )
 
-        // Wobbling Pink Thermal Smoke Leaks curling through the white lower third section
+        val whiteSpan = (0.97f - solidStart).coerceAtLeast(0.06f)
+
+        // Wobbling Pink Thermal Smoke Leaks curling through the compact white lower section
         val smokeLeftCenter = Offset(
             x = w * (0.24f + 0.14f * sin(phaseA) + 0.06f * cos(phaseC * 2f)),
-            y = h * (0.70f + 0.04f * cos(phaseB) + 0.025f * sin(phaseA * 2f))
+            y = h * (solidStart + whiteSpan * 0.16f + 0.02f * cos(phaseB))
         )
         withTransform({
             rotate(degrees = -18f + 16f * sin(phaseC), pivot = smokeLeftCenter)
@@ -545,16 +524,16 @@ fun PinkStromalBackground(
                         1.0f to Color.Transparent
                     ),
                     center = smokeLeftCenter,
-                    radius = baseDim * 0.34f
+                    radius = baseDim * 0.26f
                 ),
                 center = smokeLeftCenter,
-                radius = baseDim * 0.34f
+                radius = baseDim * 0.26f
             )
         }
 
         val smokeRightCenter = Offset(
             x = w * (0.76f + 0.12f * cos(phaseB) + 0.05f * sin(phaseA * 2f)),
-            y = h * (0.69f + 0.05f * sin(phaseC * 2f) + 0.02f * cos(phaseB))
+            y = h * (solidStart + whiteSpan * 0.14f + 0.02f * sin(phaseC * 2f))
         )
         withTransform({
             rotate(degrees = 24f + 18f * cos(phaseA), pivot = smokeRightCenter)
@@ -573,16 +552,16 @@ fun PinkStromalBackground(
                         1.0f to Color.Transparent
                     ),
                     center = smokeRightCenter,
-                    radius = baseDim * 0.32f
+                    radius = baseDim * 0.25f
                 ),
                 center = smokeRightCenter,
-                radius = baseDim * 0.32f
+                radius = baseDim * 0.25f
             )
         }
 
         val smokeCenterMist = Offset(
             x = w * (0.50f + 0.17f * sin(phaseC) + 0.05f * cos(phaseA * 2f)),
-            y = h * (0.77f + 0.05f * sin(phaseA + phaseB))
+            y = h * (solidStart + whiteSpan * 0.45f + 0.025f * sin(phaseA + phaseB))
         )
         withTransform({
             rotate(degrees = 10f + 22f * sin(phaseB), pivot = smokeCenterMist)
@@ -601,10 +580,10 @@ fun PinkStromalBackground(
                         1.0f to Color.Transparent
                     ),
                     center = smokeCenterMist,
-                    radius = baseDim * 0.30f
+                    radius = baseDim * 0.24f
                 ),
                 center = smokeCenterMist,
-                radius = baseDim * 0.30f
+                radius = baseDim * 0.24f
             )
         }
 

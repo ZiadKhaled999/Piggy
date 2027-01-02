@@ -107,7 +107,11 @@ class NotificationHelper(private val context: Context) {
         shortcutAction: String? = null,
         requestCode: Int = 0,
         notifType: String? = null,
-        phraseIndex: Int = -1
+        phraseIndex: Int = -1,
+        analyticsNotifId: String? = null,
+        analyticsPhraseId: String? = null,
+        analyticsSentAt: Long = 0L,
+        analyticsChannelId: String? = null
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -119,6 +123,17 @@ class NotificationHelper(private val context: Context) {
             }
             if (phraseIndex >= 0) {
                 putExtra(EXTRA_PHRASE_INDEX, phraseIndex)
+            }
+            if (!analyticsNotifId.isNullOrBlank() && !notifType.isNullOrBlank()) {
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.attachTelemetryExtras(
+                    intent = this,
+                    notifId = analyticsNotifId,
+                    source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                    type = notifType,
+                    phraseId = analyticsPhraseId,
+                    sentAt = if (analyticsSentAt > 0L) analyticsSentAt else System.currentTimeMillis(),
+                    channelId = analyticsChannelId
+                )
             }
         }
         return PendingIntent.getActivity(
@@ -159,6 +174,8 @@ class NotificationHelper(private val context: Context) {
                 "The repayment deadline for $contactName is over. Outstanding amount: $currencySymbol$formattedAmount"
             }
             val logoBitmap = getAppLogoBitmap()
+            val analyticsNotifId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.newNotifId()
+            val sentAt = System.currentTimeMillis()
 
             val builder = NotificationCompat.Builder(context, CHANNEL_DEADLINE_ID)
                 .setSmallIcon(R.drawable.img_app_logo)
@@ -172,7 +189,20 @@ class NotificationHelper(private val context: Context) {
                     getMainActivityPendingIntent(
                         shortcutAction = "loans",
                         requestCode = notificationId,
-                        notifType = "deadline_reminder"
+                        notifType = "deadline_reminder",
+                        analyticsNotifId = analyticsNotifId,
+                        analyticsSentAt = sentAt,
+                        analyticsChannelId = CHANNEL_DEADLINE_ID
+                    )
+                )
+                .setDeleteIntent(
+                    com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+                        context = context,
+                        requestCode = notificationId,
+                        notifId = analyticsNotifId,
+                        source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                        type = "deadline_reminder",
+                        channelId = CHANNEL_DEADLINE_ID
                     )
                 )
                 .setAutoCancel(true)
@@ -181,6 +211,13 @@ class NotificationHelper(private val context: Context) {
                 .setPublicVersion(buildPublicVersion(CHANNEL_DEADLINE_ID, R.drawable.img_app_logo))
 
             notificationManager.notify(notificationId, builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordLocalSent(
+                context = context,
+                notifId = analyticsNotifId,
+                type = "deadline_reminder",
+                channelId = CHANNEL_DEADLINE_ID,
+                nowMillis = sentAt
+            )
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordFinancialAlertSent(context)
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
                 context = context,
@@ -240,6 +277,8 @@ class NotificationHelper(private val context: Context) {
         }
         val notifType = if (isStartFresh) "streak_start_fresh" else "streak_warning"
         val logoBitmap = getAppLogoBitmap()
+        val analyticsNotifId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.newNotifId()
+        val sentAt = System.currentTimeMillis()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
             .setSmallIcon(R.drawable.img_app_logo)
@@ -252,7 +291,20 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(
                 getMainActivityPendingIntent(
                     requestCode = NOTIF_ID_STREAK,
-                    notifType = notifType
+                    notifType = notifType,
+                    analyticsNotifId = analyticsNotifId,
+                    analyticsSentAt = sentAt,
+                    analyticsChannelId = CHANNEL_REMINDERS_ID
+                )
+            )
+            .setDeleteIntent(
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+                    context = context,
+                    requestCode = NOTIF_ID_STREAK,
+                    notifId = analyticsNotifId,
+                    source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                    type = notifType,
+                    channelId = CHANNEL_REMINDERS_ID
                 )
             )
             .setAutoCancel(true)
@@ -262,6 +314,13 @@ class NotificationHelper(private val context: Context) {
 
         try {
             notificationManager.notify(NOTIF_ID_STREAK, builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordLocalSent(
+                context = context,
+                notifId = analyticsNotifId,
+                type = notifType,
+                channelId = CHANNEL_REMINDERS_ID,
+                nowMillis = sentAt
+            )
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
                 context = context,
                 notifType = notifType
@@ -275,6 +334,8 @@ class NotificationHelper(private val context: Context) {
         val title = localizedContext.getString(R.string.notif_goal_title)
         val message = localizedContext.getString(R.string.notif_goal_msg, amountLeft)
         val logoBitmap = getAppLogoBitmap()
+        val analyticsNotifId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.newNotifId()
+        val sentAt = System.currentTimeMillis()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
             .setSmallIcon(R.drawable.img_app_logo)
@@ -287,7 +348,20 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(
                 getMainActivityPendingIntent(
                     requestCode = NOTIF_ID_GOAL,
-                    notifType = "goal_reminder"
+                    notifType = "goal_reminder",
+                    analyticsNotifId = analyticsNotifId,
+                    analyticsSentAt = sentAt,
+                    analyticsChannelId = CHANNEL_REMINDERS_ID
+                )
+            )
+            .setDeleteIntent(
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+                    context = context,
+                    requestCode = NOTIF_ID_GOAL,
+                    notifId = analyticsNotifId,
+                    source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                    type = "goal_reminder",
+                    channelId = CHANNEL_REMINDERS_ID
                 )
             )
             .setAutoCancel(true)
@@ -297,6 +371,13 @@ class NotificationHelper(private val context: Context) {
 
         try {
             notificationManager.notify(NOTIF_ID_GOAL, builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordLocalSent(
+                context = context,
+                notifId = analyticsNotifId,
+                type = "goal_reminder",
+                channelId = CHANNEL_REMINDERS_ID,
+                nowMillis = sentAt
+            )
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
                 context = context,
                 notifType = "goal_reminder"
@@ -308,6 +389,9 @@ class NotificationHelper(private val context: Context) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val title = localizedContext.getString(R.string.notif_motivation_title)
         val logoBitmap = getAppLogoBitmap()
+        val analyticsNotifId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.newNotifId()
+        val phraseId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.stablePhraseId("motivation", phraseIndex)
+        val sentAt = System.currentTimeMillis()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_MOTIVATION_ID)
             .setSmallIcon(R.drawable.img_app_logo)
@@ -321,7 +405,22 @@ class NotificationHelper(private val context: Context) {
                 getMainActivityPendingIntent(
                     requestCode = NOTIF_ID_MOTIVATION,
                     notifType = "motivation",
-                    phraseIndex = phraseIndex
+                    phraseIndex = phraseIndex,
+                    analyticsNotifId = analyticsNotifId,
+                    analyticsPhraseId = phraseId,
+                    analyticsSentAt = sentAt,
+                    analyticsChannelId = CHANNEL_MOTIVATION_ID
+                )
+            )
+            .setDeleteIntent(
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+                    context = context,
+                    requestCode = NOTIF_ID_MOTIVATION,
+                    notifId = analyticsNotifId,
+                    source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                    type = "motivation",
+                    phraseId = phraseId,
+                    channelId = CHANNEL_MOTIVATION_ID
                 )
             )
             .setAutoCancel(true)
@@ -331,6 +430,14 @@ class NotificationHelper(private val context: Context) {
 
         try {
             notificationManager.notify(NOTIF_ID_MOTIVATION, builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordLocalSent(
+                context = context,
+                notifId = analyticsNotifId,
+                type = "motivation",
+                phraseId = phraseId,
+                channelId = CHANNEL_MOTIVATION_ID,
+                nowMillis = sentAt
+            )
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
                 context = context,
                 notifType = "motivation",
@@ -344,6 +451,8 @@ class NotificationHelper(private val context: Context) {
         val title = localizedContext.getString(R.string.notif_reminders_paused_title)
         val message = localizedContext.getString(R.string.notif_reminders_paused_msg)
         val logoBitmap = getAppLogoBitmap()
+        val analyticsNotifId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.newNotifId()
+        val sentAt = System.currentTimeMillis()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS_ID)
             .setSmallIcon(R.drawable.img_app_logo)
@@ -357,7 +466,20 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(
                 getMainActivityPendingIntent(
                     requestCode = NOTIF_ID_PAUSE,
-                    notifType = "reminders_paused"
+                    notifType = "reminders_paused",
+                    analyticsNotifId = analyticsNotifId,
+                    analyticsSentAt = sentAt,
+                    analyticsChannelId = CHANNEL_REMINDERS_ID
+                )
+            )
+            .setDeleteIntent(
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+                    context = context,
+                    requestCode = NOTIF_ID_PAUSE,
+                    notifId = analyticsNotifId,
+                    source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                    type = "reminders_paused",
+                    channelId = CHANNEL_REMINDERS_ID
                 )
             )
             .setAutoCancel(true)
@@ -367,6 +489,13 @@ class NotificationHelper(private val context: Context) {
 
         try {
             notificationManager.notify(NOTIF_ID_PAUSE, builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordLocalSent(
+                context = context,
+                notifId = analyticsNotifId,
+                type = "reminders_paused",
+                channelId = CHANNEL_REMINDERS_ID,
+                nowMillis = sentAt
+            )
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
                 context = context,
                 notifType = "reminders_paused"
@@ -379,6 +508,9 @@ class NotificationHelper(private val context: Context) {
         val title = localizedContext.getString(if (isSignedIn) R.string.notif_auth_signin_title else R.string.notif_auth_signout_title)
         val message = localizedContext.getString(if (isSignedIn) R.string.notif_auth_signin_msg else R.string.notif_auth_signout_msg)
         val logoBitmap = getAppLogoBitmap()
+        val authType = if (isSignedIn) "auth_signin" else "auth_signout"
+        val analyticsNotifId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.newNotifId()
+        val sentAt = System.currentTimeMillis()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_AUTH_STATUS_ID)
             .setSmallIcon(R.drawable.img_app_logo)
@@ -392,7 +524,20 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(
                 getMainActivityPendingIntent(
                     requestCode = NOTIF_ID_AUTH,
-                    notifType = if (isSignedIn) "auth_signin" else "auth_signout"
+                    notifType = authType,
+                    analyticsNotifId = analyticsNotifId,
+                    analyticsSentAt = sentAt,
+                    analyticsChannelId = CHANNEL_AUTH_STATUS_ID
+                )
+            )
+            .setDeleteIntent(
+                com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+                    context = context,
+                    requestCode = NOTIF_ID_AUTH,
+                    notifId = analyticsNotifId,
+                    source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                    type = authType,
+                    channelId = CHANNEL_AUTH_STATUS_ID
                 )
             )
             .setAutoCancel(true)
@@ -402,6 +547,13 @@ class NotificationHelper(private val context: Context) {
 
         try {
             notificationManager.notify(NOTIF_ID_AUTH, builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordLocalSent(
+                context = context,
+                notifId = analyticsNotifId,
+                type = authType,
+                channelId = CHANNEL_AUTH_STATUS_ID,
+                nowMillis = sentAt
+            )
         } catch (_: SecurityException) { }
     }
 
@@ -478,6 +630,8 @@ class NotificationHelper(private val context: Context) {
             val logoBitmap = getAppLogoBitmap()
             val notifId = NOTIF_ID_SUBSCRIPTION + (subscriptionId.hashCode() and 0x7FFF)
             val notifType = if (isTrial) "subscription_trial" else "subscription_due"
+            val analyticsNotifId = com.oryno.piggy_ledger.analytics.NotificationAnalytics.newNotifId()
+            val sentAt = System.currentTimeMillis()
 
             val builder = NotificationCompat.Builder(context, CHANNEL_SUBSCRIPTIONS_ID)
                 .setSmallIcon(R.drawable.img_app_logo)
@@ -491,7 +645,20 @@ class NotificationHelper(private val context: Context) {
                     getMainActivityPendingIntent(
                         shortcutAction = "subscriptions",
                         requestCode = notifId,
-                        notifType = notifType
+                        notifType = notifType,
+                        analyticsNotifId = analyticsNotifId,
+                        analyticsSentAt = sentAt,
+                        analyticsChannelId = CHANNEL_SUBSCRIPTIONS_ID
+                    )
+                )
+                .setDeleteIntent(
+                    com.oryno.piggy_ledger.analytics.NotificationAnalytics.createDismissPendingIntent(
+                        context = context,
+                        requestCode = notifId,
+                        notifId = analyticsNotifId,
+                        source = com.oryno.piggy_ledger.analytics.NotificationAnalytics.SOURCE_LOCAL,
+                        type = notifType,
+                        channelId = CHANNEL_SUBSCRIPTIONS_ID
                     )
                 )
                 .setAutoCancel(true)
@@ -500,6 +667,13 @@ class NotificationHelper(private val context: Context) {
                 .setPublicVersion(buildPublicVersion(CHANNEL_SUBSCRIPTIONS_ID, R.drawable.img_app_logo))
 
             notificationManager.notify(notifId, builder.build())
+            com.oryno.piggy_ledger.analytics.NotificationAnalytics.recordLocalSent(
+                context = context,
+                notifId = analyticsNotifId,
+                type = notifType,
+                channelId = CHANNEL_SUBSCRIPTIONS_ID,
+                nowMillis = sentAt
+            )
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordFinancialAlertSent(context)
             com.oryno.piggy_ledger.service.NotificationEngagementPolicy.recordNotificationSent(
                 context = context,

@@ -24,18 +24,73 @@ object StreakManager {
     private const val KEY_SIGNUP_DATE_STR = "signup_date_str"
     private val streakScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    data class StreakCelebrationEvent(
+        val streakDays: Int,
+        val previousStreakDays: Int,
+        val isNewRecord: Boolean,
+        val isFirstDay: Boolean
+    )
+
+    private const val KEY_PENDING_CELEBRATION_DAY = "pending_streak_celebration_day"
+    private const val KEY_PENDING_CELEBRATION_PREV = "pending_streak_celebration_prev"
+    private const val KEY_PENDING_CELEBRATION_RECORD = "pending_streak_celebration_record"
+    private const val KEY_PENDING_CELEBRATION_FIRST = "pending_streak_celebration_first"
+
     private val _streakUpdates = MutableStateFlow(0)
     val streakUpdates: StateFlow<Int> = _streakUpdates.asStateFlow()
 
     private val _pendingWelcomeSheet = MutableStateFlow(false)
     val pendingWelcomeSheet: StateFlow<Boolean> = _pendingWelcomeSheet.asStateFlow()
 
+    private val _pendingCelebration = MutableStateFlow<StreakCelebrationEvent?>(null)
+    val pendingCelebration: StateFlow<StreakCelebrationEvent?> = _pendingCelebration.asStateFlow()
+
     fun markPendingWelcomeSheet(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PENDING_WELCOME_SHEET, true)
+            .putInt(KEY_PENDING_CELEBRATION_DAY, 1)
+            .putInt(KEY_PENDING_CELEBRATION_PREV, 0)
+            .putBoolean(KEY_PENDING_CELEBRATION_RECORD, true)
+            .putBoolean(KEY_PENDING_CELEBRATION_FIRST, true)
             .apply()
         _pendingWelcomeSheet.value = true
+        _pendingCelebration.value = StreakCelebrationEvent(
+            streakDays = 1,
+            previousStreakDays = 0,
+            isNewRecord = true,
+            isFirstDay = true
+        )
+    }
+
+    fun loadPendingCelebration(context: Context): StreakCelebrationEvent? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val day = prefs.getInt(KEY_PENDING_CELEBRATION_DAY, 0)
+        if (day <= 0) {
+            if (prefs.getBoolean(KEY_PENDING_WELCOME_SHEET, false)) {
+                return StreakCelebrationEvent(1, 0, isNewRecord = true, isFirstDay = true)
+            }
+            return null
+        }
+        return StreakCelebrationEvent(
+            streakDays = day,
+            previousStreakDays = prefs.getInt(KEY_PENDING_CELEBRATION_PREV, (day - 1).coerceAtLeast(0)),
+            isNewRecord = prefs.getBoolean(KEY_PENDING_CELEBRATION_RECORD, false),
+            isFirstDay = prefs.getBoolean(KEY_PENDING_CELEBRATION_FIRST, day <= 1)
+        )
+    }
+
+    fun consumePendingCelebration(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING_WELCOME_SHEET, false)
+            .remove(KEY_PENDING_CELEBRATION_DAY)
+            .remove(KEY_PENDING_CELEBRATION_PREV)
+            .remove(KEY_PENDING_CELEBRATION_RECORD)
+            .remove(KEY_PENDING_CELEBRATION_FIRST)
+            .apply()
+        _pendingWelcomeSheet.value = false
+        _pendingCelebration.value = null
     }
 
     fun hasPendingWelcomeSheet(context: Context): Boolean {
@@ -44,11 +99,7 @@ object StreakManager {
     }
 
     fun consumePendingWelcomeSheet(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_PENDING_WELCOME_SHEET, false)
-            .apply()
-        _pendingWelcomeSheet.value = false
+        consumePendingCelebration(context)
     }
 
     private fun notifyStreakChanged() {
@@ -103,9 +154,28 @@ object StreakManager {
     fun recordAction(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val dates = prefs.getStringSet(KEY_ACTION_DATES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val hadAnyPriorDates = dates.isNotEmpty()
+        val prevStreak = if (hadAnyPriorDates) getStreak(context) else 0
+        val prevLongest = if (hadAnyPriorDates) getLongestStreak(context) else 0
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         if (dates.add(todayStr)) {
             prefs.edit().putStringSet(KEY_ACTION_DATES, dates).apply()
+            val newStreak = getStreak(context)
+            val isFirstDay = !hadAnyPriorDates || newStreak <= 1
+            val isNewRecord = newStreak > prevLongest
+            val event = StreakCelebrationEvent(
+                streakDays = newStreak,
+                previousStreakDays = if (newStreak > 1) prevStreak.coerceAtMost(newStreak - 1) else 0,
+                isNewRecord = isNewRecord,
+                isFirstDay = isFirstDay
+            )
+            prefs.edit()
+                .putInt(KEY_PENDING_CELEBRATION_DAY, event.streakDays)
+                .putInt(KEY_PENDING_CELEBRATION_PREV, event.previousStreakDays)
+                .putBoolean(KEY_PENDING_CELEBRATION_RECORD, event.isNewRecord)
+                .putBoolean(KEY_PENDING_CELEBRATION_FIRST, event.isFirstDay)
+                .apply()
+            _pendingCelebration.value = event
             notifyStreakChanged()
             syncStreakToDb(context)
         }
@@ -278,6 +348,8 @@ object StreakManager {
     fun clear(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().clear().apply()
+        _pendingWelcomeSheet.value = false
+        _pendingCelebration.value = null
         notifyStreakChanged()
         com.oryno.piggy_ledger.widget.SummaryWidgetProvider.triggerUpdate(context)
         com.oryno.piggy_ledger.widget.HeatmapWidgetProvider.triggerUpdate(context)

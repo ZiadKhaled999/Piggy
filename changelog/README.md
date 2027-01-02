@@ -6,6 +6,47 @@ Every entry uses three tags: **`[New]`**, **`[Improved]`**, and **`[Fixed]`**.
 
 ---
 
+## 4.4.25.2027.01.02
+
+- **[New]** Added a minimalist circular **Invited Friends** button next to the ticket **Gift** button inside `GiftPiggyCard` with RTL mirroring and accessible `48.dp` touch targets.
+- **[New]** Added the minimalist, responsive, online-only **Invited Friends** screen (`InvitedUsersScreen`) showing invited users' names, profile pictures (initials fallback), loading shimmer, empty state, offline state, signed-out state, and error state.
+- **[New]** Added `ApiClient.fetchInvitedUsers` (`GET /api/referrals/invited`) with `InvitedUserDto` / `InvitedUsersResponse` models and EN/AR strings.
+- **[Improved]** Wired the signed-in user's cached/live `referral_code` directly into the **Gift Piggy** card's share link (`?referrer=utm_source%3Dinvite%26ref%3D<CODE>`), scoped per Clerk `userId` with clean fallback to the plain Play Store link.
+
+### Edge cases to test
+- Open **About → Gift Piggy**, drop the lid, and verify both buttons align cleanly on `320dp` phones in EN and AR; check empty, offline, signed-out, and populated states in **Invited Friends**.
+
+See [`2027-01-02_gift_piggy_invited_friends_screen.md`](2027-01-02_gift_piggy_invited_friends_screen.md) for full details.
+
+---
+
+## 4.4.24.2027.01.02
+
+- **[Improved]** Sculpted precision multi-layered enamel **Achievement Badge Medallions** (12-point flame rosettes with engraved day pills, hexagonal crests, heraldic shields, milled-edge coins, specular sheen, and monochrome locked states).
+- **[Improved]** Refined the **Achievements** screen and **Streaks | Achievements** tab bar for a cleaner minimalist layout and responsive sizing down to `320dp` and high OS `fontScale`.
+- **[New]** Added **Google Play Install Referrer** (`2.2`) one-time capture, Crockford/Base32 referral code parsing/generation, share-link builder, and deferred Clerk-authenticated claiming (`POST /api/referrals/claim`).
+- **[New]** Added ready-to-apply Postgres schema, RLS policies, and atomic `claim_referral` RPC in `docs/referrals_schema.sql`.
+
+### Edge cases to test
+- Check **Achievements** at `320dp` width and large font scale; test organic installs, URL-encoded Play referrer strings, invalid codes containing `0/O/1/I`, pre-auth signup deferral, and `endConnection()` cleanup.
+
+See [`2027-01-02_achievements_badges_polish_and_install_referrer.md`](2027-01-02_achievements_badges_polish_and_install_referrer.md) for full details.
+
+---
+
+## 4.4.23.2027.01.02
+
+- **[New]** Added a **zero-Neon-schema** derived **Achievements & Badges** system (5/10/15/30/50-day streaks, goals, 2 goals in 5 days, payoffs, accounts, and finance-tailored spending target) with instant unlock bottom sheets.
+- **[Improved]** Renamed the Streak screen header to **Streaks** and added a minimalist **Streaks | Achievements** tab switcher with category filters and responsive badge grid.
+- **[New]** Replaced silent daily streak updates (and the Day-1 bottom sheet) with an adorable full-screen **Streak Celebration** featuring the animated flame, 3D numeral, 7-day momentum strip, and full-width black **Next** button.
+
+### Edge cases to test
+- Trigger a new streak day and a new badge unlock (e.g., 2nd account, 2nd payoff, 2 goals in 5 days): confirm the streak celebration opens first and tapping **Next** returns cleanly while queueing any unlocked badge sheet.
+
+See [`2027-01-02_achievements_badges_and_fullscreen_streak.md`](2027-01-02_achievements_badges_and_fullscreen_streak.md) for full details.
+
+---
+
 ## 4.4.22.2027.01.01
 
 - **[Improved]** Restored a sleek obsidian-black **Drawer** backdrop (`#090A0F` → `#13151E`) with translucent dark glass grouped cards, crisp white text, and rose **Sign Out** button while preserving compact small-screen drawer sizing.

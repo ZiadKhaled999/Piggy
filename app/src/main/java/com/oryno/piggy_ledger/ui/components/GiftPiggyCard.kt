@@ -10,20 +10,30 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -32,9 +42,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.service.InstallReferrerManager
 
 private const val BASE_WIDTH = 690f
 private const val BASE_HEIGHT = 200f
@@ -43,7 +60,11 @@ private const val PAD_Y = 12f
 private const val CARD_W = BASE_WIDTH - PAD_X * 2f // 666
 private const val CARD_H = BASE_HEIGHT - PAD_Y * 2f // 176
 private const val CARD_RADIUS = 24f
-private const val PIGGY_SHARE_URL = "https://play.google.com/store/apps/details?id=com.oryno.piggy_ledger"
+private const val EDGE_ACTION_PAD = 28f
+private const val GIFT_BTN_W = 164f
+private const val GIFT_BTN_H = 72f
+private const val ACTION_BTN_GAP = 12f
+private const val INVITED_BTN_SIZE = 72f
 
 private enum class GiftCardState { CLOSED, FALLING, OPENED }
 
@@ -72,11 +93,17 @@ private data class GiftCardStrings(
 @Composable
 fun GiftPiggyCard(
     modifier: Modifier = Modifier,
-    onShareTriggered: () -> Unit = {}
+    referralCode: String? = null,
+    onShareTriggered: () -> Unit = {},
+    onInvitedUsersClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
+    val shareUrl = remember(referralCode) {
+        InstallReferrerManager.resolveShareUrl(referralCode)
+    }
+    val invitedButtonDesc = stringResource(R.string.gift_piggy_invited_button_desc)
     val strings = GiftCardStrings(
         lidPrefix = stringResource(R.string.gift_piggy_lid_prefix),
         lidBrand = stringResource(R.string.gift_piggy_lid_brand),
@@ -87,14 +114,17 @@ fun GiftPiggyCard(
         revealSubtitle = stringResource(R.string.gift_piggy_reveal_subtitle),
         buttonLabel = stringResource(R.string.gift_piggy_button),
         shareSubject = stringResource(R.string.app_name),
-        shareText = stringResource(R.string.gift_piggy_share_text, PIGGY_SHARE_URL)
+        shareText = stringResource(R.string.gift_piggy_share_text, shareUrl)
     )
+    val latestShareSubject by rememberUpdatedState(strings.shareSubject)
+    val latestShareText by rememberUpdatedState(strings.shareText)
 
     var cardState by remember { mutableStateOf(GiftCardState.CLOSED) }
     var lidY by remember { mutableFloatStateOf(0f) }
     var lidVy by remember { mutableFloatStateOf(0f) }
     var lidOpacity by remember { mutableFloatStateOf(1f) }
     var giftButtonPress by remember { mutableFloatStateOf(0f) }
+    var invitedButtonPress by remember { mutableFloatStateOf(0f) }
     var frameTick by remember { mutableFloatStateOf(0f) }
 
     val regularTypeface = remember { Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL) }
@@ -108,11 +138,11 @@ fun GiftPiggyCard(
     }
     val boldTypeface = remember { Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
 
-    val needsLoop = cardState == GiftCardState.FALLING || giftButtonPress > 0f
+    val needsLoop = cardState == GiftCardState.FALLING || giftButtonPress > 0f || invitedButtonPress > 0f
     LaunchedEffect(needsLoop) {
         if (!needsLoop) return@LaunchedEffect
         var lastNanos = 0L
-        while (cardState == GiftCardState.FALLING || giftButtonPress > 0f) {
+        while (cardState == GiftCardState.FALLING || giftButtonPress > 0f || invitedButtonPress > 0f) {
             withFrameNanos { now ->
                 if (lastNanos == 0L) {
                     lastNanos = now
@@ -123,6 +153,9 @@ fun GiftPiggyCard(
 
                 if (giftButtonPress > 0f) {
                     giftButtonPress = (giftButtonPress - dt * 6f).coerceAtLeast(0f)
+                }
+                if (invitedButtonPress > 0f) {
+                    invitedButtonPress = (invitedButtonPress - dt * 6f).coerceAtLeast(0f)
                 }
                 if (cardState == GiftCardState.FALLING) {
                     val gravity = 1650f
@@ -143,12 +176,41 @@ fun GiftPiggyCard(
         }
     }
 
+    val openLid: () -> Unit = {
+        if (cardState == GiftCardState.CLOSED) {
+            lidY = 0f
+            lidVy = 260f
+            lidOpacity = 1f
+            cardState = GiftCardState.FALLING
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(BASE_WIDTH / BASE_HEIGHT)
             .zIndex(if (cardState == GiftCardState.FALLING) 10f else 1f)
             .graphicsLayer { clip = false }
+            .then(
+                if (cardState == GiftCardState.CLOSED) {
+                    val lidA11y = listOf(
+                        strings.lidPrefix,
+                        strings.lidBrand,
+                        strings.lidSuffix,
+                        strings.lidLine2
+                    ).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+                    Modifier.semantics {
+                        role = Role.Button
+                        contentDescription = lidA11y
+                        onClick {
+                            openLid()
+                            true
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .testTag("about_gift_piggy_card")
     ) {
         Canvas(
@@ -165,22 +227,11 @@ fun GiftPiggyCard(
                         when (cardState) {
                             GiftCardState.CLOSED -> {
                                 if (bx in PAD_X..(BASE_WIDTH - PAD_X) && by in PAD_Y..(BASE_HEIGHT - PAD_Y)) {
-                                    lidY = 0f
-                                    lidVy = 260f
-                                    lidOpacity = 1f
-                                    cardState = GiftCardState.FALLING
+                                    openLid()
                                 }
                             }
                             GiftCardState.FALLING, GiftCardState.OPENED -> {
-                                val btnW = 196f
-                                val btnH = 72f
-                                val btnX = if (isRtl) PAD_X + 32f else PAD_X + CARD_W - btnW - 32f
-                                val btnY = PAD_Y + CARD_H * 0.5f - btnH / 2f
-                                if (bx in btnX..(btnX + btnW) && by in btnY..(btnY + btnH)) {
-                                    giftButtonPress = 1f
-                                    openPiggyShareSheet(context, strings.shareSubject, strings.shareText)
-                                    onShareTriggered()
-                                }
+                                // Accessible Compose overlays handle button clicks directly when revealed.
                             }
                         }
                     }
@@ -206,6 +257,7 @@ fun GiftPiggyCard(
                         isRtl = isRtl,
                         strings = strings,
                         pressAmount = giftButtonPress,
+                        invitedPressAmount = invitedButtonPress,
                         regularTypeface = regularTypeface,
                         semiBoldTypeface = semiBoldTypeface
                     )
@@ -305,6 +357,74 @@ fun GiftPiggyCard(
                 nc.restore()
             }
         }
+
+        // Accessible, minimum 48dp hit-target overlays for the revealed action buttons
+        if (cardState != GiftCardState.CLOSED) {
+            val unitDp = maxWidth / BASE_WIDTH
+            val centerY = PAD_Y + CARD_H * 0.5f
+
+            val giftBtnX = if (isRtl) PAD_X + EDGE_ACTION_PAD else PAD_X + CARD_W - EDGE_ACTION_PAD - GIFT_BTN_W
+            val giftVisualW = unitDp * GIFT_BTN_W
+            val giftVisualH = unitDp * GIFT_BTN_H
+            val giftTouchW = maxOf(giftVisualW, 48.dp)
+            val giftTouchH = maxOf(giftVisualH, 48.dp)
+            val giftCenterX = unitDp * (giftBtnX + GIFT_BTN_W / 2f)
+            val giftCenterY = unitDp * centerY
+
+            val invitedBtnX = if (isRtl) giftBtnX + GIFT_BTN_W + ACTION_BTN_GAP else giftBtnX - ACTION_BTN_GAP - INVITED_BTN_SIZE
+            val invitedVisualSize = unitDp * INVITED_BTN_SIZE
+            val invitedTouchSize = maxOf(invitedVisualSize, 48.dp)
+            val invitedCenterX = unitDp * (invitedBtnX + INVITED_BTN_SIZE / 2f)
+            val invitedCenterY = unitDp * centerY
+
+            // Anchor to physical top-left so absoluteOffset matches Canvas coordinates in both LTR and RTL.
+            Box(
+                modifier = Modifier.matchParentSize(),
+                contentAlignment = AbsoluteAlignment.TopLeft
+            ) {
+                Box(
+                    modifier = Modifier
+                        .absoluteOffset(
+                            x = invitedCenterX - invitedTouchSize / 2f,
+                            y = invitedCenterY - invitedTouchSize / 2f
+                        )
+                        .size(invitedTouchSize)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = invitedButtonDesc }
+                        .testTag("gift_piggy_invited_button")
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            invitedButtonPress = 1f
+                            onInvitedUsersClick()
+                        }
+                )
+
+                Box(
+                    modifier = Modifier
+                        .absoluteOffset(
+                            x = giftCenterX - giftTouchW / 2f,
+                            y = giftCenterY - giftTouchH / 2f
+                        )
+                        .size(width = giftTouchW, height = giftTouchH)
+                        .clip(RoundedCornerShape(12.dp))
+                        .semantics { contentDescription = strings.buttonLabel }
+                        .testTag("gift_piggy_share_button")
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            giftButtonPress = 1f
+                            InstallReferrerManager.recordGiftShare(context)
+                            openPiggyShareSheet(context, latestShareSubject, latestShareText)
+                            onShareTriggered()
+                        }
+                )
+            }
+        }
     }
 }
 
@@ -333,6 +453,7 @@ private fun drawMinimalistInteriorCard(
     isRtl: Boolean,
     strings: GiftCardStrings,
     pressAmount: Float,
+    invitedPressAmount: Float,
     regularTypeface: Typeface,
     semiBoldTypeface: Typeface
 ) {
@@ -347,56 +468,117 @@ private fun drawMinimalistInteriorCard(
     nc.drawRect(cardX, cardY, cardX + cardW, cardY + cardH, whiteFill)
 
     val centerY = cardY + cardH * 0.5f
-    val btnW = 196f
-    val btnH = 72f
-    val btnX = if (isRtl) cardX + 32f else cardX + cardW - btnW - 32f
-    val btnY = centerY - btnH / 2f
+    val btnX = if (isRtl) cardX + EDGE_ACTION_PAD else cardX + cardW - EDGE_ACTION_PAD - GIFT_BTN_W
+    val btnY = centerY - GIFT_BTN_H / 2f
+    val invitedBtnX = if (isRtl) btnX + GIFT_BTN_W + ACTION_BTN_GAP else btnX - ACTION_BTN_GAP - INVITED_BTN_SIZE
+    val invitedCenterX = invitedBtnX + INVITED_BTN_SIZE / 2f
 
-    val textX = if (isRtl) cardX + cardW - 36f else cardX + 36f
+    val textX = if (isRtl) cardX + cardW - 32f else cardX + 32f
     val textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
 
-    val maxTextWidth = cardW - btnW - 92f
+    val maxTextWidth = cardW - (GIFT_BTN_W + ACTION_BTN_GAP + INVITED_BTN_SIZE) - EDGE_ACTION_PAD - 54f
     val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.parseColor("#0F172A")
-        textSize = 23f
+        textSize = 21.5f
         typeface = semiBoldTypeface
         this.textAlign = textAlign
     }
-    fitTextSize(headingPaint, strings.revealTitle, maxTextWidth, 16f)
-    val headingBaseline = centerY - 13f - (headingPaint.descent() + headingPaint.ascent()) / 2f
+    fitTextSize(headingPaint, strings.revealTitle, maxTextWidth, 14.5f)
+    val headingBaseline = centerY - 12f - (headingPaint.descent() + headingPaint.ascent()) / 2f
     nc.drawText(strings.revealTitle, textX, headingBaseline, headingPaint)
 
     val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.parseColor("#64748B")
-        textSize = 14f
+        textSize = 13.5f
         typeface = regularTypeface
         this.textAlign = textAlign
     }
-    fitTextSize(subtitlePaint, strings.revealSubtitle, maxTextWidth, 11.5f)
-    val subtitleBaseline = centerY + 18f - (subtitlePaint.descent() + subtitlePaint.ascent()) / 2f
+    fitTextSize(subtitlePaint, strings.revealSubtitle, maxTextWidth, 10.5f)
+    val subtitleBaseline = centerY + 17f - (subtitlePaint.descent() + subtitlePaint.ascent()) / 2f
     nc.drawText(strings.revealSubtitle, textX, subtitleBaseline, subtitlePaint)
 
+    // Minimalist circular Invited Friends icon button beside the Gift ticket button
+    val invitedScale = 1f - invitedPressAmount * 0.06f
+    nc.save()
+    nc.translate(invitedCenterX, centerY)
+    nc.scale(invitedScale, invitedScale)
+    nc.translate(-invitedCenterX, -centerY)
+
+    val circleRadius = INVITED_BTN_SIZE / 2f
+    val invitedFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#F8FAFC")
+        style = Paint.Style.FILL
+    }
+    nc.drawCircle(invitedCenterX, centerY, circleRadius, invitedFill)
+
+    val invitedBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#E2E8F0")
+        style = Paint.Style.STROKE
+        strokeWidth = 1.35f
+    }
+    nc.drawCircle(invitedCenterX, centerY, circleRadius, invitedBorder)
+
+    val peopleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#0F172A")
+        style = Paint.Style.STROKE
+        strokeWidth = 2.0f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    // Primary friend silhouette (head + shoulders)
+    nc.drawCircle(invitedCenterX - 3.5f, centerY - 5.5f, 4.8f, peopleStroke)
+    val primaryShoulders = Path().apply {
+        moveTo(invitedCenterX - 11.5f, centerY + 9.5f)
+        cubicTo(
+            invitedCenterX - 11.5f, centerY + 2.5f,
+            invitedCenterX + 4.5f, centerY + 2.5f,
+            invitedCenterX + 4.5f, centerY + 9.5f
+        )
+    }
+    nc.drawPath(primaryShoulders, peopleStroke)
+
+    // Secondary invited friend silhouette offset to the side
+    val secondaryHeadArc = RectF(
+        invitedCenterX + 2.8f,
+        centerY - 8.6f,
+        invitedCenterX + 10.4f,
+        centerY - 1.0f
+    )
+    nc.drawArc(secondaryHeadArc, -75f, 150f, false, peopleStroke)
+    val secondaryShoulder = Path().apply {
+        moveTo(invitedCenterX + 7.2f, centerY + 2.8f)
+        cubicTo(
+            invitedCenterX + 10.8f, centerY + 3.4f,
+            invitedCenterX + 12.6f, centerY + 6.0f,
+            invitedCenterX + 12.6f, centerY + 9.5f
+        )
+    }
+    nc.drawPath(secondaryShoulder, peopleStroke)
+
+    nc.restore()
+
+    // Gift ticket button
     val scaleFactor = 1f - pressAmount * 0.04f
     nc.save()
-    nc.translate(btnX + btnW / 2f, btnY + btnH / 2f)
+    nc.translate(btnX + GIFT_BTN_W / 2f, btnY + GIFT_BTN_H / 2f)
     nc.scale(scaleFactor, scaleFactor)
-    nc.translate(-(btnX + btnW / 2f), -(btnY + btnH / 2f))
+    nc.translate(-(btnX + GIFT_BTN_W / 2f), -(btnY + GIFT_BTN_H / 2f))
 
-    val ticketPath = buildTicketButtonPath(btnX, btnY, btnW, btnH, 11f, 8.5f)
+    val ticketPath = buildTicketButtonPath(btnX, btnY, GIFT_BTN_W, GIFT_BTN_H, 11f, 8.5f)
     val btnFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.parseColor("#F8FAFC")
         style = Paint.Style.FILL
     }
     nc.drawPath(ticketPath, btnFill)
 
-    val stubX = if (isRtl) btnX + btnW - 64f else btnX + 64f
+    val stubX = if (isRtl) btnX + GIFT_BTN_W - 56f else btnX + 56f
     val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.parseColor("#CBD5E1")
         style = Paint.Style.STROKE
         strokeWidth = 1.35f
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(3.5f, 3.5f), 0f)
     }
-    nc.drawLine(stubX, btnY + 13f, stubX, btnY + btnH - 13f, dashPaint)
+    nc.drawLine(stubX, btnY + 13f, stubX, btnY + GIFT_BTN_H - 13f, dashPaint)
 
     val btnBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.parseColor("#E2E8F0")
@@ -409,33 +591,33 @@ private fun drawMinimalistInteriorCard(
     val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = contentColor
         style = Paint.Style.STROKE
-        strokeWidth = 2.1f
+        strokeWidth = 2.0f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = contentColor
-        textSize = 18.5f
+        textSize = 18f
         typeface = semiBoldTypeface
         this.textAlign = Paint.Align.CENTER
     }
-    fitTextSize(labelPaint, strings.buttonLabel, 112f, 14f)
+    fitTextSize(labelPaint, strings.buttonLabel, 92f, 13.5f)
 
-    val iconX = if (isRtl) btnX + btnW - 32f else btnX + 32f
-    val iconY = btnY + btnH / 2f
-    val labelX = if (isRtl) btnX + (stubX - btnX) / 2f else stubX + (btnX + btnW - stubX) / 2f
+    val iconX = if (isRtl) btnX + GIFT_BTN_W - 29f else btnX + 29f
+    val iconY = btnY + GIFT_BTN_H / 2f
+    val labelX = if (isRtl) btnX + (stubX - btnX) / 2f else stubX + (btnX + GIFT_BTN_W - stubX) / 2f
     val labelBaseline = iconY + 0.5f - (labelPaint.descent() + labelPaint.ascent()) / 2f
 
     val sharePath = Path().apply {
-        moveTo(iconX, iconY - 9.5f)
-        lineTo(iconX, iconY + 5.5f)
-        moveTo(iconX - 5.2f, iconY - 4.2f)
-        lineTo(iconX, iconY - 9.5f)
-        lineTo(iconX + 5.2f, iconY - 4.2f)
-        moveTo(iconX - 8f, iconY + 2.5f)
-        lineTo(iconX - 8f, iconY + 9.5f)
-        lineTo(iconX + 8f, iconY + 9.5f)
-        lineTo(iconX + 8f, iconY + 2.5f)
+        moveTo(iconX, iconY - 9.0f)
+        lineTo(iconX, iconY + 5.2f)
+        moveTo(iconX - 5.0f, iconY - 4.0f)
+        lineTo(iconX, iconY - 9.0f)
+        lineTo(iconX + 5.0f, iconY - 4.0f)
+        moveTo(iconX - 7.8f, iconY + 2.4f)
+        lineTo(iconX - 7.8f, iconY + 9.2f)
+        lineTo(iconX + 7.8f, iconY + 9.2f)
+        lineTo(iconX + 7.8f, iconY + 2.4f)
     }
     nc.drawPath(sharePath, iconPaint)
     nc.drawText(strings.buttonLabel, labelX, labelBaseline, labelPaint)

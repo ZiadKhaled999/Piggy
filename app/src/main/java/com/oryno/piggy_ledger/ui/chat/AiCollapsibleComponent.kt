@@ -149,7 +149,7 @@ fun AiCollapsibleComponentCard(
                     color = Color(0xFF1F1E1C),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
+                    fontFamily = FontFamily.Default,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -167,7 +167,7 @@ fun AiCollapsibleComponentCard(
                             color = Color(0xFF57534E),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.SansSerif,
+                            fontFamily = FontFamily.Default,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier

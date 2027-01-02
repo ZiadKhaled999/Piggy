@@ -85,7 +85,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.BuildConfig
 import com.oryno.piggy_ledger.R
+import com.clerk.api.Clerk
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
+import com.oryno.piggy_ledger.service.ClerkSyncAuthProvider
+import com.oryno.piggy_ledger.service.InstallReferrerManager
 import com.oryno.piggy_ledger.ui.components.GiftPiggyCard
 import com.oryno.piggy_ledger.ui.theme.PinkPrimary
 import kotlinx.coroutines.launch
@@ -111,9 +114,23 @@ fun AboutScreen(
 
     var webTarget by remember { mutableStateOf<AboutWebTarget?>(null) }
     var showOpenSourceLicenses by remember { mutableStateOf(false) }
+    var showInvitedUsers by remember { mutableStateOf(false) }
+    var ownReferralCode by remember {
+        val currentUserId = (ClerkSyncAuthProvider.currentUserId() ?: Clerk.user?.id)?.trim()
+        mutableStateOf(InstallReferrerManager.getOwnReferralCode(context, currentUserId))
+    }
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var updateAvailableDetected by remember { mutableStateOf(false) }
     var updateCheckResult by remember { mutableStateOf<PlayUpdateCheckResult?>(null) }
+
+    LaunchedEffect(showInvitedUsers) {
+        if (!showInvitedUsers) {
+            val freshCode = InstallReferrerManager.fetchAndCacheOwnReferralCodeIfReady(context)
+            if (!freshCode.isNullOrBlank()) {
+                ownReferralCode = freshCode
+            }
+        }
+    }
 
     val runUpdateCheck: () -> Unit = {
         if (!isCheckingUpdates) {
@@ -160,6 +177,7 @@ fun AboutScreen(
         when {
             webTarget != null -> webTarget = null
             showOpenSourceLicenses -> showOpenSourceLicenses = false
+            showInvitedUsers -> showInvitedUsers = false
             else -> onBack()
         }
     }
@@ -183,6 +201,16 @@ fun AboutScreen(
                 PiggyAnalytics.trackEvent("open_source_license_opened", mapOf("library" to name))
                 webTarget = AboutWebTarget(title = name, url = url)
             }
+        )
+        return
+    }
+
+    if (showInvitedUsers) {
+        LaunchedEffect(Unit) {
+            PiggyAnalytics.trackScreen("invited_users")
+        }
+        InvitedUsersScreen(
+            onBack = { showInvitedUsers = false }
         )
         return
     }
@@ -357,8 +385,13 @@ fun AboutScreen(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth(),
+                    referralCode = ownReferralCode,
                     onShareTriggered = {
                         PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "gift_piggy_share"))
+                    },
+                    onInvitedUsersClick = {
+                        PiggyAnalytics.trackEvent("about_menu_clicked", mapOf("item" to "gift_piggy_invited_users"))
+                        showInvitedUsers = true
                     }
                 )
 

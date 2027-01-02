@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.Refresh
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -278,79 +280,116 @@ fun WealthCommoditiesScreen(
         ) {
             // 1. Top Portfolio Performance Card & Dynamic Timeframe Chart
             item {
+                val isProfit = uiState.overallGainLoss >= 0
+                val deltaColor = if (isProfit) Color(0xFF047857) else Color(0xFFBE123C)
+                val deltaIcon = if (isProfit) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown
+                val heroAmountText = if (isPrivacyMode) {
+                    "••••"
+                } else {
+                    String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue)
+                }
+
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = Color.White,
-                    shadowElevation = 0.5.dp
+                    border = BorderStroke(1.dp, Color(0xFFEAEFF5)),
+                    shadowElevation = 0.dp
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 18.dp).padding(top = 20.dp, bottom = 12.dp)) {
-                            Text(
-                                text = stringResource(R.string.total_portfolio_value),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextLight,
-                                letterSpacing = 1.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Text(
-                                text = if (isPrivacyMode) "••••" else "${String.format(Locale.getDefault(), "%,.2f", uiState.totalWealthValue)} ${uiState.marketCurrency}",
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = NavyDark,
-                                modifier = Modifier.piggyReplayMask()
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            // Clean Percentage | Number Redesign (Off-white rounded badge)
-                            val isProfit = uiState.overallGainLoss >= 0
-                            val badgeFg = if (isProfit) EmeraldText else RedTextDark
-                            val icon = if (isProfit) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown
-
-                            Surface(
-                                shape = RoundedCornerShape(25.dp),
-                                color = SlatePageBg,
-                                border = BorderStroke(1.dp, SlateBorder),
-                                modifier = Modifier.padding(top = 4.dp)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .padding(top = 20.dp, bottom = 14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = badgeFg,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                Text(
+                                    text = stringResource(R.string.total_portfolio_value),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SlateSecondary,
+                                    letterSpacing = 0.9.sp
+                                )
+                                Text(
+                                    text = stringResource(R.string.total_return),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = TextLight
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                modifier = Modifier.piggyReplayMask()
+                            ) {
+                                Text(
+                                    text = heroAmountText,
+                                    fontSize = responsiveTextSize(
+                                        baseSp = 34f,
+                                        text = heroAmountText,
+                                        minSp = 24f
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = NavyDark,
+                                    letterSpacing = (-0.8).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                                )
+                                if (!isPrivacyMode) {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isPrivacyMode) "••••" else "${if (isProfit) "+" else ""}${String.format(Locale.getDefault(), "%.2f", uiState.overallGainLossPercentage)}% | ${String.format(Locale.getDefault(), "%,.2f", uiState.overallGainLoss)} ${uiState.marketCurrency}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = badgeFg,
-                                        modifier = Modifier.piggyReplayMask()
+                                        text = uiState.marketCurrency,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TextLight,
+                                        modifier = Modifier.padding(bottom = 5.dp)
                                     )
                                 }
                             }
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.total_return),
-                                fontSize = 11.sp,
-                                color = TextLight,
-                                modifier = Modifier.padding(start = 4.dp)
-                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            // Decoupled quiet semantic delta line (no heavy pill box)
+                            val deltaSign = if (isProfit) "+" else ""
+                            val deltaText = if (isPrivacyMode) {
+                                "••••"
+                            } else {
+                                "$deltaSign${String.format(Locale.getDefault(), "%.2f", uiState.overallGainLossPercentage)}%  ·  $deltaSign${String.format(Locale.getDefault(), "%,.2f", uiState.overallGainLoss)} ${uiState.marketCurrency}"
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.piggyReplayMask()
+                            ) {
+                                Icon(
+                                    imageVector = deltaIcon,
+                                    contentDescription = null,
+                                    tint = deltaColor,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = deltaText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = deltaColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            }
                         }
 
-                        // Real Dynamic Portfolio Line Chart (Full Width, Black Bold Line)
+                        // Real Dynamic Portfolio Line Chart (Calm Minimalist Ink Line)
                         RealDynamicPortfolioChart(
                             history = uiState.portfolioHistory,
                             currentTotal = uiState.totalWealthValue,
@@ -358,43 +397,45 @@ fun WealthCommoditiesScreen(
                             isPrivacyMode = isPrivacyMode,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(130.dp)
+                                .height(132.dp)
                         )
 
-                        Column(
+                        // Minimalist timeframe selector with comfortable 48dp touch targets
+                        val timeframes = listOf("Now", "1D", "3D", "1W", "1M", "6M", "1Y")
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp)
-                                .padding(top = 8.dp, bottom = 14.dp)
+                                .padding(horizontal = 12.dp)
+                                .padding(top = 4.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Full-width Timeframe filter buttons (Now, 1D, 3D, 1W, 1M, 6M, 1Y)
-                            val timeframes = listOf("Now", "1D", "3D", "1W", "1M", "6M", "1Y")
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                timeframes.forEach { tf ->
-                                    val isSelected = selectedTimeframe == tf
+                            timeframes.forEach { tf ->
+                                val isSelected = selectedTimeframe == tf
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { selectedTimeframe = tf },
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isSelected) PinkPrimary else SlateMutedBg,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { selectedTimeframe = tf }
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isSelected) NavyDark else Color.Transparent,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
                                     ) {
                                         Box(
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier.padding(vertical = 6.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = tf,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                                 color = if (isSelected) Color.White else TextLight,
-                                                textAlign = TextAlign.Center
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1
                                             )
                                         }
                                     }
@@ -407,58 +448,71 @@ fun WealthCommoditiesScreen(
 
             // 2. Modern Commodity Market Rates Section
             item {
-                Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = stringResource(R.string.live_commodity_rates),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
                             color = NavyDark,
-                            letterSpacing = (-0.5).sp
+                            letterSpacing = (-0.3).sp
                         )
 
                         IconButton(
                             onClick = { viewModel.fetchLivePrices(forceRefresh = true) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.testTag("wealth_refresh_rates_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.refresh_rates_desc),
-                                tint = PinkPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .border(1.dp, Color(0xFFEAEFF5), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = stringResource(R.string.refresh_rates_desc),
+                                    tint = SlateSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
 
                     if (uiState.isUsingCachedRates) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         PiggyInfoNoteBanner(
                             text = stringResource(R.string.wealth_offline_cached_note),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(horizontal = 18.dp)
                                 .testTag("wealth_offline_cached_note_banner")
                         )
                     } else if (uiState.isOfflineNoCache || (!uiState.liveRates.isAvailable && !uiState.isLoadingPrices)) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         PiggyInfoNoteBanner(
                             text = stringResource(R.string.wealth_offline_no_cache_note),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(horizontal = 18.dp)
                                 .testTag("wealth_offline_no_cache_note_banner")
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     val overallGoldRate = (uiState.liveRates.gold24k + uiState.liveRates.gold21k + uiState.liveRates.gold18k) / 3.0
 
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
                     ) {
                         item { ModernRateCard(stringResource(R.string.overall_gold), overallGoldRate, GoldPrimary, R.drawable.ic_asset_gold, uiState.marketCurrency) { onNavigateToMarketDetail("GOLD", "Overall") } }
                         item { ModernRateCard(stringResource(R.string.purity_k24), uiState.liveRates.gold24k, GoldPrimary, R.drawable.ic_asset_gold, uiState.marketCurrency) { onNavigateToMarketDetail("GOLD", "24k") } }
@@ -990,24 +1044,24 @@ private fun RealDynamicPortfolioChart(
                         drawPath(
                             path = fillPath,
                             brush = Brush.verticalGradient(
-                                colors = listOf(Color.Black.copy(alpha = 0.12f), Color.Transparent)
+                                colors = listOf(NavyDark.copy(alpha = 0.08f), Color.Transparent)
                             )
                         )
 
                         drawPath(
                             path = path,
-                            color = Color.Black,
-                            style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                            color = NavyDark,
+                            style = Stroke(width = 2.25.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                         )
 
-                        // Dashed Grid lines
-                        val gridLines = 4
-                        val dashEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 8f), 0f)
+                        // Subtle horizontal hairline grid
+                        val gridLines = 3
+                        val dashEffect = android.graphics.DashPathEffect(floatArrayOf(6f, 8f), 0f)
 
                         drawIntoCanvas { canvas ->
                             val gridPaint = android.graphics.Paint().apply {
                                 setColor(android.graphics.Color.parseColor("#E2E8F0"))
-                                strokeWidth = 1.dp.toPx()
+                                strokeWidth = 0.8.dp.toPx()
                                 pathEffect = dashEffect
                                 style = android.graphics.Paint.Style.STROKE
                             }
@@ -1029,7 +1083,7 @@ private fun RealDynamicPortfolioChart(
                                 drawIntoCanvas { canvas ->
                                     val linePaint = android.graphics.Paint().apply {
                                         setColor(android.graphics.Color.parseColor("#94A3B8"))
-                                        strokeWidth = 1.5.dp.toPx()
+                                        strokeWidth = 1.dp.toPx()
                                         pathEffect = dashEffect
                                         style = android.graphics.Paint.Style.STROKE
                                     }
@@ -1037,7 +1091,7 @@ private fun RealDynamicPortfolioChart(
                                 }
 
                                 drawCircle(color = Color.White, radius = 6.dp.toPx(), center = Offset(pointX, pointY))
-                                drawCircle(color = Color.Black, radius = 4.dp.toPx(), center = Offset(pointX, pointY))
+                                drawCircle(color = NavyDark, radius = 3.5.dp.toPx(), center = Offset(pointX, pointY))
                             }
                         }
                     }
@@ -1058,23 +1112,24 @@ private fun RealDynamicPortfolioChart(
                             val pointXDp = with(density) { pointX.toDp() }
                             val pointYDp = with(density) { pointY.toDp() }
 
-                            val tooltipWidthDp = 80.dp
+                            val tooltipWidthDp = 88.dp
                             val tooltipHeightDp = 28.dp
 
-                            val clampedXDp = (pointXDp - tooltipWidthDp / 2).coerceIn(0.dp, (maxContainerWidth - tooltipWidthDp - 12.dp).coerceAtLeast(0.dp))
-                            val clampedYDp = (pointYDp - tooltipHeightDp - 6.dp).coerceIn(0.dp, (maxContainerHeight - tooltipHeightDp).coerceAtLeast(0.dp))
+                            val clampedXDp = (pointXDp - tooltipWidthDp / 2).coerceIn(8.dp, (maxContainerWidth - tooltipWidthDp - 8.dp).coerceAtLeast(8.dp))
+                            val clampedYDp = (pointYDp - tooltipHeightDp - 8.dp).coerceIn(0.dp, (maxContainerHeight - tooltipHeightDp).coerceAtLeast(0.dp))
 
                             Surface(
                                 modifier = Modifier.offset(x = clampedXDp, y = clampedYDp),
                                 shape = RoundedCornerShape(8.dp),
-                                color = EmeraldStrong,
-                                shadowElevation = 4.dp
+                                color = NavyDark,
+                                shadowElevation = 2.dp
                             ) {
                                 Text(
                                     text = if (isPrivacyMode) "••••" else stringResource(R.string.amount_egp_fmt, String.format(Locale.getDefault(), "%,.0f", price.toDouble())),
                                     color = Color.White,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                                     modifier = Modifier
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                         .piggyReplayMask()
@@ -1098,7 +1153,7 @@ private fun RealDynamicPortfolioChart(
                 else -> listOf(stringResource(R.string.past), stringResource(R.string.present))
             }
             labels.forEach { label ->
-                Text(text = label, fontSize = 10.sp, color = TextLight, fontWeight = FontWeight.Bold)
+                Text(text = label, fontSize = 10.sp, color = TextLight, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -1114,56 +1169,89 @@ private fun ModernRateCard(
     currency: String,
     onClick: () -> Unit
 ) {
+    val hasValidRate = rate.isFinite() && rate > 0.0 && currency.isNotBlank()
+    val formattedValue = if (hasValidRate) {
+        String.format(Locale.getDefault(), "%,.0f", rate)
+    } else {
+        stringResource(R.string.not_available)
+    }
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-        shadowElevation = 1.5.dp,
-        modifier = Modifier.width(142.dp)
+        border = BorderStroke(1.dp, Color(0xFFEAEFF5)),
+        shadowElevation = 0.dp,
+        modifier = Modifier.width(146.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = color.copy(alpha = 0.12f)
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(color.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = purityTitle,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = color,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
+                Text(
+                    text = purityTitle,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SlateSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.piggyReplayMask()
+                ) {
+                    Text(
+                        text = formattedValue,
+                        fontSize = if (hasValidRate) 19.sp else 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (hasValidRate) NavyDark else TextLight,
+                        letterSpacing = (-0.5).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                    )
+                    if (hasValidRate) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = currency,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextLight,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                }
 
-            val formattedRate = if (rate.isFinite() && rate > 0.0 && currency.isNotBlank()) {
-                "${String.format(Locale.getDefault(), "%,.0f", rate)} $currency"
-            } else {
-                stringResource(R.string.not_available)
+                Text(
+                    text = if (hasValidRate) stringResource(R.string.per_gram_label) else " ",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextLight,
+                    maxLines = 1
+                )
             }
-            Text(
-                text = formattedRate,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Black,
-                color = NavyDark
-            )
-
-            Text(
-                text = if (rate > 0.0) stringResource(R.string.per_gram_label) else "",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextLight
-            )
         }
     }
 }
@@ -1201,9 +1289,9 @@ private fun AssetCardStack(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(320.dp)
+            .height(276.dp)
             .padding(horizontal = 18.dp)
-            .padding(top = 16.dp),
+            .padding(top = 20.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         visibleIndices.reversed().forEachIndexed { indexInVisible, assetIndex ->
@@ -1326,214 +1414,235 @@ private fun SwipeableAssetCard(
     val purchaseCost = if (asset.type == AssetType.CERTIFICATE) asset.principalAmount else asset.purchasePrice
     val pnl = valuation - purchaseCost
     val pnlPct = if (purchaseCost > 0) (pnl / purchaseCost) * 100.0 else 0.0
+    val isProfit = pnl >= 0
 
-    val (iconRes, topPillText) = when (asset.type) {
+    val (iconRes, specLabel) = when (asset.type) {
         AssetType.GOLD -> {
-            val weightStr = if (asset.weightGrams % 1.0 == 0.0) "${asset.weightGrams.toInt()}" else String.format(Locale.getDefault(), "%.1f", asset.weightGrams)
-            R.drawable.ic_asset_gold to "Gold-${asset.purity} | ${weightStr}g"
+            val weightStr = if (asset.weightGrams % 1.0 == 0.0) {
+                "${asset.weightGrams.toInt()}"
+            } else {
+                String.format(Locale.getDefault(), "%.1f", asset.weightGrams)
+            }
+            R.drawable.ic_asset_gold to "Gold-${asset.purity} · ${weightStr}g"
         }
         AssetType.SILVER -> {
-            val weightStr = if (asset.weightGrams % 1.0 == 0.0) "${asset.weightGrams.toInt()}" else String.format(Locale.getDefault(), "%.1f", asset.weightGrams)
-            R.drawable.ic_asset_silver to "Silver-${asset.purity} | ${weightStr}g"
+            val weightStr = if (asset.weightGrams % 1.0 == 0.0) {
+                "${asset.weightGrams.toInt()}"
+            } else {
+                String.format(Locale.getDefault(), "%.1f", asset.weightGrams)
+            }
+            R.drawable.ic_asset_silver to "Silver-${asset.purity} · ${weightStr}g"
         }
         AssetType.CERTIFICATE -> {
             R.drawable.ic_asset_certificate to "Fixed deposit certificate (FD)"
         }
     }
 
+    val cardValuationText = if (isPrivacyMode) {
+        "••••"
+    } else {
+        String.format(Locale.getDefault(), "%,.0f", valuation)
+    }
+    val pnlSign = if (isProfit) "+" else ""
+    val pnlText = if (isPrivacyMode) {
+        "••••"
+    } else {
+        "$pnlSign${String.format(Locale.getDefault(), "%.1f", pnlPct)}%  ·  $pnlSign${String.format(Locale.getDefault(), "%,.1f", pnl)}"
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(265.dp)
+            .height(232.dp)
+            .clip(RoundedCornerShape(26.dp))
             .clickable { onCardClick() },
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(26.dp),
         color = cardBgColor,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
         shadowElevation = 0.dp
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 22.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // 1. Top Row: Avatar Icon on one edge, Asset Pill on the opposite edge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.25f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = iconRes),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.10f),
+                            Color.Transparent
+                        )
                     )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White.copy(alpha = 0.25f)
-                ) {
-                    Text(
-                        text = topPillText,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
-            // 2. Asset Name & Valuation Block (Strictly Centered in card)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Name
-                Text(
-                    text = asset.name,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.9f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.piggyReplayMask()
                 )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Big Number with "EG" (Strictly centered horizontally)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // 1. Top Row: Asset Icon + Name/Spec (left) & subtle Menu action (right)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .piggyReplayMask(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.Bottom
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val cardValuationText = if (isPrivacyMode) "••••" else String.format(Locale.getDefault(), "%,.0f", valuation)
-                    Text(
-                        text = cardValuationText,
-                        fontSize = responsiveTextSize(
-                            baseSp = 42f,
-                            text = cardValuationText,
-                            minSp = 28f
-                        ),
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        lineHeight = 42.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!isPrivacyMode) {
-                        Spacer(modifier = Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = iconRes),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "EG",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            text = asset.name,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = Color.White,
-                            modifier = Modifier.padding(bottom = 6.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.piggyReplayMask()
+                        )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Text(
+                            text = specLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.74f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onMenuClick,
+                        modifier = Modifier.testTag("asset_card_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreHoriz,
+                            contentDescription = stringResource(R.string.asset_actions),
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // PnL Badge Pill strictly below valuation, shifted upwards closer to the valuation
-                val pnlSign = if (pnl >= 0) "+" else ""
-                val pnlText = if (isPrivacyMode) {
-                    "••••"
-                } else {
-                    "$pnlSign${String.format(Locale.getDefault(), "%.0f", pnlPct)}% | $pnlSign${String.format(Locale.getDefault(), "%,.1f", pnl)}"
-                }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.28f)
-                ) {
-                    Text(
-                        text = pnlText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .piggyReplayMask()
-                    )
-                }
-            }
-
-            // 3. Bottom Row: Wide "Swipe to navigate" Pill + Options Circle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Wide Action Pill with "Swipe to navigate"
-                Surface(
-                    onClick = onCardClick,
+                // 2. Center Left-Aligned Hero Valuation + Quiet P&L
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp),
-                    shape = RoundedCornerShape(23.dp),
-                    color = Color.White.copy(alpha = 0.28f)
+                        .fillMaxWidth()
+                        .padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier.piggyReplayMask()
+                    ) {
+                        Text(
+                            text = cardValuationText,
+                            fontSize = responsiveTextSize(
+                                baseSp = 36f,
+                                text = cardValuationText,
+                                minSp = 26f
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            letterSpacing = (-0.9).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                        )
+                        if (!isPrivacyMode) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "EG",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.76f),
+                                modifier = Modifier.padding(bottom = 5.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.16f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .piggyReplayMask()
+                        ) {
+                            Icon(
+                                imageVector = if (isProfit) {
+                                    Icons.AutoMirrored.Filled.TrendingUp
+                                } else {
+                                    Icons.AutoMirrored.Filled.TrendingDown
+                                },
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = pnlText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                            )
+                        }
+                    }
+                }
+
+                // 3. Subtle Bottom Hairline Footer with Swipe Cue
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = Color.White.copy(alpha = 0.14f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = stringResource(R.string.swipe_to_navigate_hint),
-                            color = Color(0xFF1E293B),
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
+                            color = Color.White.copy(alpha = 0.74f),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = Color(0xFF1E293B),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                // Options Circle Button (Three dots)
-                Surface(
-                    onClick = onMenuClick,
-                    modifier = Modifier.size(46.dp),
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.28f)
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            repeat(3) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF1E293B))
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
                     }
                 }

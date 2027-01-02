@@ -259,6 +259,7 @@ dependencies {
   implementation(libs.androidx.credentials.play.services.auth)
   implementation(libs.googleid)
   implementation("com.google.android.play:app-update-ktx:2.1.0")
+  implementation(libs.play.install.referrer)
     
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

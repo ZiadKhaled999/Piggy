@@ -67,9 +67,11 @@ import com.oryno.piggy_ledger.ui.paywall.SubscriptionCelebrationOverlay
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
+import com.oryno.piggy_ledger.data.AchievementsManager
 import com.oryno.piggy_ledger.data.StreakManager
 import com.oryno.piggy_ledger.ui.components.AccomplishmentBottomSheet
-import com.oryno.piggy_ledger.ui.components.StreakWelcomeBottomSheet
+import com.oryno.piggy_ledger.ui.components.AchievementUnlockedBottomSheet
+import com.oryno.piggy_ledger.ui.components.StreakCelebrationFullScreen
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -697,25 +699,87 @@ fun PiggyLedgerApp(
             }
 
             val pendingAccomplishment by viewModel.pendingAccomplishment.collectAsState()
-            pendingAccomplishment?.let { event ->
-                val subtitle = when (event) {
-                    is PiggyLedgerViewModel.AccomplishmentEvent.GoalCompleted ->
-                        stringResource(R.string.accomplishment_goal_subtitle, event.title)
-                    is PiggyLedgerViewModel.AccomplishmentEvent.LoanPaidOff ->
-                        stringResource(R.string.accomplishment_loan_subtitle, event.title)
+            val pendingStreakEvent by StreakManager.pendingCelebration.collectAsState()
+            val pendingAchievementQueue by AchievementsManager.pendingUnlockQueue.collectAsState()
+            val appContext = LocalContext.current
+            val appCurrency by viewModel.appCurrency.collectAsState()
+
+            var persistedStreakEvent by remember {
+                mutableStateOf<StreakManager.StreakCelebrationEvent?>(
+                    StreakManager.loadPendingCelebration(appContext)
+                )
+            }
+            LaunchedEffect(pendingStreakEvent) {
+                if (pendingStreakEvent != null) {
+                    persistedStreakEvent = pendingStreakEvent
                 }
-                AccomplishmentBottomSheet(
-                    subtitle = subtitle,
+            }
+
+            val activeStreakCelebration = if (!isPreAuthFlow) {
+                pendingStreakEvent ?: persistedStreakEvent
+            } else {
+                null
+            }
+
+            if (activeStreakCelebration != null) {
+                StreakCelebrationFullScreen(
+                    event = activeStreakCelebration,
                     onNext = {
-                        viewModel.consumeAccomplishment()
-                        navController.navigate(Screen.Settings(SettingsMode.RATING.name)) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onDismiss = {
-                        viewModel.consumeAccomplishment()
+                        StreakManager.consumePendingCelebration(appContext)
+                        persistedStreakEvent = null
                     }
                 )
+            } else {
+                pendingAccomplishment?.let { event ->
+                    val subtitle = when (event) {
+                        is PiggyLedgerViewModel.AccomplishmentEvent.GoalCompleted ->
+                            stringResource(R.string.accomplishment_goal_subtitle, event.title)
+                        is PiggyLedgerViewModel.AccomplishmentEvent.LoanPaidOff ->
+                            stringResource(R.string.accomplishment_loan_subtitle, event.title)
+                    }
+                    AccomplishmentBottomSheet(
+                        subtitle = subtitle,
+                        onNext = {
+                            viewModel.consumeAccomplishment()
+                            navController.navigate(Screen.Settings(SettingsMode.RATING.name)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onDismiss = {
+                            viewModel.consumeAccomplishment()
+                        }
+                    )
+                } ?: if (!isPreAuthFlow && pendingAchievementQueue.isNotEmpty()) {
+                    val unlockedBadge = pendingAchievementQueue.first()
+                    val activeAchievementUserId = remember(unlockedBadge.definition.id, isAuthenticated) {
+                        (
+                            com.oryno.piggy_ledger.service.ClerkSyncAuthProvider.currentUserId()
+                                ?: com.clerk.api.Clerk.user?.id
+                            )?.trim()
+                    }
+                    LaunchedEffect(unlockedBadge.definition.id, activeAchievementUserId) {
+                        AchievementsManager.markBadgeDisplayed(
+                            context = appContext,
+                            badgeId = unlockedBadge.definition.id,
+                            userId = activeAchievementUserId
+                        )
+                    }
+                    AchievementUnlockedBottomSheet(
+                        badge = unlockedBadge,
+                        isFreshUnlock = true,
+                        currencyCode = appCurrency,
+                        onDismiss = {
+                            AchievementsManager.markBadgeDisplayed(
+                                context = appContext,
+                                badgeId = unlockedBadge.definition.id,
+                                userId = activeAchievementUserId
+                            )
+                            AchievementsManager.consumeNextPendingUnlock()
+                        }
+                    )
+                } else {
+                    Unit
+                }
             }
             }
         }
@@ -906,15 +970,6 @@ fun MainContainer(
         derivedStateOf { drawerAnimatable.value > 0.002f }
     }
     var totalDrag by remember { mutableFloatStateOf(0f) }
-
-    // First sign-up minimalist streak welcome sheet state
-    val pendingStreakWelcome by StreakManager.pendingWelcomeSheet.collectAsState()
-    var showStreakWelcomeSheet by remember {
-        mutableStateOf(StreakManager.hasPendingWelcomeSheet(appContext))
-    }
-    LaunchedEffect(pendingStreakWelcome) {
-        if (pendingStreakWelcome) showStreakWelcomeSheet = true
-    }
 
     Box(
         modifier = Modifier
@@ -1228,15 +1283,6 @@ fun MainContainer(
                         startFeatureId = PaywallFeatureIds.CUSTOM_CATEGORIES,
                         reason = PaywallReason.GATED_TAP
                     )
-                }
-            )
-        }
-
-        if (showStreakWelcomeSheet) {
-            StreakWelcomeBottomSheet(
-                onDismiss = {
-                    StreakManager.consumePendingWelcomeSheet(appContext)
-                    showStreakWelcomeSheet = false
                 }
             )
         }

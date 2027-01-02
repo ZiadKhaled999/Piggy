@@ -1412,8 +1412,13 @@ fun AccountsScreen(
 
     // TRANSACTION DETAILS BOTTOM SHEET
     selectedTxForDetails?.let { tx ->
-        val formattedDate = remember(tx.timestamp) {
-            SimpleDateFormat("EEEE, MMMM dd, yyyy 'at' hh:mm a", Locale.getDefault()).format(Date(tx.timestamp))
+        val formattedDateOnly = remember(tx.timestamp) {
+            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                .format(Date(tx.timestamp))
+                .uppercase(Locale.getDefault())
+        }
+        val formattedTimeOnly = remember(tx.timestamp) {
+            SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(tx.timestamp))
         }
 
         // Parse category and description
@@ -1534,8 +1539,13 @@ fun AccountsScreen(
                     }
 
                     DetailRow(
-                        label = "Date & Time",
-                        value = formattedDate
+                        label = stringResource(R.string.detail_label_date),
+                        value = formattedDateOnly
+                    )
+
+                    DetailRow(
+                        label = stringResource(R.string.detail_label_time),
+                        value = formattedTimeOnly
                     )
 
                     DetailRow(

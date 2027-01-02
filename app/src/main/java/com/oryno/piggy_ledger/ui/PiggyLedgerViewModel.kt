@@ -13,12 +13,14 @@ import com.oryno.piggy_ledger.data.LoanPayment
 import com.oryno.piggy_ledger.data.PendingTransaction
 import com.oryno.piggy_ledger.data.PiggyLedgerDatabase
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.data.AchievementsManager
 import com.oryno.piggy_ledger.data.PiggyLedgerRepository
 import com.oryno.piggy_ledger.data.StreakManager
 import com.oryno.piggy_ledger.data.Transaction
 import com.oryno.piggy_ledger.data.UserPreferences
 import com.oryno.piggy_ledger.analytics.PiggyAnalytics
 import java.util.UUID
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -116,6 +119,12 @@ class PiggyLedgerViewModel(
                     if (session != null && !hasSyncedOnStart) {
                         hasSyncedOnStart = true
                         triggerCloudSync()
+                        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                com.oryno.piggy_ledger.service.InstallReferrerManager
+                                    .fetchAndCacheOwnReferralCodeIfReady(context)
+                            }
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -129,6 +138,89 @@ class PiggyLedgerViewModel(
                 }
             } catch (e: Exception) {
                 android.util.Log.e("PiggyLedgerVM", "Privacy mode collection failed", e)
+            }
+        }
+        startAchievementsObserver()
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun startAchievementsObserver() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val goalsAndTxFlow = combine(
+                    repository.allGoals,
+                    repository.allTransactions
+                ) { g, tx -> g to tx }
+
+                val loansFlow = combine(
+                    repository.allLoans,
+                    repository.allLoanPayments
+                ) { l, lp -> l to lp }
+
+                val accountsFlow = combine(
+                    repository.allAccounts,
+                    repository.getAllAccountTransactions(),
+                    userPreferences.monthlyBudget
+                ) { accs, accTx, budget ->
+                    Triple(accs, accTx, budget)
+                }
+
+                val streakAndInviteTickFlow = combine(
+                    _streakCount,
+                    StreakManager.streakUpdates,
+                    com.oryno.piggy_ledger.service.InstallReferrerManager.referralStatsUpdates
+                ) { count, _, _ -> count }
+
+                combine(
+                    streakAndInviteTickFlow,
+                    goalsAndTxFlow,
+                    loansFlow,
+                    accountsFlow
+                ) { currentStreak, (goalsList, goalTxList), (loansList, loanPayList), (accsList, accTxList, budget) ->
+                    val filteredAccounts = accsList.filter { account ->
+                        !account.isSystemAccount &&
+                            !account.is_deleted &&
+                            !account.name.contains("Uncategorized", ignoreCase = true) &&
+                            !account.name.contains("Opening Balance", ignoreCase = true) &&
+                            !account.name.contains("Equity", ignoreCase = true) &&
+                            !account.name.contains("Income Balance", ignoreCase = true) &&
+                            !account.name.contains("Expense Balance", ignoreCase = true)
+                    }
+                    val currentUserId = (
+                        com.oryno.piggy_ledger.service.ClerkSyncAuthProvider.currentUserId()
+                            ?: com.clerk.api.Clerk.user?.id
+                        )?.trim()
+                    val (giftShares, invitedCount, activeInvitedCount) =
+                        com.oryno.piggy_ledger.service.InstallReferrerManager
+                            .getReferralAchievementStats(context, currentUserId)
+                    AchievementsManager.buildSnapshot(
+                        currentStreak = currentStreak,
+                        longestStreak = StreakManager.getLongestStreak(context),
+                        goals = goalsList,
+                        goalTransactions = goalTxList,
+                        loans = loansList,
+                        loanPayments = loanPayList,
+                        userAccounts = filteredAccounts,
+                        accountTransactions = accTxList,
+                        monthlyBudget = budget,
+                        totalActiveDays = StreakManager.getActionDates(context).size,
+                        giftSharesCount = giftShares,
+                        invitedFriendsCount = invitedCount,
+                        activeInvitedFriendsCount = activeInvitedCount
+                    ) to currentUserId
+                }
+                    .debounce(250L)
+                    .collect { (snapshot, userId) ->
+                        val isSignedIn = userPreferences.isAuthenticated.first() && !logoutInFlight.get()
+                        AchievementsManager.refresh(
+                            context = context,
+                            snapshot = snapshot,
+                            allowQueueing = isSignedIn,
+                            userId = userId
+                        )
+                    }
+            } catch (e: Exception) {
+                android.util.Log.e("PiggyLedgerVM", "Achievements observer failed", e)
             }
         }
     }
@@ -895,6 +987,8 @@ class PiggyLedgerViewModel(
 
         try {
             StreakManager.clear(context)
+            AchievementsManager.clearSessionState()
+            com.oryno.piggy_ledger.service.InstallReferrerManager.clearUserReferralStats(context)
         } catch (e: Exception) {
             android.util.Log.e("PiggyLedgerViewModel", "Clear streak manager failed", e)
         }

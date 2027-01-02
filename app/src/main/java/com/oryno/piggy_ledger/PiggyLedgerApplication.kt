@@ -146,6 +146,7 @@ class PiggyLedgerApplication : Application() {
         }
 
         com.oryno.piggy_ledger.service.FcmTokenManager.startSessionObserver(this)
+        com.oryno.piggy_ledger.service.InstallReferrerManager.start(this)
 
         // Defer non-UI startup work off the main thread so cold launch renders the first frame faster.
         val appContext = this

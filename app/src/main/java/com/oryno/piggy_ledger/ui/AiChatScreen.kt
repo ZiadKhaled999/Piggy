@@ -875,7 +875,7 @@ fun AiChatScreen(
                     Text(
                         text = stringResource(R.string.ai_chat_options),
                         color = AiTextPrimary,
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.Default,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -887,7 +887,7 @@ fun AiChatScreen(
                         Text(
                             text = if (speechLang == "ar-EG") "AR" else "EN",
                             color = AiPiggyPinkDark,
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.Default,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1193,7 +1193,7 @@ fun ChatHistoryFullScreen(
                         Text(
                             text = historyTitle,
                             color = AiTextPrimary,
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.Default,
                             fontSize = responsiveTitleSize(21f, historyTitle),
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.3).sp,
@@ -1302,7 +1302,7 @@ fun ChatHistoryFullScreen(
                             Text(
                                 text = stringResource(R.string.ai_no_previous_chats),
                                 color = AiTextSecondary,
-                                fontFamily = FontFamily.Serif,
+                                fontFamily = FontFamily.Default,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center
@@ -1319,7 +1319,7 @@ fun ChatHistoryFullScreen(
                         Text(
                             text = stringResource(R.string.ai_no_matching_conversations),
                             color = AiTextSecondary,
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.Default,
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1338,7 +1338,7 @@ fun ChatHistoryFullScreen(
                                 Text(
                                     text = group.title,
                                     color = AiTextSecondary,
-                                    fontFamily = FontFamily.Serif,
+                                    fontFamily = FontFamily.Default,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.2.sp,
@@ -1431,7 +1431,7 @@ fun ChatHistoryFullScreen(
                                             Text(
                                                 text = conv.title,
                                                 color = if (isSelected) Color(0xFF9D174D) else AiTextPrimary,
-                                                fontFamily = FontFamily.Serif,
+                                                fontFamily = FontFamily.Default,
                                                 fontSize = 15.5.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -1510,7 +1510,7 @@ fun ChatHistoryFullScreen(
                                     Text(
                                         text = stringResource(R.string.ai_search_conversations),
                                         color = Color(0xFF78716C),
-                                        fontFamily = FontFamily.Serif,
+                                        fontFamily = FontFamily.Default,
                                         fontSize = 15.sp
                                     )
                                 }
@@ -1520,7 +1520,7 @@ fun ChatHistoryFullScreen(
                                     singleLine = true,
                                     textStyle = TextStyle(
                                         color = AiTextPrimary,
-                                        fontFamily = FontFamily.Serif,
+                                        fontFamily = FontFamily.Default,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Normal
                                     ),
@@ -1596,7 +1596,7 @@ fun ChatHistoryFullScreen(
                     Text(
                         text = targetConv.title,
                         color = AiTextPrimary,
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.Default,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
@@ -1698,7 +1698,7 @@ fun ChatHistoryFullScreen(
                     Text(
                         text = stringResource(R.string.ai_history_settings),
                         color = AiTextPrimary,
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.Default,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1715,7 +1715,7 @@ fun ChatHistoryFullScreen(
                         Text(
                             text = "${conversations.size} $savedLabel",
                             color = AiPiggyPinkDark,
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.Default,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1788,7 +1788,7 @@ fun ChatHistoryFullScreen(
             title = {
                 Text(
                     stringResource(R.string.ai_clear_all_confirm_title),
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = FontFamily.Default,
                     fontWeight = FontWeight.Bold,
                     color = AiTextPrimary
                 )
@@ -1796,7 +1796,7 @@ fun ChatHistoryFullScreen(
             text = {
                 Text(
                     stringResource(R.string.ai_clear_all_confirm_desc),
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = FontFamily.Default,
                     color = AiTextSecondary,
                     fontSize = 14.5.sp
                 )
@@ -1810,7 +1810,7 @@ fun ChatHistoryFullScreen(
                 ) {
                     Text(
                         stringResource(R.string.ai_delete_all),
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.Default,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFE11D48)
                     )
@@ -1820,7 +1820,7 @@ fun ChatHistoryFullScreen(
                 TextButton(onClick = { showConfirmClearAllDialog = false }) {
                     Text(
                         stringResource(R.string.cancel_btn),
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = FontFamily.Default,
                         color = AiTextSecondary
                     )
                 }
@@ -1848,7 +1848,7 @@ fun ChatHistoryFullScreen(
             ) {
                 Text(
                     text = stringResource(R.string.ai_rename_conversation),
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = FontFamily.Default,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = AiTextPrimary
@@ -1858,8 +1858,8 @@ fun ChatHistoryFullScreen(
                     value = renameInputText,
                     onValueChange = { renameInputText = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontFamily = FontFamily.Serif, fontSize = 15.5.sp, color = AiTextPrimary),
-                    label = { Text(stringResource(R.string.ai_conversation_title), fontFamily = FontFamily.Serif) },
+                    textStyle = TextStyle(fontFamily = FontFamily.Default, fontSize = 15.5.sp, color = AiTextPrimary),
+                    label = { Text(stringResource(R.string.ai_conversation_title), fontFamily = FontFamily.Default) },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AiPiggyPinkDark,
@@ -1885,7 +1885,7 @@ fun ChatHistoryFullScreen(
                     ) {
                         Text(
                             stringResource(R.string.cancel_btn),
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.Default,
                             color = AiTextSecondary,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1906,7 +1906,7 @@ fun ChatHistoryFullScreen(
                     ) {
                         Text(
                             stringResource(R.string.save),
-                            fontFamily = FontFamily.Serif,
+                            fontFamily = FontFamily.Default,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
@@ -1949,7 +1949,7 @@ private fun HistorySheetActionRow(
             Text(
                 text = title,
                 color = if (isDestructive) Color(0xFFE11D48) else AiTextPrimary,
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
@@ -2004,42 +2004,73 @@ fun ThinkingIndicator() {
 
     LaunchedEffect(pattern) {
         if (pattern is LoadingPattern.TwoStep) {
-            delay(1500L) // Single swap limit: change text at 1.5s mark
+            delay(1500L)
             currentText = step2
         }
     }
 
-    Row(
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(vertical = 6.dp)
+            .testTag("ai_thinking_indicator_card")
     ) {
-        ContainedLoadingIndicator(
-            containerSize = 32.dp,
-            indicatorSize = 18.dp,
-            containerColor = Color(0xFFFCE7F3),
-            indicatorColor = Color(0xFFDB2777),
-            elevation = 0.dp
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        AnimatedContent(
-            targetState = currentText,
-            transitionSpec = {
-                (fadeIn(animationSpec = tween(220)) + slideInVertically(animationSpec = tween(220)) { it / 3 })
-                    .togetherWith(fadeOut(animationSpec = tween(180)) + slideOutVertically(animationSpec = tween(180)) { -it / 3 })
-            },
-            label = "ThinkingIndicatorTextAnimation"
-        ) { text ->
-            Text(
-                text = text,
-                color = AiTextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.2).sp
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(13.dp),
+                strokeWidth = 1.6.dp,
+                color = Color(0xFF475569)
             )
+            Spacer(modifier = Modifier.width(10.dp))
+            AnimatedContent(
+                targetState = currentText,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(200)) + slideInVertically(animationSpec = tween(200)) { it / 3 })
+                        .togetherWith(fadeOut(animationSpec = tween(160)) + slideOutVertically(animationSpec = tween(160)) { -it / 3 })
+                },
+                label = "ThinkingIndicatorTextAnimation"
+            ) { text ->
+                Text(
+                    text = text,
+                    color = Color(0xFF334155),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.1).sp
+                )
+            }
         }
+    }
+}
+
+private data class AgentTraceMeta(
+    @StringRes val verbRes: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+)
+
+private fun resolveAgentTraceMeta(step: ToolStepRecord): AgentTraceMeta {
+    val haystack = "${step.toolName} ${step.title}".lowercase()
+    return when {
+        haystack.contains("grep") || haystack.contains("filter") || haystack.contains("match") || haystack.contains("scan") ->
+            AgentTraceMeta(R.string.ai_trace_grep, Icons.Default.Search)
+        haystack.contains("search") || haystack.contains("query") || haystack.contains("find") || haystack.contains("lookup") ->
+            AgentTraceMeta(R.string.ai_trace_search, Icons.Default.Search)
+        haystack.contains("write") || haystack.contains("create") || haystack.contains("add") ||
+            haystack.contains("update") || haystack.contains("edit") || haystack.contains("delete") ||
+            haystack.contains("save") || haystack.contains("log") ->
+            AgentTraceMeta(R.string.ai_trace_write, Icons.Outlined.Edit)
+        haystack.contains("read") || haystack.contains("get") || haystack.contains("list") ||
+            haystack.contains("fetch") || haystack.contains("load") || haystack.contains("inspect") ||
+            haystack.contains("account") || haystack.contains("transaction") || haystack.contains("balance") ||
+            haystack.contains("goal") || haystack.contains("loan") || haystack.contains("asset") ||
+            haystack.contains("streak") || haystack.contains("sub") ->
+            AgentTraceMeta(R.string.ai_trace_read, Icons.Outlined.Description)
+        else -> AgentTraceMeta(R.string.ai_trace_run, Icons.Default.SwapHoriz)
     }
 }
 
@@ -2052,36 +2083,27 @@ fun ClaudeToolStepCard(
     var expanded by remember(step.id, defaultExpanded) { mutableStateOf(defaultExpanded) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(200),
+        animationSpec = tween(180),
         label = "ClaudeToolChevronRotation"
     )
     val isRunning = !step.isCompleted
     val hasDetails = step.argumentsSummary.isNotBlank() || !step.detail.isNullOrBlank()
-    val pinkCardBrush = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFFFDF2F8),
-            Color(0xFFFCE7F3),
-            Color(0xFFFBCFE8).copy(alpha = 0.78f)
-        )
-    )
+    val traceMeta = remember(step.toolName, step.title) { resolveAgentTraceMeta(step) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent,
+        shape = RoundedCornerShape(10.dp),
+        color = Color.White,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isRunning) Color(0xFFF472B6).copy(alpha = 0.85f) else Color(0xFFF9A8D4).copy(alpha = 0.85f)
+            color = if (isRunning) Color(0xFFCBD5E1) else Color(0xFFE5E7EB)
         ),
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(220))
+            .animateContentSize(animationSpec = tween(200))
             .testTag("ai_claude_tool_card")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(pinkCardBrush)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -2090,62 +2112,69 @@ fun ClaudeToolStepCard(
                         if (hasDetails) it.clickable { expanded = !expanded } else it
                     }
                     .minimumInteractiveComponentSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
                     .testTag("ai_claude_tool_toggle")
             ) {
-                if (isRunning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = AiPiggyPinkDark
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.checked_toolcaling),
-                        contentDescription = stringResource(R.string.ai_tool_completed_icon),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = step.title,
-                        color = if (isRunning) Color(0xFF831843) else Color(0xFF1F1E1C),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!expanded) {
-                        val preview = if (isRunning) {
-                            stringResource(R.string.ai_tool_status_working)
-                        } else {
-                            step.detail.orEmpty()
-                        }
-                        if (preview.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = preview,
-                                color = Color(0xFF9D174D).copy(alpha = 0.88f),
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                Box(
+                    modifier = Modifier.size(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isRunning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            strokeWidth = 1.6.dp,
+                            color = Color(0xFF475569)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = stringResource(R.string.ai_tool_completed_icon),
+                            tint = Color(0xFF16A34A),
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Icon(
+                    imageVector = traceMeta.icon,
+                    contentDescription = null,
+                    tint = Color(0xFF64748B),
+                    modifier = Modifier.size(13.dp)
+                )
+
+                Spacer(modifier = Modifier.width(5.dp))
+
+                Text(
+                    text = stringResource(traceMeta.verbRes),
+                    color = Color(0xFF0F172A),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Text(
+                    text = step.title,
+                    color = if (isRunning) Color(0xFF0F172A) else Color(0xFF475569),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
 
                 if (hasDetails) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = step.title,
-                        tint = Color(0xFF9D174D),
+                        tint = Color(0xFF94A3B8),
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(16.dp)
                             .rotate(chevronRotation)
                     )
                 }
@@ -2155,49 +2184,46 @@ fun ClaudeToolStepCard(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
                         thickness = 1.dp,
-                        color = Color(0xFFF9A8D4).copy(alpha = 0.55f)
+                        color = Color(0xFFF1F5F9)
                     )
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .background(Color(0xFFFAFAFB))
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
                     ) {
                         if (step.argumentsSummary.isNotBlank()) {
                             Text(
                                 text = stringResource(R.string.ai_tool_query_filter, step.argumentsSummary),
-                                color = Color(0xFF831843),
+                                color = Color(0xFF64748B),
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.82f),
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = Color(0xFFFBCFE8)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        val detailText = if (isRunning) {
+                            stringResource(R.string.ai_tool_status_working)
+                        } else {
+                            step.detail.orEmpty()
+                        }
+                        if (detailText.isNotBlank()) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.files),
-                                    contentDescription = stringResource(R.string.ai_tool_file_icon),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isRunning) {
-                                        stringResource(R.string.ai_tool_status_working)
-                                    } else {
-                                        step.detail.orEmpty()
-                                    },
-                                    color = if (isRunning) Color(0xFF9D174D) else Color(0xFF1F1E1C),
+                                    text = "└",
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    text = detailText,
+                                    color = if (isRunning) Color(0xFF64748B) else Color(0xFF334155),
                                     fontSize = 12.sp,
                                     lineHeight = 17.sp,
                                     modifier = Modifier.weight(1f)
@@ -2223,7 +2249,7 @@ fun ToolCallActivityCard(
     var expanded by remember(isFinished) { mutableStateOf(!isFinished) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(220),
+        animationSpec = tween(200),
         label = "ToolCardChevronRotation"
     )
 
@@ -2244,19 +2270,16 @@ fun ToolCallActivityCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFFF6F5F0),
+        shape = RoundedCornerShape(10.dp),
+        color = Color.White,
         border = BorderStroke(
             width = 1.dp,
-            color = if (hasRunningStep || (!isFinished && status is AssistantStatus.Thinking && steps.isEmpty())) {
-                Color(0xFFFBCFE8)
-            } else {
-                Color(0xFFE6E4DC)
-            }
+            color = if (hasRunningStep) Color(0xFFCBD5E1) else Color(0xFFE5E7EB)
         ),
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = tween(240))
+            .animateContentSize(animationSpec = tween(220))
             .testTag("ai_tool_activity_card")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2279,30 +2302,22 @@ fun ToolCallActivityCard(
                         }
                     }
                     .minimumInteractiveComponentSize()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
                     .testTag("ai_tool_activity_toggle")
             ) {
                 if (hasRunningStep || (!isFinished && status is AssistantStatus.Thinking)) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp),
-                        strokeWidth = 2.dp,
-                        color = AiPiggyPinkDark
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.6.dp,
+                        color = Color(0xFF475569)
                     )
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFDCFCE7)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = Color(0xFF15803D),
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color(0xFF16A34A),
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -2318,7 +2333,7 @@ fun ToolCallActivityCard(
                 ) { currentTitle ->
                     Text(
                         text = currentTitle,
-                        color = if (hasRunningStep) Color(0xFF9D174D) else Color(0xFF334155),
+                        color = if (hasRunningStep) Color(0xFF0F172A) else Color(0xFF475569),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -2331,9 +2346,9 @@ fun ToolCallActivityCard(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = headerLabel,
-                        tint = Color(0xFF64748B),
+                        tint = Color(0xFF94A3B8),
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(16.dp)
                             .rotate(chevronRotation)
                     )
                 }
@@ -2343,12 +2358,13 @@ fun ToolCallActivityCard(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
                         thickness = 1.dp,
-                        color = Color(0xFFE6E4DC)
+                        color = Color(0xFFF1F5F9)
                     )
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(Color(0xFFFAFAFB))
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                             .testTag("ai_steps_taken_list")
                     ) {
@@ -2364,39 +2380,62 @@ fun ToolCallActivityCard(
 
 @Composable
 private fun ToolStepTimelineRow(step: ToolStepRecord) {
+    val traceMeta = remember(step.toolName, step.title) { resolveAgentTraceMeta(step) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(15.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (step.isCompleted) {
                     Icon(
-                        imageVector = Icons.Default.CheckCircle,
+                        imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = Color(0xFF10B981),
-                        modifier = Modifier.size(15.dp)
+                        tint = Color(0xFF16A34A),
+                        modifier = Modifier.size(13.dp)
                     )
                 } else {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(13.dp),
-                        strokeWidth = 1.8.dp,
-                        color = AiPiggyPinkDark
+                        modifier = Modifier.size(11.dp),
+                        strokeWidth = 1.5.dp,
+                        color = Color(0xFF475569)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(7.dp))
+
+            Icon(
+                imageVector = traceMeta.icon,
+                contentDescription = null,
+                tint = Color(0xFF64748B),
+                modifier = Modifier.size(12.dp)
+            )
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Text(
+                text = stringResource(traceMeta.verbRes),
+                color = Color(0xFF0F172A),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
 
             Text(
                 text = step.title,
-                color = Color(0xFF0F172A),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF334155),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
                 lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -2406,53 +2445,35 @@ private fun ToolStepTimelineRow(step: ToolStepRecord) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = 7.dp, top = 4.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 Box(
                     modifier = Modifier
-                        .width(16.dp)
-                        .height(22.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(1.5.dp)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(Color(0xFFCBD5E1))
-                    )
-                }
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(Color(0xFFCBD5E1))
+                )
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (step.isCompleted) Color.White else Color(0xFFFDF2F8),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (step.isCompleted) Color(0xFFE2E8F0) else Color(0xFFFBCFE8)
-                    ),
+                    shape = RoundedCornerShape(6.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
                     modifier = Modifier.weight(1f)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Description,
-                            contentDescription = null,
-                            tint = if (step.isCompleted) Color(0xFF64748B) else AiPiggyPinkDark,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (step.isCompleted) {
                                 step.detail.orEmpty()
                             } else {
                                 stringResource(R.string.ai_tool_status_working)
                             },
-                            color = if (step.isCompleted) Color(0xFF475569) else Color(0xFF9D174D),
+                            color = if (step.isCompleted) Color(0xFF475569) else Color(0xFF64748B),
                             fontSize = 11.5.sp,
                             lineHeight = 15.sp,
                             modifier = Modifier.weight(1f)
@@ -2470,7 +2491,7 @@ fun LiveAssistantStreamingItem(
     modifier: Modifier = Modifier
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
@@ -2501,28 +2522,33 @@ fun LiveAssistantStreamingItem(
         }
 
         if (uiState.status is AssistantStatus.Thinking) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 2.dp)
-                    .testTag("ai_claude_thinking_row")
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                modifier = Modifier.testTag("ai_claude_thinking_row")
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = AiPiggyPinkDark
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (uiState.toolSteps.isNotEmpty()) {
-                        stringResource(R.string.ai_tool_preparing_answer)
-                    } else {
-                        stringResource(R.string.ai_status_thinking)
-                    },
-                    color = AiTextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.6.dp,
+                        color = Color(0xFF475569)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (uiState.toolSteps.isNotEmpty()) {
+                            stringResource(R.string.ai_tool_preparing_answer)
+                        } else {
+                            stringResource(R.string.ai_status_thinking)
+                        },
+                        color = Color(0xFF475569),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }
@@ -2709,7 +2735,7 @@ fun EmptyChatState(
                                             Brush.linearGradient(
                                                 colors = listOf(
                                                     Color(0xFFFFF5F7),
-                                                    Color(0xFFF5F3FF)
+                                                    Color(0xFFF8FAFC)
                                                 )
                                             )
                                         )
@@ -3130,7 +3156,7 @@ fun ChatMessageItem(
                                                 color = AiTextPrimary,
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontFamily = FontFamily.SansSerif
+                                                fontFamily = FontFamily.Default
                                             )
                                         }
                                     }
@@ -3299,42 +3325,42 @@ fun FormattedMarkdownText(text: String) {
     val editorialTypography = remember(baseTypography) {
         baseTypography.copy(
             headlineLarge = baseTypography.headlineLarge.copy(
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF1A1917)
             ),
             headlineMedium = baseTypography.headlineMedium.copy(
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.Bold,
                 fontSize = 21.sp,
                 lineHeight = 28.sp,
                 color = Color(0xFF1A1917)
             ),
             headlineSmall = baseTypography.headlineSmall.copy(
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 18.sp,
                 lineHeight = 25.sp,
                 color = Color(0xFF1A1917)
             ),
             titleLarge = baseTypography.titleLarge.copy(
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF1A1917)
             ),
             titleMedium = baseTypography.titleMedium.copy(
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF1A1917)
             ),
             bodyLarge = baseTypography.bodyLarge.copy(
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontSize = 16.5.sp,
                 lineHeight = 25.5.sp,
                 color = Color(0xFF1F1E1C)
             ),
             bodyMedium = baseTypography.bodyMedium.copy(
-                fontFamily = FontFamily.Serif,
+                fontFamily = FontFamily.Default,
                 fontSize = 16.sp,
                 lineHeight = 25.sp,
                 color = Color(0xFF1F1E1C)
@@ -3400,7 +3426,7 @@ fun FormattedMarkdownText(text: String) {
                             title = block.title.ifBlank { stringResource(R.string.ai_comp_stat) },
                             summary = block.mainValue.ifBlank { null },
                             icon = UiMarkdownStatIcon,
-                            accentColor = Color(0xFF4338CA),
+                            accentColor = Color(0xFF0F172A),
                             defaultExpanded = true,
                             testTagKey = "md_stat_$index",
                             maskSummary = true
@@ -3442,7 +3468,7 @@ fun FormattedMarkdownText(text: String) {
                                 fontSize = responsiveTextSize(31f, block.text, minSp = 22f),
                                 lineHeight = 38.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Serif,
+                                fontFamily = FontFamily.Default,
                                 letterSpacing = (-0.6).sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -3667,7 +3693,7 @@ fun RenderProgressCard(block: MarkdownBlock.CustomProgress) {
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp)),
                 color = AiGeminiBlue,
-                trackColor = Color(0xFFE0E7FF)
+                trackColor = Color(0xFFE2E8F0)
             )
         }
     }
@@ -3729,8 +3755,8 @@ fun RenderStepsCard(block: MarkdownBlock.CustomSteps) {
 fun RenderStatCard(block: MarkdownBlock.CustomStat) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFEEF2FF),
-        border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
@@ -3740,14 +3766,15 @@ fun RenderStatCard(block: MarkdownBlock.CustomStat) {
                 text = block.title,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF4338CA)
+                color = Color(0xFF475569)
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = block.mainValue,
                 fontSize = 24.sp,
-                fontWeight = FontWeight.Black,
-                color = Color(0xFF312E81),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = Color(0xFF0F172A),
                 modifier = Modifier.piggyReplayMask()
             )
             if (!block.subtitle.isNullOrBlank()) {
@@ -3755,7 +3782,7 @@ fun RenderStatCard(block: MarkdownBlock.CustomStat) {
                 Text(
                     text = block.subtitle,
                     fontSize = 12.sp,
-                    color = Color(0xFF6366F1),
+                    color = Color(0xFF64748B),
                     modifier = Modifier.piggyReplayMask()
                 )
             }

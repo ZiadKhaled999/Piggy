@@ -1424,6 +1424,23 @@ fun VirtualCardsWidget(
     }
 }
 
+internal fun prioritizeDashboardGoals(
+    goals: List<com.oryno.piggy_ledger.data.Goal>,
+    transactions: List<com.oryno.piggy_ledger.data.Transaction>
+): List<com.oryno.piggy_ledger.data.Goal> {
+    val active = goals.filter { goal ->
+        val isOpenSavings = goal.targetAmount <= 0.0
+        if (isOpenSavings) {
+            true
+        } else {
+            val saved = transactions.filter { it.goalId == goal.id }.sumOf { it.amount }
+            saved < goal.targetAmount
+        }
+    }
+    val (targeted, open) = active.partition { it.targetAmount > 0.0 }
+    return targeted + open
+}
+
 @Composable
 fun GoalsHorizontalList(
     goals: List<com.oryno.piggy_ledger.data.Goal>, 
@@ -1434,15 +1451,7 @@ fun GoalsHorizontalList(
     appCurrency: String = "USD"
 ) {
     val uncompletedGoals = remember(goals, transactions) {
-        goals.filter { goal ->
-            val isOpenSavings = goal.targetAmount <= 0.0
-            if (isOpenSavings) {
-                true
-            } else {
-                val saved = transactions.filter { it.goalId == goal.id }.sumOf { it.amount }
-                saved < goal.targetAmount
-            }
-        }
+        prioritizeDashboardGoals(goals, transactions)
     }
     if (uncompletedGoals.isEmpty()) {
         com.oryno.piggy_ledger.ui.components.MinimalEmptyBannerCard(

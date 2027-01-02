@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oryno.piggy_ledger.R
+import com.oryno.piggy_ledger.data.AchievementBadgeState
+import com.oryno.piggy_ledger.data.AchievementsManager
 import com.oryno.piggy_ledger.data.StreakManager
+import com.oryno.piggy_ledger.ui.components.AchievementUnlockedBottomSheet
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -77,6 +81,11 @@ fun StreakAchievementsScreen(
     val longestStreak = remember(currentStreak, streakUpdateTick) { StreakManager.getLongestStreak(context) }
     val hasActionToday = remember(currentStreak, streakUpdateTick) { StreakManager.hasActionToday(context) }
     var displayCalendar by remember { mutableStateOf(Calendar.getInstance()) }
+
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Streaks, 1 = Achievements
+    val badges by AchievementsManager.badges.collectAsStateWithLifecycle()
+    val appCurrency by viewModel.appCurrency.collectAsStateWithLifecycle()
+    var inspectedBadge by remember { mutableStateOf<AchievementBadgeState?>(null) }
 
     var showShareModal by remember { mutableStateOf(false) }
     var streakBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -112,6 +121,7 @@ fun StreakAchievementsScreen(
     ) {
         val availH = maxHeight
         val isCompact = maxWidth < 360.dp
+        val isUltraCompact = maxWidth < 340.dp
         val needsScrollFallback = availH < 600.dp
 
         // Scale vertical elements smoothly so everything fits on one viewport without scrolling
@@ -138,15 +148,15 @@ fun StreakAchievementsScreen(
 
         val columnModifier = Modifier
             .fillMaxSize()
-            .let { if (needsScrollFallback) it.verticalScroll(rememberScrollState()) else it }
+            .let { if (selectedTab == 0 && needsScrollFallback) it.verticalScroll(rememberScrollState()) else it }
             .padding(horizontal = if (isCompact) 10.dp else 14.dp)
-            .padding(top = 6.dp, bottom = if (availH < 700.dp) 10.dp else 16.dp)
+            .padding(top = 6.dp, bottom = if (selectedTab == 0) (if (availH < 700.dp) 10.dp else 16.dp) else 0.dp)
 
         Column(
             modifier = columnModifier,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Bar
+            // Top Bar (renamed to "Streaks" with minimalist Streaks / Achievements switcher below)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -175,11 +185,13 @@ fun StreakAchievementsScreen(
                     }
                 }
 
-                val achievementsTitle = stringResource(R.string.achievements_title)
+                val headerTitle = stringResource(
+                    if (selectedTab == 0) R.string.streaks_title else R.string.achievements_title
+                )
                 Text(
-                    text = achievementsTitle,
+                    text = headerTitle,
                     color = Color(0xFF0F172A),
-                    fontSize = responsiveTitleSize(20f, achievementsTitle),
+                    fontSize = responsiveTitleSize(20f, headerTitle),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -187,8 +199,108 @@ fun StreakAchievementsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 48.dp)
+                        .testTag("streak_screen_header_title")
                 )
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Minimalist Pill Tab Switcher (Streaks | Achievements)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("streak_tab_switcher"),
+                shape = RoundedCornerShape(100.dp),
+                color = Color(0xFFEFF3F8)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val tabItems = listOf(
+                        stringResource(R.string.streaks_title) to "streak_tab_streaks",
+                        stringResource(R.string.achievements_title) to "streak_tab_achievements"
+                    )
+                    val fontScale = LocalDensity.current.fontScale
+                    val isUltraCompactTab = isUltraCompact
+                    val tabFontDamp = if (fontScale > 1.1f) (1.1f / fontScale).coerceAtLeast(0.76f) else 1f
+                    val showTabCountPill = !isUltraCompactTab && fontScale <= 1.2f
+                    val tabTextSize = (when {
+                        isUltraCompactTab -> 12f
+                        isCompact -> 13f
+                        else -> 14f
+                    } * tabFontDamp).sp
+
+                    tabItems.forEachIndexed { idx, (label, tag) ->
+                        val isSelected = selectedTab == idx
+                        Surface(
+                            onClick = { selectedTab = idx },
+                            shape = RoundedCornerShape(100.dp),
+                            color = if (isSelected) Color.White else Color.Transparent,
+                            shadowElevation = if (isSelected) 1.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(tag)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(
+                                    horizontal = if (isUltraCompactTab) 6.dp else 8.dp,
+                                    vertical = 10.dp
+                                )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (isSelected) Color(0xFF0F172A) else Color(0xFF64748B),
+                                        fontSize = tabTextSize,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (idx == 1 && badges.isNotEmpty() && showTabCountPill) {
+                                        val earned = badges.count { it.isUnlocked }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .background(
+                                                    if (isSelected) Color(0xFFFFF1F2) else Color(0xFFE2E8F0),
+                                                    RoundedCornerShape(100.dp)
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text = "$earned/${badges.size}",
+                                                color = if (isSelected) Color(0xFFE11D48) else Color(0xFF475569),
+                                                fontSize = (10f * tabFontDamp).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (selectedTab == 1) {
+                AchievementsTabContent(
+                    badges = badges,
+                    onBadgeClick = { inspectedBadge = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(top = 6.dp)
+                )
+            } else {
 
             Spacer(modifier = Modifier.height(sectionGap))
 
@@ -846,7 +958,17 @@ fun StreakAchievementsScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
+            } // end else (Streaks tab)
         }
+    }
+
+    inspectedBadge?.let { badge ->
+        AchievementUnlockedBottomSheet(
+            badge = badge,
+            isFreshUnlock = false,
+            currencyCode = appCurrency,
+            onDismiss = { inspectedBadge = null }
+        )
     }
 
     // Custom Share Preview Sheet Modal

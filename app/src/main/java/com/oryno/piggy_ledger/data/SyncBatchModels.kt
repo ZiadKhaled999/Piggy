@@ -36,6 +36,34 @@ data class RegisterFcmTokenResponse(
 )
 
 @Serializable
+data class ClaimReferralRequest(
+    val referral_code: String
+)
+
+@Serializable
+data class ClaimReferralResponse(
+    val status: String = "",
+    val message: String? = null,
+    val inviter_rewarded: Boolean = false
+)
+
+@Serializable
+data class InvitedUserDto(
+    val id: String = "",
+    val name: String = "",
+    val avatar_url: String? = null,
+    val status: String = "pending",
+    val created_at: String? = null
+)
+
+@Serializable
+data class InvitedUsersResponse(
+    val invited_users: List<InvitedUserDto> = emptyList(),
+    val total_count: Int = 0,
+    val referral_code: String? = null
+)
+
+@Serializable
 data class NotificationCampaignDto(
     val id: String = "",
     val title: String = "",

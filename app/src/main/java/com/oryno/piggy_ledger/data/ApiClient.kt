@@ -129,6 +129,25 @@ object ApiClient {
         }
     }
 
+    suspend fun claimReferral(
+        auth: String,
+        request: ClaimReferralRequest
+    ): ApiSyncResult<ClaimReferralResponse> = executeSyncCall("claim_referral") {
+        ktorClient.post("$apiUrl/api/referrals/claim") {
+            header(HttpHeaders.Authorization, auth)
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun fetchInvitedUsers(
+        auth: String
+    ): ApiSyncResult<InvitedUsersResponse> = executeSyncCall("invited_users") {
+        ktorClient.get("$apiUrl/api/referrals/invited") {
+            header(HttpHeaders.Authorization, auth)
+        }
+    }
+
     private suspend inline fun <reified T> executeSyncCall(
         label: String,
         block: () -> HttpResponse

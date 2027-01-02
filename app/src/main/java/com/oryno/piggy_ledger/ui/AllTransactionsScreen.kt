@@ -746,8 +746,13 @@ fun AllTransactionsScreen(
 
     // TRANSACTION DETAILS BOTTOM SHEET
     selectedTxForDetails?.let { tx ->
-        val formattedDate = remember(tx.timestamp) {
-            SimpleDateFormat("EEEE, MMMM dd, yyyy 'at' hh:mm a", Locale.getDefault()).format(Date(tx.timestamp))
+        val formattedDateOnly = remember(tx.timestamp) {
+            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                .format(Date(tx.timestamp))
+                .uppercase(Locale.getDefault())
+        }
+        val formattedTimeOnly = remember(tx.timestamp) {
+            SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(tx.timestamp))
         }
 
         val isParsed = tx.merchant.contains("|")
@@ -862,7 +867,15 @@ fun AllTransactionsScreen(
                         )
                     }
 
-                    DetailRow(label = "Date & Time", value = formattedDate)
+                    DetailRow(
+                        label = stringResource(R.string.detail_label_date),
+                        value = formattedDateOnly
+                    )
+
+                    DetailRow(
+                        label = stringResource(R.string.detail_label_time),
+                        value = formattedTimeOnly
+                    )
 
                     DetailRow(
                         label = "Logged Via",
